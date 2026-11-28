@@ -81,10 +81,10 @@ export function dataOnly(result: unknown): string[] {
   return values;
 }
 
-// A link: http(s)://... or a bare www. host, up to whitespace or a closing ) ] > " '. Sentence punctuation at the end is not part of it.
+// A link: http(s)://... or a bare www. host, up to whitespace or a closing ) ] > " '. Sentence punctuation and markdown marks (* _ ` ~) at the end are not part of it.
 const URL = /(?:https?:\/\/|www\.)[^\s)\]>"']+/gi;
 const linksIn = (text: string): { url: string; start: number }[] =>
-  [...text.matchAll(URL)].map((m) => ({ url: m[0].replace(/[.,;:!?]+$/, ""), start: m.index! }));
+  [...text.matchAll(URL)].map((m) => ({ url: m[0].replace(/[.,;:!?*_`~]+$/, ""), start: m.index! }));
 
 /** Every link in a tool result or a message, prose fields (sources, url) included: these are the links an answer may quote. */
 export function collectUrls(value: unknown, into = new Set<string>()): Set<string> {
@@ -105,9 +105,24 @@ export function collectNumbers(texts: string[]): Set<number> {
   return found;
 }
 
+/**
+ * Digits in any script become 0-9, so a number cannot slip past the digit pattern: fullwidth "４３" (NFKC), Arabic-Indic "٤٣", Devanagari.
+ * Unicode decimal digits come in runs of ten in order, so the value is the distance from the start of the run. Arabic % and separators too.
+ */
+function asciiDigits(text: string): string {
+  const isDigit = (cp: number) => /\p{Nd}/u.test(String.fromCodePoint(cp));
+  return text.normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
+    const cp = d.codePointAt(0)!;
+    if (cp < 128) return d;
+    let zero = cp;
+    while (cp - zero < 9 && isDigit(zero - 1)) zero--;
+    return String(cp - zero);
+  });
+}
+
 /** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */
 export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set()): GuardResult {
-  let text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
+  let text = asciiDigits(answer).replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
   // a quoted source link is not a claim: blank it (same length, so positions hold). An invented link stays, so "https://x.com/43%" is still checked.
   for (const l of linksIn(text)) if (knownUrls.has(l.url)) text = text.slice(0, l.start) + " ".repeat(l.url.length) + text.slice(l.start + l.url.length);
   const unverified: string[] = [];

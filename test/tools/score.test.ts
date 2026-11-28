@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SEED_CONTEXT } from "../../src/core/data/context.js";
+import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
 import { airportTools, getDelayStats, getRouteMix, getUnmetDemandProxies, scoreAirports } from "../../src/core/tools/airportTools.js";
@@ -208,6 +209,31 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const o = (await run(getDelayStats, { airports: ["SFO", "LAX"] })) as unknown as { airports: { temporaryEvent?: { arrDelayPctFullWindow: number; arrDelayPctOutsideEvent: number } }[] };
     expect(o.airports[0]!.temporaryEvent).toMatchObject({ arrDelayPctFullWindow: 34.86, arrDelayPctOutsideEvent: 24.64 });
     expect(o.airports[1]).not.toHaveProperty("temporaryEvent");
+  });
+
+  it("the model's copy has confidence and weights as whole percents, so '100% confidence' is a returned number; `full` keeps fractions", async () => {
+    const o = (await run(scoreAirports, { region: "new-england" })) as unknown as { rows: Record<string, unknown>[]; weightsPct: Record<string, number>; full: { rows: { iata: string; confidence: number }[]; weights: Record<string, number> } };
+    const bgr = o.rows.find((r) => r.iata === "BGR")!;
+    expect(bgr.confidencePct).toBe(100);
+    expect(bgr).not.toHaveProperty("confidence");
+    expect(o.weightsPct).toEqual({ growth: 30, pressure: 30, scale: 15, mix: 15, size: 10 });
+    expect(o).not.toHaveProperty("weights");
+    expect(o.full.rows.find((r) => r.iata === "BGR")!.confidence).toBe(1);
+    expect(o.full.weights.growth).toBe(0.3);
+
+    const { full: _full, ...forModel } = o;
+    const seen = collectNumbers(dataOnly(forModel));
+    expect(checkAnswer("BGR scores 81 with 100% confidence; growth and pressure carry 30% each.", seen).unverified).toEqual([]);
+    // a weight of exactly 1 comes back as 100 too
+    const one = (await run(scoreAirports, { region: "new-england", weights: { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 } })) as unknown as { weightsPct: Record<string, number> };
+    expect(one.weightsPct.growth).toBe(100);
+  });
+
+  it("an invented 100% is still blocked where the tool returned no 100", async () => {
+    const { full: _full, ...forModel } = (await run(getDelayStats, { airports: ["LAX", "SNA"] })) as Record<string, unknown>;
+    expect(checkAnswer("100% of SNA flights were late", collectNumbers(dataOnly(forModel))).unverified).toEqual(["100%"]);
+    // and a bare 1 next to real data does not unlock it
+    expect(checkAnswer("100% of SNA flights were late", collectNumbers([...dataOnly(forModel), "1"])).unverified).toEqual(["100%"]);
   });
 
   it("the same input twice gives the same output", async () => {

@@ -108,7 +108,7 @@ function rowsForModel<R extends { hub: string; type: string }>(rows: R[], nation
 export const scoreAirports = defineTool({
   name: "score_airports",
   description:
-    "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidence, verdict, flags, added boardings to 2035). " +
+    "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights used, in percent). " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
     "With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
   schema: z.object({
@@ -160,7 +160,13 @@ export const scoreAirports = defineTool({
     if (shown.length < lines.length) notes.push(national
       ? (sortBy === "score" ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity` : `The model view has the first ${shown.length} airports in this order`) + `; the page table shows all ${lines.length}.`
       : `The model view has the first ${shown.length} of ${lines.length} airports; the page table shows all.`);
-    const forModel = { rows: shown, rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
+    // The model's copy carries shares as whole percents (confidencePct 100, weightsPct 30), never as fractions: the number guard does not read
+    // an exact 1 as 100%, and "100% confidence" must be a number the tool returned. The page and the CLI read `full`, which keeps fractions.
+    const pct = (fraction: number) => Math.round(fraction * 100);
+    const forModel = {
+      rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })), rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub,
+      weightsPct: Object.fromEntries(Object.entries(w).map(([k, x]) => [k, pct(x)])),
+    };
     const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]));

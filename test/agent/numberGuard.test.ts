@@ -169,6 +169,26 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(checkAnswer("see https://x.com/43%", known).unverified).toEqual(["43%"]); // no known links at all
   });
 
+  it("markdown around a known link does not hide it: **link**, `link`, _link_, ~~link~~", () => {
+    const u = "https://e.org/data/1987_present.zip";
+    const urls = collectUrls({ sources: [{ url: u }] });
+    for (const a of [`**${u}**`, `\`${u}\``, `_${u}_`, `~~${u}~~`, `(${u}).`, `[src](${u})`]) expect(checkAnswer(a, known, urls).unverified, a).toEqual([]);
+    expect(checkAnswer(`**${u.replace("1987", "1988")}**`, known, urls).unverified).toEqual(["1988"]);
+    expect([...collectUrls("see **https://e.org/a_b** and `www.e.org/c`")]).toEqual(["https://e.org/a_b", "www.e.org/c"]);
+  });
+
+  it("digits in other scripts are checked like ASCII digits (fullwidth, Arabic-Indic, Devanagari)", () => {
+    // unknown numbers are caught
+    expect(unverified("Delays were ３５.５%.")).toEqual(["35.5%"]);
+    expect(unverified("Delays were ٣٥٫٥٪.")).toEqual(["35.5%"]);
+    expect(unverified("Delays were ۳۵.۵%.")).toEqual(["35.5%"]); // Extended Arabic-Indic (Persian)
+    expect(unverified("BOS had ७,३००,००० boardings.")).toEqual(["7,300,000"]);
+    // known numbers still pass
+    expect(unverified("Delays were ２１.０% of departures.")).toEqual([]);
+    expect(unverified("٢١٫٠٪")).toEqual([]);
+    expect(unverified("BOS had ٥٬٦١٢٬٠٨٨ boardings.")).toEqual([]);
+  });
+
   it("an exact 1 in the data is not 100%; a real fraction and a real 100 still are", () => {
     const pct = (a: string, ...xs: number[]) => checkAnswer(a, new Set(xs)).ok;
     expect(pct("100% of flights", 1)).toBe(false);
