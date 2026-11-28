@@ -61,31 +61,19 @@ describe("fallback: 429", () => {
 });
 
 describe("fallback: every model resting", () => {
-  const restBoth = async (a: ReturnType<typeof fake>, b: ReturnType<typeof fake>, clockRef: { t: number }) => {
-    await run([a], { now: () => clockRef.t }); // A rests until +60 s
-    clockRef.t += 10_000;
-    await run([a, b], { now: () => clockRef.t }); // A still resting, B answers 429: rests until +70 s
-  };
-
-  it("tries the one whose rest ends first when that is within 5 s", async () => {
+  it("all resting: no attempt, a skip event per model, the fixed no-model reply", async () => {
     const clock = { t: 1_000_000 };
     const a = fake("A", [rateLimit(), text("A is back")]);
-    await restBoth(a, fake("B", [rateLimit()]), clock);
-    clock.t = 1_056_000; // A rests until 1_060_000
-    const { r, attempts } = await run([a, fake("B", [rateLimit()])], { now: () => clock.t });
-    expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
-    expect(r.reply).toBe("A is back");
-  });
-
-  it("if the soonest rest is longer than 5 s: no attempt, skip events, the no-model reply", async () => {
-    const clock = { t: 1_000_000 };
-    const a = fake("A", [rateLimit(), text("A is back")]);
-    await restBoth(a, fake("B", [rateLimit()]), clock);
+    const b = fake("B", [rateLimit()]);
+    await run([a], { now: () => clock.t }); // A rests until +60 s
     clock.t += 10_000;
-    const { r, events, attempts } = await run([a, fake("B", [text("x")])], { now: () => clock.t });
+    await run([a, b], { now: () => clock.t }); // B answers 429 and rests too
+    clock.t += 10_000;
+    const { r, events, attempts } = await run([a, b], { now: () => clock.t });
     expect(attempts).toHaveLength(0);
     expect(events.filter((e) => e.type === "skip")).toHaveLength(2);
     expect(r.reply).toContain("No model is available");
+    expect(a.calls).toBe(1);
   });
 });
 

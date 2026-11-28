@@ -11,8 +11,3 @@ const restingUntil = new Map<string, number>();
 export const rest = (provider: string, now: number, ms: number) => restingUntil.set(provider, now + ms);
 export const isResting = (provider: string, now: number) => (restingUntil.get(provider) ?? 0) > now;
 export const clearResting = () => restingUntil.clear(); // for tests
-
-export const restEnds = (provider: string) => restingUntil.get(provider) ?? 0;
-
-/** When every model is resting, the one whose rest ends first. */
-export const soonest = <T extends { name: string }>(providers: T[]): T | undefined => [...providers].sort((a, b) => restEnds(a.name) - restEnds(b.name))[0];

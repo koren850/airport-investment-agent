@@ -1,8 +1,12 @@
 // The number guard: every number in the final answer must come from this turn's tool results.
-// It does not judge the text, it only looks at the digits. A number passes when a tool number,
-// rounded the way the answer rounds it, gives the same value.
+// It does not judge the text, it only looks at the digits. A number passes when a known number, rounded the way
+// the answer rounds it, gives the same value. Known = tool data values, tool arguments, the user's message, REFERENCE_NUMBERS.
 //
 // Two plain steps: find every digit run, then read what is glued behind it (the suffix).
+// Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the
+// tool output passes), and bare whole numbers up to SMALL_COUNT are not checked at all.
+
+import { REFERENCE_NUMBERS } from "../scoring/config.js";
 
 export interface GuardResult {
   ok: boolean;
@@ -16,15 +20,11 @@ const DIGITS = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 
 // What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, mn: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 };
+const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
 
-// Phrases from the tool descriptions that are definitions, not data. They are cut out before matching, like list numbering.
-const DEFINITIONS = [/\b15\+? ?min(?:ute)?s?\b/gi, /\bout of 100\b/gi, /\b0[-–]100\b/g];
-
-// Years: a whole number 1990-2040 is skipped only with a year word right before or after it. Anything else
-// ("LAX handled 2050 flights", "2030 flights") must come from a tool. A year that is in the tool data or args passes anyway.
-const MONTHS = "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec";
-const YEAR_BEFORE = new RegExp(`(?:\\b(?:in|since|by|from|until|through|to|during|before|after|vs|versus|than|CY|FY|${MONTHS})[a-z]*\\.?|[-–—]|ב-?|מאז|עד)\\s*$`, "i");
-const YEAR_AFTER = /^\s*(?:levels?\b|[-–—])/i;
+// Accepted as plain numbers, never with %: the years, scale and definitions the tools talk about.
+// Years are otherwise ordinary numbers: "2021" must come from a tool.
+const REFERENCE = new Set(REFERENCE_NUMBERS);
 
 interface Found {
   written: string; // "5,612,088"
@@ -34,20 +34,30 @@ interface Found {
   end: number; // end of the digits plus the suffix
 }
 
-/** Every number in the text, with its suffix. Codes such as A320 and T-100 (a letter, or a letter and a hyphen, right before) are not numbers. */
+/** What is glued behind the digits: raw is the text it covers, suffix is the same without spaces ("percent" counts as "%"). */
+function readSuffix(after: string): { raw: string; suffix: string } {
+  const percentSign = /^%/.exec(after);
+  const gluedLetters = /^[A-Za-z]+/.exec(after); // k, M, bn, mins, ft, pct
+  const spacedWord = /^ ?(?:million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)/i.exec(after);
+  const spacedCapital = /^ [KMB]\b/.exec(after); // "5.6 M"
+  const raw = (percentSign ?? gluedLetters ?? spacedWord ?? spacedCapital)?.[0] ?? "";
+  const word = raw.trim();
+  return { raw, suffix: PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word };
+}
+
+/** Every number in the text, with its suffix. */
 function numbersIn(text: string): Found[] {
   const out: Found[] = [];
   for (const m of text.matchAll(DIGITS)) {
     const start = m.index!;
-    if (/[A-Za-z]-?$/.test(text.slice(0, start))) continue; // A320, T-100
     const written = m[0];
-    const after = text.slice(start + written.length);
-    // Right behind the digits: %, glued letters (k, M, bn, mins, ft), a scale word, or a spaced K/M/B.
-    const raw = (/^%|^[A-Za-z]+|^ ?(?:million|billion|thousand|מיליון|מיליארד|אלף)/i.exec(after) ?? /^ [KMB]\b/.exec(after))?.[0] ?? "";
-    const suffix = raw.trim();
-    if (/^(?:st|nd|rd|th)$/i.test(suffix)) continue; // 20th
+    const { raw, suffix } = readSuffix(text.slice(start + written.length));
     const scale = SCALE[suffix.toLowerCase()] ?? 1;
-    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix, start, end: start + written.length + raw.length });
+    // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
+    const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
+    if (isCode || /^(?:st|nd|rd|th)$/i.test(suffix)) continue; // codes, "20th"
+    const unit = /^s$/i.test(suffix) ? "" : suffix; // "2020s": the decade's s is not a unit
+    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: unit, start, end: start + written.length + raw.length });
   }
   return out;
 }
@@ -81,28 +91,32 @@ export function collectNumbers(texts: string[]): Set<number> {
 }
 
 export function checkAnswer(answer: string, known: Set<number>): GuardResult {
-  let text = answer.replace(/^\s*\d{1,2}[.)]\s/gm, " "); // list numbering: "1. SFO"
-  for (const phrase of DEFINITIONS) text = text.replace(phrase, " ");
+  const text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\p{L})/gmu, " "); // list numbering: "1. SFO"
   const unverified: string[] = [];
   for (const n of numbersIn(text)) {
-    const whole = /^\d+$/.test(n.written) && !n.suffix;
-    const isSmall = whole && Number(n.written) <= SMALL_COUNT;
-    const isYear = whole && Number(n.written) >= 1990 && Number(n.written) <= 2040
-      && (YEAR_BEFORE.test(text.slice(Math.max(0, n.start - 12), n.start)) || YEAR_AFTER.test(text.slice(n.end, n.end + 10)));
-    if (isSmall || isYear) continue;
+    const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
+    const isReference = n.suffix !== "%" && REFERENCE.has(n.value);
+    if (isSmall || isReference) continue;
     if (!isDerivable(n, known)) unverified.push(text.slice(n.start, n.end).trim());
   }
   return { ok: unverified.length === 0, unverified };
 }
 
-// "21.0%" matches 20.99 because the answer wrote one decimal: the allowed error is half a unit of the last digit written.
-function isDerivable(n: Found, known: Set<number>): boolean {
+/** The allowed error. "21.0" -> 0.05 (half a unit of the last digit). A rounded whole number "5,600,000" -> 50,000 (half a unit of its last non-zero digit). */
+function tolerance(n: Found): number {
   const scale = SCALE[n.suffix.toLowerCase()] ?? 1;
-  const digits = n.written.split(".")[1]?.length ?? 0;
-  const tolerance = 0.5 * 10 ** -digits * scale + 1e-9;
+  const [whole, decimals] = n.written.replace(/,/g, "").split(".");
+  if (decimals !== undefined) return 0.5 * 10 ** -decimals.length * scale + 1e-9;
+  const zeros = /0*$/.exec(whole!)![0].length;
+  const roundedTo = whole!.length >= 4 && zeros >= 2 ? Math.min(zeros, whole!.length - 2) : 0; // "2020" and "100" are not "about"; "36,000" and "5,600,000" are
+  return 0.5 * 10 ** roundedTo * scale + 1e-9;
+}
+
+function isDerivable(n: Found, known: Set<number>): boolean {
+  const allowed = tolerance(n);
   for (const x of known) {
-    if (Math.abs(x - n.value) <= tolerance) return true;
-    if (n.suffix === "%" && Math.abs(x * 100 - n.value) <= tolerance) return true; // the tool gave a fraction
+    if (Math.abs(x - n.value) <= allowed) return true;
+    if (n.suffix === "%" && Math.abs(x * 100 - n.value) <= allowed) return true; // the tool gave a fraction
   }
   return false;
 }

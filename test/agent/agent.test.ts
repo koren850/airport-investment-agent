@@ -144,9 +144,15 @@ describe("static data cache", () => {
 });
 
 describe("data mode summary", () => {
-  it("lists the best score first", async () => {
+  it("sorted by score: lists the best score first", async () => {
     const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
     const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
-    expect(dataSummary([{ name: "score_airports", input: {}, result: { rows } }]).split("\n")[0]).toContain("BBB");
+    expect(dataSummary([{ name: "score_airports", input: {}, result: { sortBy: "score", rows } }]).split("\n")[0]).toContain("BBB");
+  });
+
+  it("keeps the tool order for any other sort", async () => {
+    const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
+    const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
+    expect(dataSummary([{ name: "score_airports", input: {}, result: { sortBy: "enplanements", rows } }]).split("\n")[0]).toContain("AAA");
   });
 });

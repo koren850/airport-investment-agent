@@ -1,5 +1,6 @@
 import type { DataStore } from "../data/store.js";
 import type { MetricsRow } from "../data/metrics.js";
+import { FULL_PCT } from "./config.js";
 
 // Unmet demand (E3). It cannot be observed, so this returns labelled proxies and a range, never one number.
 
@@ -9,7 +10,6 @@ const median = (xs: number[]) => {
 };
 const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
 const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios and fractions: 3 decimals
-const FULL_PCT = 85; // a month counts as "full" when planes were at least this percent full
 const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
 export interface UnmetDemand {

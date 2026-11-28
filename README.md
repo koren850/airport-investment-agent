@@ -29,7 +29,9 @@ Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `
 
 ## Known limits
 
-- The number guard trusts numbers in the user's own message: a question that contains a number may get it back in the answer, even when no tool returned it.
+- The number guard checks the value only: the unit and the sign are not checked, and a number that happens to exist in the tool output passes.
+- Numbers in the user's message and in the tool arguments are trusted: they may come back in the answer.
+- Whole numbers up to 12 are not checked ("top 3", "12 months").
 
 ## Data
 

@@ -93,19 +93,47 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("Delays were 22% of departures.")).toEqual(["22%"]);
   });
 
-  it("a year is skipped only next to a year word; a far-away year is a number", () => {
-    expect(unverified("In 2025 and since 1999, from Oct 2025 to Sep 2026; traffic is below 2019 levels; 2025-2026; ב-2025")).toEqual([]);
+  it("years are ordinary numbers: the years the tools use pass, any other must come from a tool", () => {
+    expect(unverified("In 2025, 2024 and since 2019, traffic is below 2019 levels; to 2035.")).toEqual([]);
+    expect(unverified("In 2021 traffic recovered")).toEqual(["2021"]);
     expect(unverified("BOS handled 2050 flights")).toEqual(["2050"]);
-    expect(unverified("BOS handled 2030 flights")).toEqual(["2030"]);
+    expect(checkAnswer("BOS handled 2021 flights", new Set([2021])).ok).toBe(true); // a year in the tool data
   });
 
-  it("a year that is in the tool data or args passes without a year word", () => {
-    expect(checkAnswer("BOS handled 2019 flights", new Set([2019])).ok).toBe(true);
+  it("a decade loses its s and is then an ordinary number", () => {
+    expect(unverified("growth in the 2020s")).toEqual(["2020"]);
   });
 
-  it("the tools' own phrases are cut out: T-100, a score out of 100, 15 minutes late, 0-100", () => {
-    expect(unverified("T-100 data: a score out of 100 (0-100), flights 15 minutes late.")).toEqual([]);
-    expect(unverified("flights 15+ min late")).toEqual([]);
+  it("a real code is skipped; a quantity with a prefix is checked: near-90%, sub-80%, record-6,000,000, USD45m", () => {
+    expect(unverified("an A320 of B6 on T-100")).toEqual([]);
+    expect(unverified("near-90% full")).toEqual(["90%"]);
+    expect(unverified("sub-80% on time")).toEqual(["80%"]);
+    expect(unverified("a record-6,000,000 year")).toEqual(["6,000,000"]);
+    expect(unverified("a USD45m project")).toEqual(["45m"]);
+  });
+
+  it("percent, pct and אחוז are the % suffix", () => {
+    expect(unverified("21 percent were late and 21.0 pct too")).toEqual([]);
+    expect(unverified("35.5 percent were late")).toEqual(["35.5 percent"]);
+    expect(unverified("35.5אחוז")).toEqual(["35.5אחוז"]);
+  });
+
+  it("a rounded whole number gets the tolerance of its trailing zeros", () => {
+    expect(unverified("about 5,600,000 boardings")).toEqual([]);
+    expect(unverified("about 5,700,000 boardings")).toEqual(["5,700,000"]);
+    expect(unverified("about 36,000 departures")).toEqual([]);
+  });
+
+  it("list numbering is skipped only for 1-30 followed by a letter", () => {
+    expect(unverified("1. BOS\n2) SFO\n30. LAX")).toEqual([]);
+    expect(unverified("31. BOS")).toEqual(["31"]);
+    expect(unverified("5.6 million is a lot")).toEqual([]);
+  });
+
+  it("reference numbers pass as plain numbers: score out of 100, 15 minutes, 2,500 miles; never with %", () => {
+    expect(unverified("a score out of 100 for flights 15 minutes late, 85 full, 2,000 or 3,000 miles")).toEqual([]);
+    expect(unverified("100% of flights were late")).toEqual(["100%"]);
+    expect(unverified("15% were cancelled")).toEqual(["15%"]);
   });
 
   // The four wrong claims from the review, after a get_delay_stats call on LAX and SNA (real data).

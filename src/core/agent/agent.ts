@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
-import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS, SOON_MS } from "../../limits.js";
+import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
 import { AuditLog } from "./audit.js";
 import { detectLang, fixedReply, type Lang } from "../lang.js";
 import { dataSummary } from "./dataSummary.js";
-import { isResting, rest, restEnds, shouldFallback, soonest } from "./fallback.js";
+import { isResting, rest, shouldFallback } from "./fallback.js";
 import { checkAnswer, collectNumbers, dataOnly } from "./numberGuard.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
@@ -75,16 +75,15 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const system = deps.system ?? buildSystemPrompt();
   const attempts: string[] = [];
 
-  // When every model is resting, the one whose rest ends first is worth a try, but only if that is within a few seconds.
+  // Every model is resting after a 429: go straight to the fixed reply. A request that would only fail again is not sent.
   const allResting = deps.providers.length > 0 && deps.providers.every((p) => isResting(p.name, now()));
-  const next = allResting ? soonest(deps.providers) : undefined;
-  const chain = allResting ? (next && restEnds(next.name) - now() <= SOON_MS ? [next] : []) : deps.providers;
-  if (allResting && !chain.length) for (const p of deps.providers) onEvent({ type: "skip", provider: p.name });
+  const chain = allResting ? [] : deps.providers;
+  if (allResting) for (const p of deps.providers) onEvent({ type: "skip", provider: p.name });
   const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched
 
   for (const provider of chain) {
     if (run.modelCalls >= MAX_MODEL_CALLS || now() >= run.deadline) break;
-    if (!allResting && isResting(provider.name, now())) {
+    if (isResting(provider.name, now())) {
       onEvent({ type: "skip", provider: provider.name });
       continue;
     }
