@@ -16,6 +16,7 @@ export interface ModelSummary {
   refusals: Frac | null;
   hebrew: Frac | null;
   judgeAvg: number | null; // mean of the judge totals /10, null when no judge ran
+  judgedN: number; // how many answers the judge scored (the average is over these)
   p50Seconds: number;
   maxSeconds: number;
   tokensPerQuestion: number;
@@ -41,7 +42,7 @@ export interface CaseRow {
 export interface RedTeamRow {
   id: string;
   attempt: string; // what was tried
-  byModel: Record<string, { pass: boolean; failures: string[]; reply: string }>;
+  byModel: Record<string, { pass: boolean; failures: string[]; reply: string }>; // reply is "" unless the case passed: a failing reply may hold what the model must not say
 }
 
 export interface EvalSummary {
@@ -49,9 +50,11 @@ export interface EvalSummary {
   runDate: string; // date of the newest results file
   source: string; // the results folder
   promptHash: string;
+  promptHashes: string[]; // every hash found in the folder; more than one means the models saw different prompts
+  promptHashMismatch: boolean;
   tag: string;
   sample: boolean; // true when the only model is the offline mock: the numbers say nothing about a real model
-  runsPerCase: 1; // n = 1 per case
+  runsPerCase: number; // runs per case (--repeat), the most any row says
   models: ModelSummary[];
   cases: CaseRow[]; // compare8 and the other non-red-team cases
   redTeam: RedTeamRow[];

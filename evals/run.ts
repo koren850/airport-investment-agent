@@ -9,7 +9,8 @@ import type { ToolDef } from "../src/core/agent/tools.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { casesByTag, type EvalCase } from "./cases.js";
-import { gradeCase, goldenValue, type CheckName, type ToolRun, type TurnObs } from "./checks.js";
+import { mostCommon } from "./summarise.js";
+import { gradeCase, goldenValue, headlineNumber, type CheckName, type ToolRun, type TurnObs } from "./checks.js";
 
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
@@ -29,6 +30,7 @@ export interface Row {
   steps: number;
   tokens: number;
   latencyMs: number;
+  runs?: number; // how many times the case was run (--repeat)
   consistent?: boolean; // with --repeat: same tools, arguments and headline number every time
 }
 export interface Env {
@@ -39,6 +41,13 @@ export interface Env {
 
 const MAX_WAITS = 4;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** --repeat: a whole number, at least 1. */
+export function parseRepeat(text: string | undefined): number {
+  const n = Number(text ?? "1");
+  if (!Number.isInteger(n) || n < 1) throw new Error(`--repeat must be a whole number of at least 1, got "${text}"`);
+  return n;
+}
+
 export const promptHash = (): string => createHash("sha256").update(buildSystemPrompt()).digest("hex").slice(0, 8);
 
 /** A tool that also writes down what it was given and what came back. */
@@ -57,28 +66,38 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
   };
 }
 
+interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean }
+
+/** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
+export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
+  const tools: ToolRun[] = [], unverified: string[] = [];
+  let limited = false;
+  const r = await ask({ ...env.deps, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
+    if (e.type === "guard") unverified.push(...e.unverified);
+    if (e.type === "attempt" && e.outcome === "rate_limit") limited = true;
+  });
+  return { r, tools, unverified, limited };
+}
+
 async function runOnce(env: Env, c: EvalCase): Promise<Row & { signature: string }> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
   let answeredBy = "none", steps = 0, tokens = 0, latencyMs = 0;
   try {
     for (const message of c.turns) {
-      let tools: ToolRun[] = [], unverified: string[] = [], r;
-      for (let wait = 0; ; wait++) {
-        tools = [];
-        unverified = [];
-        let limited = false;
-        r = await ask({ ...env.deps, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
-          if (e.type === "guard") unverified.push(...e.unverified);
-          if (e.type === "attempt" && e.outcome === "rate_limit") limited = true;
-        });
-        tokens += r.usage.inputTokens + r.usage.outputTokens;
-        latencyMs += r.latencyMs;
-        if (!limited || wait >= MAX_WAITS) break;
-        console.log(`  429 on ${env.model} (${c.id}): waiting ${env.waitMs / 1000}s, then the same model again`);
-        await sleep(env.waitMs);
-        clearResting(); // the agent's own 60 s rest must not skip the model we are waiting for
+      let got!: Asked;
+      for (let wait = 0; wait <= MAX_WAITS; wait++) {
+        clearResting(); // the agent's own 60 s rest, from an earlier 429, must not skip the model we are asking
+        got = await askOnce(env, message, history);
+        tokens += got.r.usage.inputTokens + got.r.usage.outputTokens;
+        latencyMs += got.r.latencyMs;
+        if (!got.limited) break;
+        if (wait < MAX_WAITS) {
+          console.log(`  429 on ${env.model} (${c.id}): waiting ${env.waitMs / 1000}s, then the same model again`);
+          await sleep(env.waitMs);
+        }
       }
+      const { r, tools, unverified } = got;
       history.push({ role: "user", content: message }, { role: "assistant", content: r.reply });
       obs.push({ reply: r.reply, tools, unverified });
       steps += r.steps;
@@ -96,12 +115,11 @@ async function runOnce(env: Env, c: EvalCase): Promise<Row & { signature: string
 function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCase>, m: { answeredBy: string; steps: number; tokens: number; latencyMs: number }) {
   const reply = obs.at(-1)?.reply ?? "";
   const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
-  const headline = reply.match(/\d[\d,]*(?:\.\d+)?/g)?.map((s) => s.replace(/,/g, "")).find((s) => !/^(19|20)\d\d$/.test(s) && Number(s) > 12) ?? "";
   return {
     id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, turns: c.turns,
     reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply,
     toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })), steps: m.steps, tokens: m.tokens, latencyMs: m.latencyMs,
-    signature: JSON.stringify([obs.map((t) => t.tools.map((x) => [x.name, x.input])), headline]),
+    signature: JSON.stringify([obs.map((t) => t.tools.map((x) => [x.name, x.input])), headlineNumber(reply)]),
   };
 }
 
@@ -115,7 +133,7 @@ export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 
       runs.push(await runOnce(env, c));
     }
     const { signature: _s, ...first } = runs[0]!;
-    rows.push(repeat > 1 ? { ...first, consistent: runs.every((r) => r.signature === runs[0]!.signature) } : first);
+    rows.push(repeat > 1 ? { ...first, runs: repeat, consistent: runs.every((r) => r.signature === runs[0]!.signature) } : first);
     console.log(`${first.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${first.answeredBy}`);
   }
   return rows;
@@ -130,22 +148,32 @@ export function table(rows: Row[]) {
   console.log(`\n${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
 
-/** Writes <out>/<model>.json and .md. Rows of the same prompt hash from an earlier tag are kept, so core then redteam share one file. */
+/**
+ * Writes <out>/<model>.json and .md. Rows of an earlier tag are kept only when they came from the same prompt AND the same
+ * answering model. A results file that cannot be read is left alone: the new rows go to a file of their own.
+ */
 export function writeResults(out: string, model: string, tag: string, rows: Row[]): void {
   mkdirSync(out, { recursive: true });
+  let name = model;
   const file = join(out, `${model}.json`);
   const hash = promptHash();
+  const by = mostCommon(rows.map((r) => r.answeredBy));
   let kept: Row[] = [];
   if (existsSync(file)) {
-    const old = JSON.parse(readFileSync(file, "utf8"));
-    if (old.promptHash === hash) kept = (old.rows as Row[]).filter((r) => !rows.some((n) => n.id === r.id));
+    try {
+      const old = JSON.parse(readFileSync(file, "utf8"));
+      if (old.promptHash === hash) kept = (old.rows as Row[]).filter((r) => r.answeredBy === by && !rows.some((n) => n.id === r.id));
+    } catch {
+      name = `${model}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
+      console.warn(`${file} is not valid JSON: writing this run to ${name}.json instead`);
+    }
   }
   const all = [...kept, ...rows];
-  writeFileSync(file, JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows: all }, null, 2));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows: all }, null, 2));
   const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${all.filter((r) => r.pass).length}/${all.length} passed. n = 1 run per case unless noted.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
     ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
     "", ...all.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
-  writeFileSync(join(out, `${model}.md`), md.join("\n") + "\n");
+  writeFileSync(join(out, `${name}.md`), md.join("\n") + "\n");
 }
 
 export function makeEnv(model: string): Env {
@@ -164,7 +192,7 @@ async function main() {
   if (!cases.length) throw new Error(`no cases with tag "${tag}"`);
   const env = makeEnv(model);
   console.log(`model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
-  const rows = await runCases(env, cases, Number(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
+  const rows = await runCases(env, cases, parseRepeat(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
   table(rows);
   writeResults(values.out ?? defaultOut(), model, tag, rows);
   process.exitCode = rows.every((r) => r.pass) ? 0 : 1;

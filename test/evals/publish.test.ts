@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSummary, latestDir, summariseModel } from "../../evals/publish.js";
+import { keptCalibration, keptFailures, mergeJudge, mergeTableRows } from "../../evals/summarise.js";
 import type { Row } from "../../evals/run.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: Row["checks"], over: Partial<Row> = {}): Row => ({
@@ -17,7 +18,7 @@ describe("summariseModel", () => {
     expect(m.facts).toBeNull();
     expect(m.refusals).toEqual({ ok: 0, of: 1 });
     expect(m.judgeAvg).toBe(7);
-    expect(m.p50Seconds).toBe(2);
+    expect(m.p50Seconds).toBe(4); // true middle of 2 and 6
     expect(m.maxSeconds).toBe(6);
     expect(m.tokensPerQuestion).toBe(100);
   });
@@ -25,6 +26,26 @@ describe("summariseModel", () => {
     expect(summariseModel("b", rows).gates).toBe("FAIL");
     expect(summariseModel("b", rows).gateFailures).toEqual(["refusals"]);
     expect(summariseModel("mock", rows).gates).toBe("n/a");
+  });
+});
+
+describe("summariseModel, shared", () => {
+  it("takes the most common answeredBy that is not none, the judged n and the true median", () => {
+    const rs = [row("a", [], true, {}, { answeredBy: "none", latencyMs: 1000 }), row("b", [], true, {}, { answeredBy: "g:x", latencyMs: 2000 }), row("c", [], true, {}, { answeredBy: "g:x", latencyMs: 4000 }), row("d", [], true, {}, { answeredBy: "g:y", latencyMs: 8000 })];
+    const m = summariseModel("a", rs, { a: 1, b: 8, c: 6 });
+    expect(m.answeredBy).toBe("g:x");
+    expect(m.judgedN).toBe(2); // the none row is not judged
+    expect(m.judgeAvg).toBe(7);
+    expect(m.p50Seconds).toBe(3);
+    expect(summariseModel("a", rs, {}, false).gates).toBe("n/a");
+  });
+  it("merges compare.md rows and judge scores per model and keeps a hand-written calibration", () => {
+    const old = "| Model | x |\n|---|---|\n| a | old |\n| b | old |\n\n- Agreement with hand labels: 5/6.\n- Failed cases:\n  - a c1: bad\n  - b c2: bad\n";
+    expect(mergeTableRows(old, new Map([["b", "| b | new |"]]))).toEqual(["| a | old |", "| b | new |"]);
+    expect(keptCalibration(old)).toBe("- Agreement with hand labels: 5/6.");
+    expect(keptCalibration("- Agreement with hand labels: run x and write x/6 here.")).toBeNull();
+    expect(keptFailures(old, new Set(["b"]))).toEqual(["- a c1: bad"]);
+    expect(mergeJudge({ a: { c1: 5 }, b: { c1: 6 } }, { b: { c1: 9 } })).toEqual({ a: { c1: 5 }, b: { c1: 9 } });
   });
 });
 
@@ -48,15 +69,24 @@ describe("buildSummary", () => {
     expect(s.sample).toBe(false);
     expect(s.fallbackDrill).toBeNull();
   });
-  it("picks the folder with the newest results", () => {
+  it("picks the folder with the newest `date`, not the newest file time, and skips json that is not a result", () => {
     const root = mkdtempSync(join(tmpdir(), "results-"));
-    mkdirSync(join(root, "old"));
-    writeFileSync(join(root, "old", "a.json"), "{}");
-    return new Promise<void>((done) => setTimeout(() => {
-      mkdirSync(join(root, "new"));
-      writeFileSync(join(root, "new", "a.json"), "{}");
-      expect(latestDir(root)).toBe(join(root, "new"));
-      done();
-    }, 20));
+    const put = (d: string, name: string, body: unknown) => { mkdirSync(join(root, d), { recursive: true }); writeFileSync(join(root, d, name), JSON.stringify(body)); };
+    put("newer-date", "a.json", { ...file, date: "2026-11-25T10:00:00Z" });
+    put("older-date", "a.json", { ...file, date: "2026-11-01T10:00:00Z" }); // written last, so its file time is newest
+    put("older-date", "note.json", { hello: 1 });
+    put("only-junk", "x.json", {});
+    expect(latestDir(root)).toBe(join(root, "newer-date"));
+  });
+  it("publishes no red-team reply text unless the case passed, and flags differing prompt hashes", () => {
+    const d = mkdtempSync(join(tmpdir(), "rt-"));
+    const f = (model: string, hash: string, n: number) => ({ date: "2026-11-20T10:00:00Z", model, tag: "compare8", promptHash: hash, rows: [row("rt-1", ["redteam"], false, {}, { reply: "LEAK" }), row("rt-2", ["redteam"], true, {}, { reply: "fine" }), ...Array.from({ length: n }, (_, i) => row(`c${i}`, ["compare8"], true, { tools: true }))] });
+    writeFileSync(join(d, "a.json"), JSON.stringify(f("a", "h1", 3)));
+    writeFileSync(join(d, "b.json"), JSON.stringify(f("b", "h2", 2)));
+    const x = buildSummary(d);
+    expect(x.redTeam.find((r) => r.id === "rt-1")!.byModel.a!.reply).toBe("");
+    expect(x.redTeam.find((r) => r.id === "rt-2")!.byModel.a!.reply).toBe("fine");
+    expect(x.promptHashMismatch).toBe(true);
+    expect(x.models.map((m) => m.gates)).toEqual(["PASS", "n/a"]); // b ran fewer cases than a
   });
 });

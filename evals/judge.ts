@@ -5,8 +5,8 @@ import { z } from "zod";
 import { buildJudgePrompt, JUDGE_CRITERIA, judgePass } from "../prompts/judge.js";
 import { makeProviders } from "../src/core/index.js";
 import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
-import type { LlmProvider } from "../src/core/llm/provider.js";
-import { REASONING_EFFORT } from "../src/limits.js";
+import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
+import { COOLDOWN_MS, REASONING_EFFORT } from "../src/limits.js";
 
 // LLM judge for what code cannot grade. The judge is always another model family than the answerer:
 // Groq gpt-oss-120b judges Gemini answers, Gemini judges qwen answers. The judge never sees the model name.
@@ -40,14 +40,31 @@ export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv =
   return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
 }
 
-/** One judge call, one retry on bad JSON. Throws when the judge stays invalid (the caller marks the row judge_error). */
-export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">): Promise<Judged> {
+const MAX_WAITS = 4;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * One judge call, one retry on bad JSON. A 429 waits `waitMs` and asks again (up to MAX_WAITS times), like the runner.
+ * Throws when the judge stays invalid (the caller marks the row judge_error).
+ */
+export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">, waitMs = COOLDOWN_MS): Promise<Judged> {
   const prompt = buildJudgePrompt(item);
   let lastErr = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const turn = await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] });
+  for (let attempt = 0, waits = 0; attempt < 2; ) {
+    let text: string;
     try {
-      const json = JSON.parse(turn.text.replace(/^[^{]*|[^}]*$/g, ""));
+      text = (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text;
+    } catch (err) {
+      if (err instanceof LlmError && err.kind === "rate_limit" && waits < MAX_WAITS) {
+        waits++;
+        await sleep(waitMs);
+        continue;
+      }
+      throw err;
+    }
+    attempt++;
+    try {
+      const json = JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1));
       const { criteria } = Reply.parse(json);
       if (criteria.some((c, i) => c.id !== JUDGE_CRITERIA[i]!.id)) throw new Error("criteria out of order");
       const scores = criteria.map((c) => c.score);
@@ -63,7 +80,7 @@ export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "que
 export function loadItems(file: string): JudgeItem[] {
   const j = JSON.parse(readFileSync(file, "utf8"));
   if (Array.isArray(j)) return j;
-  return j.rows.map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: r.model === "b" ? "b" : "a", question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
+  return j.rows.filter((r: { answeredBy?: string }) => r.answeredBy !== "none").map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: r.model === "b" ? "b" : "a", question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
 }
 
 async function main() {

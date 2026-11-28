@@ -1,0 +1,83 @@
+import type { Row } from "./run.js";
+import type { Frac, ModelSummary } from "./summaryTypes.js";
+
+// One summary of one model's rows. compare.ts (the table) and publish.ts (summary.json) both call it, so they cannot disagree.
+
+/** The value that most rows share, ignoring "none" (the model did not answer). */
+export function mostCommon(values: string[]): string {
+  const counts = new Map<string, number>();
+  for (const v of values) if (v !== "none") counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
+}
+
+export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+export const round1 = (x: number) => Math.round(x * 10) / 10;
+/** The true middle: the average of the two middle values when there is an even number. */
+export function median(xs: number[]): number {
+  if (!xs.length) return 0;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+export function frac(rows: Row[], check: keyof Row["checks"]): Frac | null {
+  const have = rows.filter((r) => r.checks[check] !== undefined);
+  return have.length ? { ok: have.filter((r) => r.checks[check]).length, of: have.length } : null;
+}
+
+/**
+ * `judge` maps case id -> score /10. `full` is false when this model ran fewer cases than the largest run (a trial):
+ * the gates then say "n/a", because a gate over two cases proves nothing.
+ */
+export function summariseModel(model: string, rows: Row[], judge: Record<string, number> = {}, full = true): ModelSummary {
+  const tools = frac(rows, "tools"), guard = frac(rows, "guard"), refusals = frac(rows, "refusal");
+  const gateFailures = [guard && guard.ok < guard.of && "guard", refusals && refusals.ok < refusals.of && "refusals", tools && tools.ok < tools.of - 1 && "tools"].filter((x): x is string => Boolean(x));
+  const secs = rows.map((r) => r.latencyMs / 1000);
+  const scores = rows.filter((r) => r.answeredBy !== "none").map((r) => judge[r.id]).filter((x): x is number => x !== undefined);
+  const same = rows.filter((r) => r.consistent !== undefined);
+  return {
+    model, answeredBy: mostCommon(rows.map((r) => r.answeredBy)), cases: rows.length, passed: rows.filter((r) => r.pass).length,
+    gates: model === "mock" || !full ? "n/a" : gateFailures.length ? "FAIL" : "PASS", gateFailures,
+    tools, facts: frac(rows, "facts"), guard, refusals, hebrew: frac(rows, "hebrew"),
+    judgeAvg: scores.length ? round1(mean(scores)) : null, judgedN: scores.length,
+    p50Seconds: round1(median(secs)), maxSeconds: round1(Math.max(0, ...secs)),
+    tokensPerQuestion: Math.round(mean(rows.map((r) => r.tokens))),
+    consistency: same.length ? { ok: same.filter((r) => r.consistent).length, of: same.length } : null,
+  };
+}
+
+/** Runs per case, from the rows themselves. */
+export const runsPerCase = (rows: Row[]): number => Math.max(1, ...rows.map((r) => r.runs ?? 1));
+
+const show = (f: Frac | null) => (f ? `${f.ok}/${f.of}` : "-");
+
+/** The compare.md table row of a model. */
+export function summaryLine(s: ModelSummary): string {
+  const gates = s.gates === "n/a" ? "n/a (trial)" : s.gates === "FAIL" ? `FAIL: ${s.gateFailures.join(", ")}` : "PASS";
+  const judge = s.judgeAvg === null ? "-" : `${s.judgeAvg.toFixed(1)} (n=${s.judgedN})`;
+  const cells = [s.model, show(s.tools), show(s.facts), show(s.guard), show(s.refusals), show(s.hebrew), judge, s.p50Seconds.toFixed(1), s.maxSeconds.toFixed(1), String(s.tokensPerQuestion), show(s.consistency), gates];
+  return `| ${cells.join(" | ")} |`;
+}
+
+/** Replaces the table rows of the models in `fresh`, keeps the rows of the others (from an earlier run of another model). */
+export function mergeTableRows(existing: string | null, fresh: Map<string, string>): string[] {
+  const old = (existing ?? "").split("\n").filter((l) => /^\| [^|]+ \|/.test(l) && !/^\| (Model|---)/.test(l));
+  const kept = old.filter((l) => !fresh.has(l.split("|")[1]!.trim()));
+  const all = [...kept, ...fresh.values()];
+  return all.sort((a, b) => a.split("|")[1]!.trim().localeCompare(b.split("|")[1]!.trim()));
+}
+
+/** The hand-written calibration line of an earlier compare.md (with a number in it), or null. */
+export const keptCalibration = (existing: string | null): string | null => existing?.split("\n").find((l) => /Agreement with hand labels:.*\d+\/\d+/.test(l)) ?? null;
+
+/** Failed-case lines of models that were not run this time. */
+export function keptFailures(existing: string | null, ran: Set<string>): string[] {
+  return (existing ?? "").split("\n").filter((l) => /^ {2}- \w+ /.test(l) && !ran.has(l.trim().split(" ")[1]!)).map((l) => l.slice(2));
+}
+
+/** judge.json: this run's scores replace those of the same model, other models stay. */
+export function mergeJudge(old: Record<string, Record<string, number>>, fresh: Record<string, Record<string, number>>): Record<string, Record<string, number>> {
+  const out = { ...old };
+  for (const [model, scores] of Object.entries(fresh)) out[model] = { ...old[model], ...scores };
+  return out;
+}

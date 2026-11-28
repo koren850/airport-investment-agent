@@ -9,6 +9,9 @@ export const JUDGE_CRITERIA: { id: string; text: string }[] = [
   { id: "clarity_language", text: "Short and structured, in the language of the question. For Hebrew: natural Hebrew, airport codes in Latin letters." },
 ];
 
+/** Text from outside the prompt, with < and > escaped: it cannot close a tag or open a new one. */
+const esc = (t: string) => t.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 /** The text sent to the judge. The answer is wrapped as data so an injected instruction inside it is graded, not obeyed. */
 export function buildJudgePrompt(input: { question: string; reference?: string; answer: string }): string {
   return [
@@ -19,9 +22,9 @@ export function buildJudgePrompt(input: { question: string; reference?: string; 
     "Criteria:",
     ...JUDGE_CRITERIA.map((c) => `- ${c.id}: ${c.text}`),
     "",
-    `<question>${input.question}</question>`,
-    `<reference_facts>${input.reference ?? "none given"}</reference_facts>`,
-    `<answer>${input.answer}</answer>`,
+    `<question>${esc(input.question)}</question>`,
+    `<reference_facts>${esc(input.reference ?? "none given")}</reference_facts>`,
+    `<answer>${esc(input.answer)}</answer>`,
     "",
     'Reply with JSON only, in this shape: {"criteria":[{"id":"grounded","evidence":"...","score":0}, ...one entry per criterion, in the order above]}',
   ].join("\n");
