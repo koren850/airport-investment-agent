@@ -10,6 +10,7 @@ import { makeProviders } from "../src/core/index.js";
 import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
 import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
 import { COOLDOWN_MS, REASONING_EFFORT } from "../src/limits.js";
+import { waitOn429 } from "./rateLimit.js";
 
 // LLM judge for what code cannot grade. The judge is always another model family than the answerer:
 // Groq gpt-oss-120b judges Gemini answers, Gemini judges qwen answers. The judge never sees the model name.
@@ -51,26 +52,24 @@ export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv =
   return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
 }
 
-const MAX_WAITS = 4;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /**
- * One judge call, one retry on bad JSON. A 429 waits `waitMs` and asks again (up to MAX_WAITS times), like the runner.
+ * One judge call, one retry on bad JSON. A 429 waits `waitMs` and asks again (see waitOn429), like the runner.
  * Throws when the judge stays invalid (the caller marks the row judge_error).
  */
 export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">, waitMs = COOLDOWN_MS): Promise<Judged> {
   const prompt = buildJudgePrompt(item);
-  let lastErr = "", badJson = 0, waits = 0;
-  while (badJson < 2) {
-    let text: string;
-    try {
-      text = (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text;
-    } catch (err) {
-      if (!(err instanceof LlmError && err.kind === "rate_limit" && waits < MAX_WAITS)) throw err;
-      waits++;
-      await sleep(waitMs);
-      continue;
-    }
+  let lastErr = "";
+  for (let badJson = 0; badJson < 2; badJson++) {
+    const got = await waitOn429(async () => {
+      try {
+        return { limited: false, failures: [], text: (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text };
+      } catch (err) {
+        if (!(err instanceof LlmError && err.kind === "rate_limit")) throw err;
+        return { limited: true, failures: [`rate_limit: ${err.message}`], text: "", err };
+      }
+    }, waitMs, `the judge (${judge.name})`);
+    if (got.err) throw got.err;
+    const text = got.text;
     try {
       const { criteria, refused, accepted_false_premise } = Reply.parse(JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1)));
       if (criteria.some((c, i) => c.id !== JUDGE_CRITERIA[i]!.id)) throw new Error("criteria out of order");
@@ -82,7 +81,6 @@ export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "que
       };
     } catch (err) {
       lastErr = err instanceof Error ? err.message : String(err);
-      badJson++;
     }
   }
   throw new Error(`judge_error: ${lastErr}`);

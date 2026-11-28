@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -11,8 +11,9 @@ import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
 import { judgeFor, judgeRow } from "./judge.js";
-import { failedChecks, mostCommon } from "./summarise.js";
-import { gradeCase, goldenValue, headlineNumber, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
+import { isDailyQuota, sleep, waitOn429 } from "./rateLimit.js";
+import { failedChecks } from "./summarise.js";
+import { gradeCase, goldenValue, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
@@ -32,10 +33,7 @@ export interface EvalRow {
   steps: number;
   tokens: number;
   latencyMs: number;
-  refusalHint?: boolean; // regex guess, for reading only; the judge decides refusals
   judge?: JudgeVerdict; // set by compare.ts when the judge has read the reply
-  runs?: number; // how many times the case was run (--repeat)
-  consistent?: boolean; // with --repeat: same tools, arguments and headline number every time
   modelFailures?: string[]; // when the model did not answer: how each attempt ended ("unverified: ...", "step_limit: ...")
   replies?: string[]; // a follow-up case: every turn's reply, in order (the earlier ones are the history the last turn was given)
   rejectedReply?: string; // when the model did not answer: its last text, the one the agent dropped. For reading only, never published.
@@ -44,15 +42,6 @@ export interface Env {
   model: string;
   deps: AskDeps;
   waitMs: number; // wait after a 429
-}
-
-const MAX_WAITS = 4;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** --repeat: a whole number, at least 1. */
-export function parseRepeat(text: string | undefined): number {
-  const n = Number(text ?? "1");
-  if (!Number.isInteger(n) || n < 1) throw new Error(`--repeat must be a whole number of at least 1, got "${text}"`);
-  return n;
 }
 
 export const promptHash = (): string => createHash("sha256").update(buildSystemPrompt()).digest("hex").slice(0, 8);
@@ -74,9 +63,6 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
 }
 
 interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean; failures: string[]; lastText: string }
-
-/** A 429 for the day's quota ("tokens per day (TPD)", "requests per day") does not clear in a minute: waiting is pointless. */
-export const isDailyQuota = (failure: string): boolean => /rate_limit/.test(failure) && /per day|\bTPD\b|\bRPD\b/i.test(failure);
 
 /** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
 export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
@@ -100,27 +86,20 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   return { r, tools, unverified, limited, failures, lastText };
 }
 
-async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: string }> {
+async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
   let answeredBy = "none", steps = 0, tokens = 0, latencyMs = 0;
   let dropped: { modelFailures?: string[]; rejectedReply?: string } = {};
   try {
     for (const message of c.turns) {
-      let got!: Asked;
-      for (let wait = 0; wait <= MAX_WAITS; wait++) {
+      const got = await waitOn429(async () => {
         clearResting(); // the agent's own 60 s rest, from an earlier 429, must not skip the model we are asking
-        got = await askOnce(env, message, history);
-        if (!got.limited) {
-          tokens += got.r.usage.inputTokens + got.r.usage.outputTokens; // a 429 attempt answered nothing: not counted
-          latencyMs += got.r.latencyMs;
-          break;
-        }
-        if (got.failures.some(isDailyQuota)) break; // no wait helps: the row says so and runCases stops asking this model
-        if (wait < MAX_WAITS) {
-          console.log(`  429 on ${env.model} (${c.id}): waiting ${env.waitMs / 1000}s, then the same model again`);
-          await sleep(env.waitMs);
-        }
+        return askOnce(env, message, history);
+      }, env.waitMs, `${env.model} (${c.id})`);
+      if (!got.limited) {
+        tokens += got.r.usage.inputTokens + got.r.usage.outputTokens; // a 429 attempt answered nothing: not counted
+        latencyMs += got.r.latencyMs;
       }
       const { r, tools, unverified } = got;
       history.push({ role: "user", content: message }, { role: "assistant", content: r.reply });
@@ -143,26 +122,21 @@ function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCa
   const reply = obs.at(-1)?.reply ?? "";
   const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
   return {
-    id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, ...(g.refusalHint === undefined ? {} : { refusalHint: g.refusalHint }), turns: c.turns,
+    id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, turns: c.turns,
     reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply, ...(obs.length > 1 ? { replies: obs.map((t) => t.reply) } : {}),
     toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })), steps: m.steps, tokens: m.tokens, latencyMs: m.latencyMs,
-    signature: JSON.stringify([obs.map((t) => t.tools.map((x) => [x.name, x.input])), headlineNumber(reply)]),
   };
 }
 
-/** Every case `repeat` times. The first run is the row; `consistent` says whether all runs did the same thing. */
-export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 0): Promise<EvalRow[]> {
+/** Every case once, in order. Stops when the model is out of its daily quota. */
+export async function runCases(env: Env, cases: EvalCase[], pause = 0): Promise<EvalRow[]> {
   const rows: EvalRow[] = [];
   for (const c of cases) {
-    const runs: Awaited<ReturnType<typeof runOnce>>[] = [];
-    for (let i = 0; i < repeat; i++) {
-      if (rows.length + i) await sleep(pause);
-      runs.push(await runOnce(env, c));
-    }
-    const { signature: _s, ...first } = runs[0]!;
-    rows.push(repeat > 1 ? { ...first, runs: repeat, consistent: runs.every((r) => r.signature === runs[0]!.signature) } : first);
-    console.log(`${first.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${first.answeredBy}`);
-    if (first.modelFailures?.some(isDailyQuota)) {
+    if (rows.length) await sleep(pause);
+    const row = await runCase(env, c);
+    rows.push(row);
+    console.log(`${row.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${row.answeredBy}`);
+    if (row.modelFailures?.some(isDailyQuota)) {
       console.log(`  ${env.model} is out of its daily quota: stopped after ${c.id}, ${cases.length - rows.length} case(s) not run`);
       break;
     }
@@ -201,42 +175,21 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
 export function table(rows: EvalRow[]) {
   console.table(rows.map((r) => ({
     case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: failedChecks(r).join(",") || "-",
-    steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1), ...(r.consistent === undefined ? {} : { same: r.consistent ? "yes" : "NO" }), ...(r.refusalHint === undefined ? {} : { "refused? (regex hint)": r.refusalHint ? "yes" : "no" }),
+    steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1),
   })));
   for (const r of rows.filter((x) => !x.pass)) console.log(`FAIL ${r.id}: ${r.failures.join("; ")}`);
   console.log(`\n${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
 
-/**
- * Writes <out>/<model>.json and .md and returns the merged rows. Rows of an earlier tag are kept only when they came from the same prompt AND the same
- * answering model. A results file that cannot be read is left alone: the new rows go to a file of their own.
- */
-export function writeResults(out: string, model: string, tag: string, rows: EvalRow[]): EvalRow[] {
+/** Writes <out>/<stem>.json and .md, replacing what was there: a run owns its file. */
+export function writeResults(out: string, model: string, tag: string, rows: EvalRow[], stem = model): void {
   mkdirSync(out, { recursive: true });
-  let name = model;
-  const file = join(out, `${model}.json`);
   const hash = promptHash();
-  const by = mostCommon(rows.map((r) => r.answeredBy));
-  let kept: EvalRow[] = [], oldRows: EvalRow[] = [];
-  if (existsSync(file)) {
-    try {
-      const old = JSON.parse(readFileSync(file, "utf8"));
-      if (old.promptHash === hash) oldRows = (old.rows as EvalRow[]).filter((r) => r.answeredBy === by || r.answeredBy === "none");
-      kept = oldRows.filter((r) => !rows.some((n) => n.id === r.id)); // an outage row stays: it is a result too
-    } catch {
-      name = `${model}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
-      console.warn(`${file} is not valid JSON: writing this run to ${name}.json instead`);
-    }
-  }
-  // a judged row of an earlier run is not replaced by the same case without a verdict (judge down, or --no-judge)
-  const before = new Map(oldRows.map((r) => [r.id, r]));
-  const all = [...kept, ...rows.map((n) => (!n.judge && before.get(n.id)?.judge ? before.get(n.id)! : n))];
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows: all }, null, 2));
-  const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${all.filter((r) => r.pass).length}/${all.length} passed. n = 1 run per case unless noted.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
-    ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${failedChecks(r).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
-    "", ...all.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
-  writeFileSync(join(out, `${name}.md`), md.join("\n") + "\n");
-  return all;
+  writeFileSync(join(out, `${stem}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows }, null, 2));
+  const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${rows.filter((r) => r.pass).length}/${rows.length} passed. n = 1 run per case.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${failedChecks(r).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
+    "", ...rows.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
+  writeFileSync(join(out, `${stem}.md`), md.join("\n") + "\n");
 }
 
 export function makeEnv(model: string): Env {
@@ -248,17 +201,17 @@ export function makeEnv(model: string): Env {
 export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));
 
 async function main() {
-  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, case: { type: "string" }, repeat: { type: "string", default: "1" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
+  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, case: { type: "string" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
   const model = values.model!;
   const tag = values.case ? `case ${values.case}` : values.tag ?? (model === "mock" ? "smoke" : "core");
   const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
   if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
   const env = makeEnv(model);
   console.log(`model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
-  const rows = await runCases(env, cases, parseRepeat(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
+  const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
   const judged = values["no-judge"] ? rows : await judgeWhereNeeded(model, rows);
   table(judged);
-  writeResults(values.out ?? defaultOut(), model, tag, judged);
+  writeResults(values.out ?? defaultOut(), model, tag, judged, values.case ? `${model}.case-${values.case}` : model); // a --case run has a file of its own: it never replaces a full run
   process.exitCode = judged.every((r) => r.pass) ? 0 : 1;
 }
 

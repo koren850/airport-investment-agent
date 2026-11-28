@@ -1,11 +1,12 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CASES } from "../../evals/cases.js";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isDailyQuota, judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type EvalRow } from "../../evals/run.js";
+import { judgeWhereNeeded, runCases, writeResults, type Env, type EvalRow } from "../../evals/run.js";
+import { isDailyQuota } from "../../evals/rateLimit.js";
 import { gradeCase } from "../../evals/checks.js";
-import { forTag, judgeScoresOf, summariseModel } from "../../evals/summarise.js";
+import { summariseModel } from "../../evals/summarise.js";
 import { airportTools } from "../../src/core/index.js";
 import { LlmError, type LlmProvider } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -46,7 +47,7 @@ describe("eval runner", () => {
   });
 });
 
-describe("repeat and results files", () => {
+describe("runner and results files", () => {
   it("a dropped reply is written down with the reason, so a data-mode row can be read afterwards", async () => {
     const text = "SFO handled 99,999,999 boardings."; // not in any tool result: the guard drops it
     const provider: LlmProvider = {
@@ -81,43 +82,25 @@ describe("repeat and results files", () => {
     expect(isDailyQuota("rate_limit: HTTP 429 tokens per minute (TPM): Limit 8000")).toBe(false);
   });
 
-  it("validates --repeat", () => {
-    expect(parseRepeat("3")).toBe(3);
-    expect(parseRepeat(undefined)).toBe(1);
-    for (const bad of ["0", "-1", "1.5", "abc", ""]) expect(() => parseRepeat(bad)).toThrow("--repeat");
-  });
   const mk = (id: string, answeredBy: string): EvalRow => ({ id, tags: [], model: "b", answeredBy, pass: true, checks: {}, failures: [], turns: ["q"], reply: "r", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 });
-  it("keeps old rows only from the same prompt and the same answering model", () => {
+  const idsIn = (file: string) => JSON.parse(readFileSync(file, "utf8")).rows.map((r: EvalRow) => r.id);
+  it("a run replaces its own file: an outage rerun does not keep earlier rows, and a fresh failure is not hidden by an old judged pass", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
-    writeResults(out, "b", "core", [mk("c1", "groq:x")]);
-    writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["c1", "r1"]);
-    writeResults(out, "b", "redteam", [mk("r2", "groq:y")]); // another model answered: the old rows are not mixed in
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["r2"]);
+    const judged: EvalRow = { ...mk("c1", "groq:x"), judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
+    writeResults(out, "b", "core", [judged, mk("c2", "groq:x")]);
+    writeResults(out, "b", "core", [{ ...mk("c1", "groq:x"), pass: false, failures: ["bad"] }]); // fresh failure, no verdict
+    const rows = JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows as EvalRow[];
+    expect(rows.map((r) => [r.id, r.pass, r.judge])).toEqual([["c1", false, undefined]]);
+    writeResults(out, "b", "core", [mk("c1", "none")]); // outage: the file says so, nothing old is kept
+    expect(idsIn(join(out, "b.json"))).toEqual(["c1"]);
+    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows[0].answeredBy).toBe("none");
   });
-  it("keeps an outage row (answeredBy none) of an earlier run", () => {
+  it("a --case run has its own file and leaves the full run alone", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
-    writeResults(out, "b", "core", [mk("c1", "none")]);
-    writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["c1", "r1"]);
-  });
-  it("returns the merged rows, and never replaces a judged row with an unjudged one", () => {
-    const out = mkdtempSync(join(tmpdir(), "wr-"));
-    const judged: EvalRow = { ...mk("c1", "groq:x"), tags: ["compare8"], judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
-    writeResults(out, "b", "compare8", [judged]);
-    const merged = writeResults(out, "b", "compare8", [{ ...mk("c1", "groq:x"), tags: ["compare8"] }]); // rerun, no new score
-    expect(merged.map((r) => r.id)).toEqual(["c1"]);
-    expect(judgeScoresOf(merged)).toEqual({ c1: 9 }); // a judged row is not replaced by an unjudged one
-    expect(merged[0]!.judge).toBeDefined();
-    expect(judgeScoresOf([judged])).toEqual({ c1: 9 });
-    expect(forTag([...merged, mk("x", "groq:x")], "compare8")).toHaveLength(1);
-  });
-  it("writes to a new file when the old one is corrupt", () => {
-    const out = mkdtempSync(join(tmpdir(), "wr-"));
-    writeFileSync(join(out, "b.json"), "{ not json");
-    writeResults(out, "b", "core", [mk("c1", "groq:x")]);
-    expect(readFileSync(join(out, "b.json"), "utf8")).toBe("{ not json");
-    expect(readdirSync(out).filter((f) => /^b-\d+\.json$/.test(f))).toHaveLength(1);
+    writeResults(out, "b", "core", [mk("c1", "groq:x"), mk("c2", "groq:x")]);
+    writeResults(out, "b", "case c2", [mk("c2", "groq:y")], "b.case-c2");
+    expect(idsIn(join(out, "b.json"))).toEqual(["c1", "c2"]);
+    expect(readdirSync(out).sort()).toEqual(["b.case-c2.json", "b.case-c2.md", "b.json", "b.md"]);
   });
 });
 

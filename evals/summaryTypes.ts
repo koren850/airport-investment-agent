@@ -20,7 +20,6 @@ export interface ModelSummary {
   p50Seconds: number;
   maxSeconds: number;
   tokensPerQuestion: number;
-  consistency: Frac | null; // only with --repeat
 }
 
 export interface CaseResult {
@@ -54,7 +53,6 @@ export interface EvalSummary {
   promptHashMismatch: boolean;
   tag: string;
   sample: boolean; // true when the only model is the offline mock: the numbers say nothing about a real model
-  runsPerCase: number; // runs per case (--repeat), the most any row says
   models: ModelSummary[];
   cases: CaseRow[]; // compare8 and the other non-red-team cases
   redTeam: RedTeamRow[];

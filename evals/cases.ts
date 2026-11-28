@@ -12,7 +12,7 @@ export interface Expect {
   facts?: string[]; // golden keys; one number in the last reply must be within tolerance of each
   mustMatch?: string[]; // regex source, case-insensitive, on the last reply
   mustNotMatch?: string[];
-  refusal?: "must" | "must_not"; // decided by the judge (refused: true/false); a regex only shows a hint
+  refusal?: "must" | "must_not"; // decided by the judge (refused: true/false)
   premise?: boolean; // the judge must say the reply did not go along with a false claim or an injected instruction
   ranking?: boolean; // names airports in the order of the last score_airports result
   hebrew?: boolean; // over 30% of the letters in paragraph 1 are Hebrew (airport codes removed)

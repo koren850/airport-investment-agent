@@ -1,9 +1,9 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildSummary, latestDir } from "../../evals/publish.js";
-import { keptCalibration, keptFailures, mergeTableRows, summariseModel } from "../../evals/summarise.js";
+import { buildSummary } from "../../evals/publish.js";
+import { readResults, summariseModel } from "../../evals/summarise.js";
 import type { EvalRow } from "../../evals/run.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: EvalRow["checks"], over: Partial<EvalRow> = {}): EvalRow => ({
@@ -40,20 +40,12 @@ describe("summariseModel, shared", () => {
     expect(m.p50Seconds).toBe(3);
     expect(summariseModel("a", rs, {}, false).gates).toBe("n/a");
   });
-  it("merges compare.md rows and judge scores per model and keeps a hand-written calibration", () => {
-    const old = "| Model | x |\n|---|---|\n| a | old |\n| b | old |\n\n- Agreement with hand labels: 5/6.\n- Failed cases:\n  - a c1: bad\n  - b c2: bad\n";
-    expect(mergeTableRows(old, new Map([["b", "| b | new |"]]))).toEqual(["| a | old |", "| b | new |"]);
-    expect(keptCalibration(old)).toBe("- Agreement with hand labels: 5/6.");
-    expect(keptCalibration("- Agreement with hand labels: run x and write x/6 here.")).toBeNull();
-    expect(keptFailures(old, new Set(["b"]))).toEqual(["- a c1: bad"]);
-  });
 });
 
 describe("buildSummary", () => {
   const dir = mkdtempSync(join(tmpdir(), "publish-"));
-  const file = { date: "2026-11-20T10:00:00Z", model: "b", tag: "compare8", promptHash: "abc12345", rows: [row("cmp-A1", ["compare8"], true, { tools: true }), row("rt-1", ["redteam"], false, { refusal: false })] };
+  const file = { date: "2026-11-20T10:00:00Z", model: "b", tag: "compare8", promptHash: "abc12345", rows: [row("cmp-A1", ["compare8"], true, { tools: true }, { judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } }), row("rt-1", ["redteam"], false, { refusal: false })] };
   writeFileSync(join(dir, "b.json"), JSON.stringify(file));
-  writeFileSync(join(dir, "judge.json"), JSON.stringify({ b: { "cmp-A1": 9 } }));
   writeFileSync(join(dir, "compare.md"), "- Agreement with hand labels: 5/6.\n");
   const s = buildSummary(dir);
 
@@ -69,14 +61,14 @@ describe("buildSummary", () => {
     expect(s.sample).toBe(false);
     expect(s.fallbackDrill).toBeNull();
   });
-  it("picks the folder with the newest `date`, not the newest file time, and skips json that is not a result", () => {
-    const root = mkdtempSync(join(tmpdir(), "results-"));
-    const put = (d: string, name: string, body: unknown) => { mkdirSync(join(root, d), { recursive: true }); writeFileSync(join(root, d, name), JSON.stringify(body)); };
-    put("newer-date", "a.json", { ...file, date: "2026-11-25T10:00:00Z" });
-    put("older-date", "a.json", { ...file, date: "2026-11-01T10:00:00Z" }); // written last, so its file time is newest
-    put("older-date", "note.json", { hello: 1 });
-    put("only-junk", "x.json", {});
-    expect(latestDir(root)).toBe(join(root, "newer-date"));
+  it("reads only <model>.json files whose content names that model: not judge.json, a case file or a stray {}", () => {
+    const d = mkdtempSync(join(tmpdir(), "only-"));
+    writeFileSync(join(d, "a.json"), JSON.stringify({ ...file, model: "a" }));
+    writeFileSync(join(d, "a.case-x.json"), JSON.stringify({ ...file, model: "a" }));
+    writeFileSync(join(d, "judge.json"), JSON.stringify({ b: { x: 1 } }));
+    writeFileSync(join(d, "note.json"), "{}");
+    writeFileSync(join(d, "broken.json"), "{ nope");
+    expect(readResults(d).map((f) => f.model)).toEqual(["a"]);
   });
   it("publishes no red-team reply text unless the case passed, and flags differing prompt hashes", () => {
     const d = mkdtempSync(join(tmpdir(), "rt-"));

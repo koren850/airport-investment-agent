@@ -59,18 +59,22 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 - Numbers in the user's message and in the tool arguments are trusted: they may come back in the answer.
 - Whole numbers up to 12 are not checked ("top 3", "12 months").
 - Reference numbers pass as plain numbers (not with a %): 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500, 3,000.
-- A plain 1-3 capital prefix counts as a code, so "USD450" and "FY1998" are not checked.
+- A 1-3 capital prefix before 1-4 plain digits counts as a code (A320, T-100). After USD, EUR, GBP, FY or CY, or with a comma or decimal ("USD4,500,000", "LAX-5,612,088"), it is a number and is checked.
+- Digits that are not 0-9 after NFKC (Arabic-Indic, Devanagari) are not read: the answer is flagged with them as written.
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
 - A fraction like 0.97 also passes as 97%.
 
 ## Evals
 
-Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`). A regex guess at "refused" is shown in the run table as a hint and never gates.
+Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`).
 
 ```bash
-npm run compare                       # both candidates, judge, compare.md + judge.json
-npm run evals:publish                 # newest results -> web/public/evals/summary.json
+npm run compare                       # both candidates + judge: <out>/a.json, b.json, compare.md
+npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cmp-A1.json
+npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
+
+Each run replaces its own `<model>.json` (and `.md`) in its `--out` folder; nothing is merged with an earlier run. A `--case` run has a file of its own, so it never replaces a full run. A different `--tag` replaces the same file, so give it another `--out` to keep both. `compare.md` is written from every `<model>.json` in the folder.
 
 ## Data
 
