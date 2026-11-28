@@ -24,7 +24,7 @@ async function status(res: Response | { ok: boolean; res?: Response }) {
   return "status" in res ? res.status : res.ok ? 200 : res.res!.status;
 }
 
-const gateChat = (req: Request, env: Env, email = "reviewer@bank.example") => gateFor(req, env, email); // every real request has a verified email by now
+const gateChat = (req: Request, env: Env, email = "reviewer@example.com") => gateFor(req, env, email); // every real request has a verified email by now
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
 describe("gateChat", () => {
   it("lets a good request through", async () => {
@@ -108,8 +108,8 @@ describe("gate hardening", () => {
     const seen: string[] = [];
     const { env } = makeEnv();
     (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }) };
-    expect(await status(await gateChat(chat("hi"), env, "reviewer@bank.example"))).toBe(200);
-    expect(seen).toEqual(["user:reviewer@bank.example"]);
+    expect(await status(await gateChat(chat("hi"), env, "reviewer@example.com"))).toBe(200);
+    expect(seen).toEqual(["user:reviewer@example.com"]);
   });
 });
 

@@ -19,7 +19,7 @@ async function sign(k: { privateKey: CryptoKey; kid: string }, claims: Record<st
 }
 
 const NOW = 1_800_000_000_000;
-const good = (over: Record<string, unknown> = {}) => ({ aud: [AUD], iss: `https://${TEAM}`, email: "Reviewer@Bank.example", exp: NOW / 1000 + 600, nbf: NOW / 1000 - 10, ...over });
+const good = (over: Record<string, unknown> = {}) => ({ aud: [AUD], iss: `https://${TEAM}`, email: "Reviewer@Example.com", exp: NOW / 1000 + 600, nbf: NOW / 1000 - 10, ...over });
 
 let key1: Awaited<ReturnType<typeof makeKey>>;
 let key2: Awaited<ReturnType<typeof makeKey>>;
@@ -36,7 +36,7 @@ const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown
 describe("access verifier", () => {
   it("accepts a valid token and returns the lower-cased email", async () => {
     const { v, fetchFn } = verifier(() => [key1.jwk]);
-    expect(await v.verify(await sign(key1, good()), cfg)).toEqual({ email: "reviewer@bank.example", kind: "user" });
+    expect(await v.verify(await sign(key1, good()), cfg)).toEqual({ email: "reviewer@example.com", kind: "user" });
     expect(fetchFn).toHaveBeenCalledWith(`https://${TEAM}/cdn-cgi/access/certs`);
   });
 
@@ -213,7 +213,7 @@ describe("identify and the worker", () => {
   it("isAdmin only for the configured email and only for real users", () => {
     const e = env();
     expect(isAdmin({ email: "admin@example.com", kind: "user" }, e)).toBe(true);
-    expect(isAdmin({ email: "reviewer@bank.example", kind: "user" }, e)).toBe(false);
+    expect(isAdmin({ email: "reviewer@example.com", kind: "user" }, e)).toBe(false);
     expect(isAdmin({ email: "admin@example.com", kind: "service" }, e)).toBe(false);
   });
 });

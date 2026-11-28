@@ -108,13 +108,13 @@ describe("/api/me and /api/admin/audit", () => {
   it("/api/me returns the email and the admin flag", async () => {
     const { env, verifier, as } = await setup();
     const c = ctxOf().ctx;
-    expect(await (await handle(await as("reviewer@bank.example", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "reviewer@bank.example", admin: false });
+    expect(await (await handle(await as("Reviewer@example.com", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "reviewer@example.com", admin: false });
     expect(await (await handle(await as("admin@example.com", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "admin@example.com", admin: true });
   });
 
   it("admin audit is 403 for a reviewer and never touches the table", async () => {
     const { env, verifier, as, reads } = await setup();
-    const res = await handle(await as("engineer@vendor.example", "/api/admin/audit"), env, ctxOf().ctx, { verifier });
+    const res = await handle(await as("other@example.org", "/api/admin/audit"), env, ctxOf().ctx, { verifier });
     expect(res.status).toBe(403);
     expect(reads).toHaveLength(0);
   });
