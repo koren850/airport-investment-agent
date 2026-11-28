@@ -72,6 +72,17 @@ describe("agent loop guards", () => {
     expect(r).toMatchObject({ provider: "s", steps: 4, reply: "I will not speak as a CEO. BOS is Boston Logan." });
   });
 
+  it("the last model call of the whole question also offers no tools, even early in a model's own steps", async () => {
+    const looping = scripted("a", [toolTurn("lookup_airport", { query: "SFO" })]); // 4 calls, step limit
+    const invents = scripted("b", [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO scores 987.")]); // 2 calls, unverified
+    const offered: number[] = [];
+    const turns = [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO is San Francisco International.")];
+    const third: LlmProvider = { name: "c", model: "c", complete: async ({ tools }) => { offered.push(tools.length); return turns[offered.length - 1]!; } };
+    const r = await ask(baseDeps([looping, invents, third]), { message: "hi" });
+    expect(offered).toEqual([6, 0]); // calls 7 and 8 of MAX_MODEL_CALLS = 8
+    expect(r).toMatchObject({ provider: "c", steps: 2 });
+  });
+
   it("calculate: a result from looked-up numbers may be quoted; a number from memory is refused and stays blocked", async () => {
     const question = "What's 20% more than BOS's 2025 boardings?";
     const good = scripted("s", [toolTurn("lookup_airport", { query: "BOS" }), toolTurn("calculate", { a: 21_021_153, op: "add_percent", b: 20 }), textTurn("20% more than 21,021,153 is 25,225,384 boardings.")]);
@@ -120,9 +131,11 @@ describe("number guard: model-chosen tool arguments are not evidence", () => {
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).not.toContain("43.3");
   });
-  it("the weights the tool reports back are still usable", async () => {
-    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", planted), textTurn("Growth carries 43% of the score.")])]), { message: "rank New England" });
-    expect(r.stoppedBy).toBeUndefined();
+  it("a share the model chose is quotable only when the user typed it; the shares the tool set are always quotable", async () => {
+    const run = (message: string, reply: string) => ask(baseDeps([scripted("s", [toolTurn("score_airports", { region: "new-england", weights: { growth: 0.42 } }), textTurn(reply)])]), { message });
+    expect((await run("rank New England", "Growth carries 42% of the score.")).stoppedBy).toBe("data_mode");
+    expect((await run("rank New England with growth at 42%", "Growth carries 42% of the score.")).stoppedBy).toBeUndefined();
+    expect((await run("rank New England", "Pressure now carries 25% of the score.")).stoppedBy).toBeUndefined();
   });
 });
 

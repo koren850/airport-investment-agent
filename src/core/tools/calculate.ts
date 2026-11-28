@@ -16,8 +16,9 @@ const OPS = {
 };
 type Op = keyof typeof OPS;
 
-/** Whole numbers from 100 up (boardings), 2 decimals below that (shares, ratios). */
-const tidy = (x: number): number => (Math.abs(x) >= 100 ? Math.round(x) : Math.round(x * 100) / 100);
+/** Whole numbers from 100 up (boardings), 4 significant digits below that (shares, ratios: 0.003 must not become 0). */
+const tidy = (x: number): number => (Math.abs(x) >= 100 ? Math.round(x) : Number(x.toPrecision(4)));
+const MAX_RESULT = 1e15; // above this a double no longer holds every whole number, so the digits would be noise
 
 export const calculate = defineTool({
   name: "calculate",
@@ -30,6 +31,7 @@ export const calculate = defineTool({
     if (unknown.length) throw new ToolError(`${unknown.join(" and ")} is not a number from the question or from an earlier tool result. Look it up with a tool first; never calculate with a number from memory.`);
     const value = OPS[op](a, b);
     if (!Number.isFinite(value)) throw new ToolError("the result is not a number (division by zero?)");
+    if (Math.abs(value) > MAX_RESULT) throw new ToolError("the result is too large to be exact");
     return { a, op, b, result: tidy(value), assumptions: ["Plain arithmetic on numbers already in the question or the tool results. Not a forecast."], sources: [] };
   },
 });

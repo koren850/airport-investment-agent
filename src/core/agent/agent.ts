@@ -133,8 +133,9 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (run.now() >= run.deadline) throw new LlmError("timeout", "the question ran out of time");
     const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
-    // The last step gets no tools: the model can only write text, so it answers from what it has instead of asking for one more lookup.
-    const turn = await withDeadline(provider.complete({ messages, tools: steps === MAX_STEPS ? [] : specs }), run.deadline - run.now());
+    // The last call we can afford (of this model, or of the whole question) gets no tools: the model can only write text, so it answers from what it has.
+    const last = steps === MAX_STEPS || run.modelCalls === MAX_MODEL_CALLS;
+    const turn = await withDeadline(provider.complete({ messages, tools: last ? [] : specs }), run.deadline - run.now());
     run.usage.inputTokens += turn.usage.inputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
     run.onEvent({ type: "step", provider: provider.name, finish: turn.finish, usage: turn.usage, ms: run.now() - t0 });
@@ -146,7 +147,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
       guard(reply, provider.name, run, evidence);
       return { reply, steps, finish: turn.finish };
     }
-    if (steps === MAX_STEPS) break; // a tool call although no tools were offered: nothing left to run it with
+    if (last) break; // a tool call although no tools were offered: nothing left to run it with
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
     // Each call has its own deadline, so one slow tool does not throw away the results of the fast ones.

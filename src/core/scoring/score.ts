@@ -141,21 +141,19 @@ export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_
 }
 
 /**
- * Weights from a user (unknown or negative values are the caller's job: zod). A share asked for is kept as given, so "growth 50%" stays 50%,
- * and the default shares of the other parts are scaled to fill the rest. When that cannot be done (the shares asked for sum to more than 1,
- * or all five are given) every weight is scaled so the sum is 1.
+ * Weights from a user (unknown or negative values are the caller's job: zod). One rule:
+ * the shares asked for are kept as given, so "growth 50%" stays 50%, and the default shares of the other parts are scaled to fill the rest.
+ * When nothing is left to fill (the shares asked for sum to 1 or more, or all five are given) the asked shares are scaled to sum 1 and the others get 0.
  */
 export const normaliseWeights = (w: Partial<Weights>): Weights => {
   const keys = Object.keys(WEIGHTS) as (keyof Weights)[];
   const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
   const asked = sum(keys.map((k) => w[k] ?? 0));
   const restDefault = sum(keys.filter((k) => w[k] === undefined).map((k) => WEIGHTS[k]));
-  if (asked > 1 || restDefault === 0) {
-    const total = sum(keys.map((k) => w[k] ?? WEIGHTS[k]));
-    return Object.fromEntries(keys.map((k) => [k, (w[k] ?? WEIGHTS[k]) / total])) as Weights;
-  }
-  const scale = (1 - asked) / restDefault;
-  return Object.fromEntries(keys.map((k) => [k, w[k] ?? WEIGHTS[k] * scale])) as Weights;
+  const roomLeft = restDefault > 0 && asked < 1 - 1e-9; // 1e-9: 0.05 + 0.55 + 0.3 + 0.1 is 1.0000000000000002 in floating point
+  if (roomLeft) return Object.fromEntries(keys.map((k) => [k, w[k] ?? (WEIGHTS[k] * (1 - asked)) / restDefault])) as Weights;
+  if (asked === 0) return { ...WEIGHTS }; // all five given as 0: nothing to scale
+  return Object.fromEntries(keys.map((k) => [k, (w[k] ?? 0) / asked])) as Weights;
 };
 
 /** Score a set of airports and sort. Ties: more added boardings first, then IATA. Missing numbers last. */
