@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
+import { groupOf } from "./mapGroups";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
 import { UsMap } from "./UsMap";
@@ -9,7 +10,18 @@ import { WeightSliders } from "./WeightSliders";
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US"));
 // [heading, hidden on narrow screens]: Verdict stays next to Score; Range and Confidence give way.
-const COLUMNS: [string, boolean][] = [["#", false], ["Airport", false], ["Score", false], ["Verdict", false], ["Range", true], ["Confidence", true], ["Added boardings", false], ["Flags", false]];
+// [heading, hidden on narrow screens, a number column]
+const COLUMNS: [string, boolean, boolean][] = [["#", false, true], ["Airport", false, false], ["Score", false, false], ["Verdict", false, false], ["Range", true, true], ["Confidence", true, true], ["Added boardings", false, true], ["Flags", false, false]];
+const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
+/** True on a narrow screen, where the stylesheet hides the Range and Confidence columns. Must match the max-width in styles.css. */
+const NARROW = "(max-width: 640px)";
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => { const m = window.matchMedia(NARROW); m.addEventListener("change", onChange); return () => m.removeEventListener("change", onChange); },
+    () => window.matchMedia(NARROW).matches,
+  );
+}
+
 /** The sideways-scrolling box of a table. The hint under it shows only while the table really is wider than the box. */
 function ScrollBox({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
@@ -26,14 +38,12 @@ function ScrollBox({ children }: { children: ReactNode }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div style={{ marginBottom: 12 }}>
+    <div className="hub-block">
       <div ref={box} className="hub-scroll">{children}</div>
       {overflows && <p className="scroll-hint" aria-hidden="true">Scroll sideways for added boardings and flags</p>}
     </div>
   );
 }
-
-const cell = { padding: "2px 8px", textAlign: "left" } as const;
 
 // Everything here comes from the score_airports tool result, never from the model's text.
 function Dashboard({ rows }: { rows: RankedRow[] }) {
@@ -44,11 +54,11 @@ function Dashboard({ rows }: { rows: RankedRow[] }) {
     ["Added boardings by 2035, strong candidates", num(strong.reduce((n, r) => n + (r.addedBoardingsTo2035 ?? 0), 0))],
   ];
   return (
-    <div dir="ltr" style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+    <div dir="ltr" className="tiles">
       {tiles.map(([label, value]) => (
-        <div key={label} style={{ border: "1px solid #ccc", borderRadius: 6, padding: "6px 12px", minWidth: 140, maxWidth: 220 }}>
-          <div style={{ fontSize: 12, color: "#555" }}>{label}</div>
-          <div style={{ fontSize: 24, fontWeight: 600 }}>{value}</div>
+        <div key={label} className="tile">
+          <div className="tile-label">{label}</div>
+          <div className="tile-value">{value}</div>
         </div>
       ))}
     </div>
@@ -61,6 +71,8 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
   const [weights, setWeights] = useState<Weights>(serverWeights);
   const [selected, setSelected] = useState<string>();
   const uid = useId();
+  const narrow = useNarrow();
+  const shownColumns = COLUMNS.filter(([, opt]) => !opt || !narrow).length; // the breakdown row spans exactly the columns on screen; a wider span would add empty columns and squeeze the real ones
   // a click on the map may select a row far down the page: bring it into view
   useEffect(() => { if (selected) document.getElementById(`${uid}-${selected}`)?.scrollIntoView({ block: "nearest" }); }, [selected, uid]);
   const canRerank = serverRows.every((r) => r.metrics);
@@ -69,7 +81,7 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
   const rank = useMemo(() => new Map(rows.map((r, i) => [r.iata, i + 1])), [rows]);
   return (
-    <div dir="ltr">
+    <div dir="ltr" className="ranking">
       {canRerank && summary && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
       {summary && <Dashboard rows={rows} />}
       <UsMap rows={rows} selected={selected} onSelect={canRerank ? (iata) => setSelected(iata === selected ? undefined : iata) : undefined} />
@@ -80,35 +92,36 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
           <ScrollBox key={hub}>
           <table className="hub-table">
             <colgroup>
-              <col style={{ width: 36 }} /><col /><col className="score-col" style={{ width: 90 }} /><col style={{ width: 130 }} />
-              <col className="opt" style={{ width: 80 }} /><col className="opt" style={{ width: 104 }} /><col style={{ width: 100 }} /><col />
+              <col className="rank-col" /><col /><col className="score-col" /><col className="verdict-col" />
+              <col className="opt range-col" /><col className="opt conf-col" /><col className="added-col" /><col />
             </colgroup>
-            <caption style={{ textAlign: "left", fontWeight: 600 }}>{title}</caption>
+            <caption>{title}</caption>
             <thead>
-              <tr>{COLUMNS.map(([h, opt]) => <th key={h} className={opt ? "opt" : undefined} style={cell}>{h}</th>)}</tr>
+              <tr>{COLUMNS.map(([h, opt, numeric]) => <th key={h} scope="col" className={cls(opt && "opt", numeric && "num")}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {group.map((r) => (
                 <Fragment key={r.iata}>
-                  <tr id={`${uid}-${r.iata}`} style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
-                    <td style={cell}>{rank.get(r.iata)}</td>
-                    <td style={cell}>
+                  <tr id={`${uid}-${r.iata}`} className={cls("row", r.iata === selected && "is-selected")}>
+                    <td className="num rank">{rank.get(r.iata)}</td>
+                    <td>
                       {canRerank ? (
-                        <button onClick={() => setSelected(r.iata === selected ? undefined : r.iata)} aria-expanded={r.iata === selected} title="Show how this score is made"
-                          style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", color: "#2a6fdb", textDecoration: "underline" }}>{r.iata}</button>
-                      ) : r.iata}{" "}<small>{r.name}</small>
+                        <button type="button" className="link-btn" onClick={() => setSelected(r.iata === selected ? undefined : r.iata)} aria-expanded={r.iata === selected} title="Show how this score is made">{r.iata}</button>
+                      ) : <strong>{r.iata}</strong>}{" "}<small className="name">{r.name}</small>
                     </td>
-                    <td style={{ ...cell, minWidth: 90 }}>
-                      {r.score ?? "n/a"}
-                      <div style={{ background: "#e5e5e5", height: 6 }}><div style={{ background: "#2a6fdb", height: 6, width: (r.score ?? 0) + "%" }} /></div>
+                    <td>
+                      <div className="score">
+                        <span className="score-val">{r.score ?? "n/a"}</span>
+                        <div className="bar" aria-hidden="true"><div className="bar-fill" style={{ width: (r.score ?? 0) + "%" }} /></div>
+                      </div>
                     </td>
-                    <td style={cell}>{r.verdict}</td>
-                    <td className="opt" style={cell}>{r.range ?? "n/a"}</td>
-                    <td className="opt" style={cell}>{Math.round(r.confidence * 100)}%</td>
-                    <td style={cell}>{num(r.addedBoardingsTo2035)}</td>
-                    <td style={cell}>{r.flags.join(", ")}</td>
+                    <td><span className={`pill pill-${groupOf(r)}`}>{r.verdict}</span></td>
+                    <td className="opt num">{r.range ?? "n/a"}</td>
+                    <td className="opt num">{Math.round(r.confidence * 100)}%</td>
+                    <td className="num">{num(r.addedBoardingsTo2035)}</td>
+                    <td>{r.flags.map((f) => <span key={f} className="flag">{f}</span>)}</td>
                   </tr>
-                  {r.iata === selected && <tr><td colSpan={8} style={cell}><Breakdown row={r} weights={weights} fallback={serverWeights} onClose={() => setSelected(undefined)} /></td></tr>}
+                  {r.iata === selected && <tr><td colSpan={shownColumns} className="breakdown-cell"><Breakdown row={r} weights={weights} fallback={serverWeights} onClose={() => setSelected(undefined)} /></td></tr>}
                 </Fragment>
               ))}
             </tbody>

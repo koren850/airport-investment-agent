@@ -1,12 +1,13 @@
 import type { RankedRow } from "./types.js";
 
+// The colours live in styles.css: .pill-<id> for the table, .dot-<id> for the map, .swatch-<id> for the legend.
 export const GROUPS = [
-  { id: "strong", label: "Strong candidate", color: "#1a7f37" },
-  { id: "watch", label: "Watchlist", color: "#e8a200" },
-  { id: "low", label: "Low priority", color: "#8a8f98" },
-  { id: "airside", label: "Airside constrained", color: "#7b3fa0" },
-  { id: "law", label: "Cap, curfew or slots", color: "#d1242f" },
-  { id: "other", label: "Not now or not ranked", color: "#c4c9d0" },
+  { id: "strong", label: "Strong candidate" },
+  { id: "watch", label: "Watchlist" },
+  { id: "low", label: "Low priority" },
+  { id: "airside", label: "Airside constrained" },
+  { id: "law", label: "Cap, curfew or slots" },
+  { id: "other", label: "Not now or not ranked" },
 ];
 
 /** The colour group of a row, from the verdict rule the scoring returned. */

@@ -1,0 +1,3 @@
+# A private tool behind a login: nothing here is for crawlers.
+User-agent: *
+Disallow: /

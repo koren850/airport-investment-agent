@@ -40,37 +40,37 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
   const missing = offMap(rows, locate);
   const tip = rows.find((r) => r.iata === hover);
   return (
-    <figure style={{ margin: "8px 0" }}>
-      <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role={onSelect ? "group" : "img"} aria-labelledby={`${id}-title ${id}-desc`} style={{ width: "100%", height: "auto", maxHeight: 520, background: "#f6f8fa", borderRadius: 6 }}>
+    <figure className="map">
+      <svg ref={svg} className="us-map" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} role={onSelect ? "group" : "img"} aria-labelledby={`${id}-title ${id}-desc`}>
         <title id={`${id}-title`}>Map of the ranked airports</title>
         <desc id={`${id}-desc`}>Each dot is an airport, coloured by verdict and sized by added boardings to 2035. The table below lists the same airports.</desc>
-        {REGIONS.map((region) => <path key={region.name} d={region.d} fill="#e4e8ec" stroke="#b6bdc6" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+        {REGIONS.map((region) => <path key={region.name} className="map-land" d={region.d} strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
         {dots.map(({ row, at, r }) => {
           const open = () => onSelect?.(row.iata);
           return (
-            <g key={row.iata} className="map-dot" style={{ cursor: onSelect ? "pointer" : undefined }} onClick={open} onMouseEnter={() => setHover(row.iata)} onMouseLeave={() => setHover(undefined)}
+            <g key={row.iata} className={onSelect ? "map-dot map-dot-open" : "map-dot"} onClick={open} onMouseEnter={() => setHover(row.iata)} onMouseLeave={() => setHover(undefined)}
               {...(onSelect ? { tabIndex: 0, role: "button", "aria-label": `${row.iata}, score ${row.score ?? "n/a"}, ${groupFor(row).label}`, "aria-pressed": row.iata === selected,
                 onFocus: () => setHover(row.iata), onBlur: () => setHover(undefined),
                 onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } } : {})}>
               <circle cx={at[0]} cy={at[1]} r={Math.max(r, hit)} fill="transparent" />
-              <circle cx={at[0]} cy={at[1]} r={r} fill={groupFor(row).color} fillOpacity={0.85} stroke="#fff" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+              <circle className={`dot dot-${groupOf(row)}`} cx={at[0]} cy={at[1]} r={r} strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
               <circle className="ring" cx={at[0]} cy={at[1]} r={r + 4 * unit} vectorEffect="non-scaling-stroke" pointerEvents="none" />
             </g>
           );
         })}
-        {chosen && <circle cx={chosen.at[0]} cy={chosen.at[1]} r={chosen.r} fill={groupFor(chosen.row).color} fillOpacity={0.85} stroke="#000" strokeWidth={3} vectorEffect="non-scaling-stroke" pointerEvents="none" aria-hidden="true" />}
+        {chosen && <circle cx={chosen.at[0]} cy={chosen.at[1]} r={chosen.r} className={`map-chosen dot-${groupOf(chosen.row)}`} strokeWidth={3} vectorEffect="non-scaling-stroke" pointerEvents="none" aria-hidden="true" />}
       </svg>
-      <p aria-live="polite" style={{ fontSize: 13, margin: "4px 0", minHeight: "1.4em" }}>
+      <p aria-live="polite" className="map-tip">
         {tip && <><strong>{tip.iata}</strong>: score {tip.score ?? "n/a"}, {groupFor(tip).label}</>}
       </p>
-      <figcaption style={{ fontSize: 12, display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+      <figcaption className="legend">
         {GROUPS.filter((g) => dots.some((d) => groupOf(d.row) === g.id)).map((g) => (
-          <span key={g.id}><svg width={10} height={10} aria-hidden="true"><circle cx={5} cy={5} r={5} fill={g.color} /></svg> {g.label}</span>
+          <span key={g.id}><span className={`swatch swatch-${g.id}`} aria-hidden="true" />{g.label}</span>
         ))}
         <span>Dot size: added boardings to 2035</span>
-        {zoomed && <button type="button" onClick={() => setShowAll(!showAll)} >{showAll ? "Zoom to these airports" : "Show all US"}</button>}
+        {zoomed && <button type="button" className="btn btn-sm" onClick={() => setShowAll(!showAll)}>{showAll ? "Zoom to these airports" : "Show all US"}</button>}
       </figcaption>
-      {missing.length > 0 && <p style={{ fontSize: 12, margin: "4px 0" }}>Not on the map: {missing.join(", ")}</p>}
+      {missing.length > 0 && <p className="small muted">Not on the map: {missing.join(", ")}</p>}
     </figure>
   );
 }

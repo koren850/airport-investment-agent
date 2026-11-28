@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 
 // #/admin: the audit log of reviewer questions. Plain tables, refreshed every 30 s. The server refuses anyone but the admin.
 interface AuditRow { id: number; ts: string; email: string; question: string; lang: string; model: string; latency_ms: number; outcome: string; steps: number; tools: string }
 interface Count { email: string; n: number; last: string }
-const cell: CSSProperties = { border: "1px solid #ddd", padding: "4px 8px", textAlign: "left", verticalAlign: "top" };
-const table: CSSProperties = { borderCollapse: "collapse", fontSize: 13, marginBottom: 16 };
+// [heading, a number column]
+const HEADS: [string, boolean][] = [["Time", false], ["Email", false], ["Question", false], ["Lang", false], ["Model", false], ["ms", true], ["Outcome", false], ["Steps", true], ["Tools", false]];
 
 export function Admin() {
   const [data, setData] = useState<{ rows: AuditRow[]; counts: Count[] } | null>(null);
@@ -25,32 +25,40 @@ export function Admin() {
   }, []);
 
   return (
-    <main style={{ maxWidth: 1100, margin: "0 auto", padding: 16, fontFamily: "system-ui, sans-serif" }}>
+    <main className="page">
       <h1>Audit log</h1>
-      {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
-      {!data && !error && <p>Loading...</p>}
+      {error && <p role="alert" className="callout callout-error">{error}</p>}
+      {!data && !error && <p className="state" role="status">Loading...</p>}
       {data && (
         <>
-          <p style={{ fontSize: 13 }}>Refreshes every 30 seconds. Last {data.rows.length} questions.</p>
-          <h2>Questions per person</h2>
-          <table style={table}>
-            <thead><tr><th style={cell}>Email</th><th style={cell}>Questions</th><th style={cell}>Last</th></tr></thead>
-            <tbody>{data.counts.map((c) => <tr key={c.email}><td style={cell}>{c.email}</td><td style={cell}>{c.n}</td><td style={cell}>{c.last}</td></tr>)}</tbody>
-          </table>
-          <h2>Latest questions</h2>
-          <div style={{ overflowX: "auto" }}>
-            <table dir="ltr" style={table}>
-              <thead><tr>{["Time", "Email", "Question", "Lang", "Model", "ms", "Outcome", "Steps", "Tools"].map((h) => <th key={h} style={cell}>{h}</th>)}</tr></thead>
-              <tbody>
-                {data.rows.map((r) => (
-                  <tr key={r.id}>
-                    <td style={cell}>{r.ts}</td><td style={cell}>{r.email}</td><td style={{ ...cell, maxWidth: 420 }} dir="auto">{r.question}</td>
-                    <td style={cell}>{r.lang}</td><td style={cell}>{r.model}</td><td style={cell}>{r.latency_ms}</td><td style={cell}>{r.outcome}</td><td style={cell}>{r.steps}</td><td style={cell}>{r.tools}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <p className="page-lede">Refreshes every 30 seconds. Last {data.rows.length} questions.</p>
+          <section className="section">
+            <h2>Questions per person</h2>
+            <div className="card table-card">
+              <table className="data-table">
+                <thead><tr><th scope="col">Email</th><th scope="col" className="num">Questions</th><th scope="col">Last</th></tr></thead>
+                <tbody>{data.counts.map((c) => <tr key={c.email}><td>{c.email}</td><td className="num">{c.n}</td><td className="mono nowrap">{c.last}</td></tr>)}</tbody>
+              </table>
+            </div>
+          </section>
+          <section className="section">
+            <h2>Latest questions</h2>
+            <div className="card table-card">
+              <table dir="ltr" className="data-table">
+                <thead><tr>{HEADS.map(([h, numeric]) => <th key={h} scope="col" className={numeric ? "num" : undefined}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {data.rows.map((r) => (
+                    <tr key={r.id}>
+                      <td className="mono nowrap">{r.ts}</td><td>{r.email}</td><td className="q" dir="auto">{r.question}</td>
+                      <td><span className="badge">{r.lang}</span></td><td className="mono">{r.model}</td><td className="num">{r.latency_ms.toLocaleString("en-US")}</td>
+                      <td><span className={`badge ${r.outcome === "stop" ? "badge-ok" : r.outcome === "error" ? "badge-bad" : "badge-warn"}`}>{r.outcome}</span></td>
+                      <td className="num">{r.steps}</td><td className="mono">{r.tools}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
     </main>
