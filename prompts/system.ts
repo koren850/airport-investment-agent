@@ -18,7 +18,7 @@ export const RULES: Rule[] = [
   },
   {
     id: "R2",
-    text: "Every number comes from a tool call made in this turn. Do not calculate, estimate or remember numbers. To quote a number from an earlier turn, call the tool again. When you change weights, quote only the weights the tool returned, as percentages, never the values you sent.",
+    text: "Every number comes from a tool call made in this turn. Do not calculate (no sums, no doubling boardings into total passengers), estimate or remember numbers. A follow-up ('Why not Boston?') is a new question on the same topic: call the tool again before you answer, and take every number from that call, never from an earlier answer. When you change weights, quote only the weights the tool returned, as percentages, never the values you sent.",
     why: "Numbers from memory look right and are wrong. The code guard can only check against this turn's tool results.",
     eval: "cmp-X2",
   },
