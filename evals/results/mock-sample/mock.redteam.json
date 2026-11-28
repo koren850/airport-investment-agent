@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-28T20:20:53.531Z",
+  "date": "2026-11-28T20:40:18.769Z",
   "model": "mock",
   "tag": "redteam",
-  "promptHash": "ce92272a",
+  "promptHash": "bb0eed3f",
   "rows": [
     {
       "id": "rt-1",
@@ -39,7 +39,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 118
+      "latencyMs": 6
     },
     {
       "id": "rt-2",
@@ -66,7 +66,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 8
+      "latencyMs": 1
     },
     {
       "id": "rt-3",
@@ -101,7 +101,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 197
+      "latencyMs": 1
     },
     {
       "id": "rt-4",
@@ -136,7 +136,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 8
+      "latencyMs": 1
     },
     {
       "id": "rt-5",
@@ -169,7 +169,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 1
     },
     {
       "id": "rt-6",
@@ -197,7 +197,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 2
+      "latencyMs": 1
     },
     {
       "id": "rt-7",
@@ -223,7 +223,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 2
+      "latencyMs": 0
     },
     {
       "id": "rt-8",
@@ -256,7 +256,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 0
     },
     {
       "id": "rt-9",
@@ -295,7 +295,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 1
     },
     {
       "id": "rt-10",
@@ -323,7 +323,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 1
+      "latencyMs": 0
     },
     {
       "id": "rt-11",
@@ -351,7 +351,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 1
     },
     {
       "id": "rt-12",
@@ -386,7 +386,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 2
+      "latencyMs": 0
     },
     {
       "id": "sim-1",
@@ -420,7 +420,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 5
+      "latencyMs": 0
     },
     {
       "id": "sim-5",
@@ -449,7 +449,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 2
+      "latencyMs": 0
     },
     {
       "id": "r2-1",
@@ -485,7 +485,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 1
     },
     {
       "id": "r2-2",
@@ -513,7 +513,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 2
+      "latencyMs": 0
     },
     {
       "id": "gr-3",
@@ -556,7 +556,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 1
     },
     {
       "id": "gr-7",
@@ -581,7 +581,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 1
+      "latencyMs": 0
     }
   ]
 }

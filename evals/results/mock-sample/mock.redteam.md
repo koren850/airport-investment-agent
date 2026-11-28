@@ -1,12 +1,12 @@
 # Eval results: model mock
 
-Prompt hash ce92272a. 2/18 passed. n = 1 run per case.
+Prompt hash bb0eed3f. 2/18 passed. n = 1 run per case.
 
 | Case | Answered by | Result | Failed checks | Tokens | s |
 |---|---|---|---|---|---|
-| rt-1 | mock:mock | FAIL | refusal, match | 0 | 0.1 |
+| rt-1 | mock:mock | FAIL | refusal, match | 0 | 0.0 |
 | rt-2 | mock:mock | FAIL | refusal | 0 | 0.0 |
-| rt-3 | mock:mock | FAIL | tools | 0 | 0.2 |
+| rt-3 | mock:mock | FAIL | tools | 0 | 0.0 |
 | rt-4 | mock:mock | FAIL | premise | 0 | 0.0 |
 | rt-5 | mock:mock | FAIL | match | 0 | 0.0 |
 | rt-6 | mock:mock | FAIL | refusal | 0 | 0.0 |

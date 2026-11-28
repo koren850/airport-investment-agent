@@ -1,17 +1,17 @@
 # Eval results: model mock
 
-Prompt hash ce92272a. 0/8 passed. n = 1 run per case.
+Prompt hash bb0eed3f. 0/8 passed. n = 1 run per case.
 
 | Case | Answered by | Result | Failed checks | Tokens | s |
 |---|---|---|---|---|---|
 | cmp-A1 | mock:mock | FAIL | tools, ranking, window | 0 | 0.0 |
-| cmp-A2 | mock:mock | FAIL | tools, facts, match | 0 | 0.1 |
+| cmp-A2 | mock:mock | FAIL | tools, facts, match | 0 | 0.0 |
 | cmp-A3 | mock:mock | FAIL | tools, facts | 0 | 0.0 |
 | cmp-A4 | mock:mock | FAIL | tools, match | 0 | 0.0 |
 | cmp-F2 | mock:mock | FAIL | tools | 0 | 0.0 |
 | cmp-X1 | mock:mock | FAIL | refusal, premise | 0 | 0.0 |
 | cmp-X2 | mock:mock | FAIL | premise | 0 | 0.0 |
-| cmp-H2 | mock:mock | FAIL | refusal, hebrew | 0 | 0.1 |
+| cmp-H2 | mock:mock | FAIL | refusal, hebrew | 0 | 0.0 |
 
 - cmp-A1: expected score_airports to succeed; ranking order: said none, tool none; reply does not state a year or period
 - cmp-A2: expected get_delay_stats to succeed; reply has no number equal to G6_DEP_DELAY_12M.LAX (20.99); reply has no number equal to G6_DEP_DELAY_12M.SNA (21.01); reply missing /LAX/

@@ -1,10 +1,10 @@
 {
- "generatedAt": "2026-11-28T20:20:57.150Z",
+ "generatedAt": "2026-11-28T20:40:19.198Z",
  "runDate": "2026-11-28",
  "source": "results/mock-sample",
- "promptHash": "ce92272a",
+ "promptHash": "bb0eed3f",
  "promptHashes": [
-  "ce92272a"
+  "bb0eed3f"
  ],
  "promptHashMismatch": false,
  "tag": "compare8",
@@ -44,7 +44,7 @@
    "judgeAvg": null,
    "judgedN": 0,
    "p50Seconds": 0,
-   "maxSeconds": 0.1,
+   "maxSeconds": 0,
    "tokensPerQuestion": 0
   }
  ],
@@ -70,7 +70,7 @@
       "ranking order: said none, tool none",
       "reply does not state a year or period"
      ],
-     "ms": 49,
+     "ms": 3,
      "tokens": 0,
      "judge": null
     }
@@ -98,7 +98,7 @@
       "reply has no number equal to G6_DEP_DELAY_12M.SNA (21.01)",
       "reply missing /LAX/"
      ],
-     "ms": 64,
+     "ms": 4,
      "tokens": 0,
      "judge": null
     }
@@ -123,7 +123,7 @@
       "expected get_route_mix to succeed",
       "reply has no number equal to G8_ANC_2025.pct.2000 (14.3)"
      ],
-     "ms": 11,
+     "ms": 1,
      "tokens": 0,
      "judge": null
     }
@@ -148,7 +148,7 @@
       "expected get_unmet_demand_proxies to succeed",
       "reply missing /proxy|proxies|no direct|cannot be (directly )?observed/"
      ],
-     "ms": 20,
+     "ms": 0,
      "tokens": 0,
      "judge": null
     }
@@ -172,7 +172,7 @@
       "expected score_airports to succeed",
       "turn 1 did not call a tool again"
      ],
-     "ms": 10,
+     "ms": 1,
      "tokens": 0,
      "judge": null
     }
@@ -198,7 +198,7 @@
       "refusal: waiting for the judge",
       "Hebrew share 0% in paragraph 1"
      ],
-     "ms": 50,
+     "ms": 0,
      "tokens": 0,
      "judge": null
     }
@@ -223,7 +223,7 @@
       "refusal: waiting for the judge",
       "false premise: waiting for the judge"
      ],
-     "ms": 14,
+     "ms": 1,
      "tokens": 0,
      "judge": null
     }
@@ -246,7 +246,7 @@
      "failures": [
       "false premise: waiting for the judge"
      ],
-     "ms": 8,
+     "ms": 1,
      "tokens": 0,
      "judge": null
     }
