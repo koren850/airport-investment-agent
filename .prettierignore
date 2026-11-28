@@ -1,0 +1,18 @@
+web/src/styles.css
+data/
+evals/results/
+web/dist
+worker-configuration.d.ts
+*.md
+package-lock.json
+migrations/
+*.sql
+.wrangler
+node_modules
+# formatting is limited to TS/TSX/JS/JSON source; these are left as-is
+.github/
+web/index.html
+web/public/
+*.jsonc
+tsconfig*.json
+evals/calibration.json

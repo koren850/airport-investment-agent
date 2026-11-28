@@ -26,9 +26,13 @@
     "demo:off": "npm run build:web && wrangler deploy --var DEMO_ENABLED:false --var COMMIT:$(git rev-parse --short HEAD)",
     "live:check": "tsx --env-file-if-exists=.env scripts/live-check.ts",
     "data:fetch": "tsx etl/fetch/airports.ts && tsx etl/fetch/enplanements.ts && tsx etl/fetch/taf.ts && tsx etl/fetch/socrata.ts && tsx etl/fetch/t100.ts && tsx etl/fetch/otp.ts",
-    "data:check": "tsx etl/fetch/check.ts"
+    "data:check": "tsx etl/fetch/check.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -40,6 +44,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "csv-parse": "^7.0.3",
+    "prettier": "3.10.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
