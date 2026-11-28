@@ -30,6 +30,7 @@ export const SEED_CONTEXT: ContextRow[] = [
     iata: "SNA", field: "capUtil", value: 0.932, asOf: "2026",
     sourceUrl: "https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement", quality: "primary", verified: true,
     note: "11,369,865 total passengers in 2025 (https://www.ocair.com/news/2026/01/22/statistics-december-2025) against the 12.2M cap in force for 2026-2030 = 93.2% of the cap. " +
+      "Both figures count total passengers (arrivals and departures), not boardings. " +
       "The cap is 12.5M instead only if 11.21M was served in 2021-2025 and mitigation conditions are met (then 91%). The cap in force through 2025 was 11.8M (96%).",
   },
   {

@@ -7,7 +7,8 @@ import { errorMessage } from "../../src/core/errorMessage.js";
 // Output tables:
 //   t100_route_year   (src, year, class, origin, dest, distance) -> departures, seats, passengers, freight
 //   t100_carrier_year (src, year, class, origin, carrier)        -> departures, seats, passengers
-// CLASS: F = scheduled passenger, L = non-scheduled passenger (charter), G = scheduled all-cargo, P = non-scheduled all-cargo.
+// CLASS: F = scheduled passenger, L = non-scheduled passenger (charter),
+//   G = Scheduled All Cargo, P = Non-Scheduled Civilian All Cargo (the BTS names).
 //   Passenger analysis should filter class IN ('F','L'); ANC is dominated by cargo otherwise.
 // Usage: tsx etl/fetch/t100.ts [years...]   e.g. tsx etl/fetch/t100.ts 2024 2025
 
