@@ -33,13 +33,11 @@ sees the tool data as plain lines. It fails closed.
 - A spaced short scale is read ("8 M", "2 bn", "12 k", "3 MM"). A spaced "B" is billions unless the word before is gate,
   concourse, terminal or pier ("Gate 9 B"); a bare spaced "m" is metres.
 - Links the tools gave are skipped; any other link is checked digit by digit. List numbering ("1. SFO") is not a claim.
-- A runway name in the answer is a name, not a number, in three shapes (the letters are capitals). A pair where one end
-  has its letter and the ends are 18 apart ("10L/28R", "4L-22R"): always. One designator, 1 to 36 with L, C or R
-  ("28R"): only when the same sentence says runway, RWY or מסלול, so "grew 28R last year", "30L of fuel" and "about 28C"
-  are checked. The word and then a number ("Runway 28", "במסלול 28"). The last two are names only when no number, unit
-  or percent word is among the next two words: "Runway 28 flights per hour", "runway 30 minutes", "per runway 35
-  departures" and "מסלול 28 טיסות" are checked. So are a bare "28", "28%", "Runway 28%" and "Runway 28 million". The
-  tool data is read as before.
+- A runway designator (1 to 36 with L, C or R, alone or as the ends of a pair: "28R", "10L/28R") is a name in the answer
+  only when this turn's tool results name that same runway, in any field, in any case. Any other designator is read as a
+  number and checked, and so is every number near the word runway: "Runway 28", "Runway 28R is 9,000 feet" and a "28R"
+  from the model's memory are all checked. Today no tool result names a runway, so the rule exempts nothing until a note
+  does.
 - Data dates reach the model by month only ("2026-11"), so no day of a download date has to pass as a number.
 
 ## Known limits

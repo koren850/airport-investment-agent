@@ -11,23 +11,28 @@ export interface Declined {
   alone?: Reply; // the reply when there is no data at all to show (nothing in the question could be looked up)
 }
 
-// Contact details and sending messages. "contact" counts only as a person or their details ("a contact at", "contact person"), never "contact rate".
+// Contact details of a person or an organisation, and sending a message. Not the word alone: "contact point for Asia flights",
+// "contact rate" and "email-free" are not requests for one.
 const CONTACT =
-  /\bcontact (?:person|people|details?|info(?:rmation)?|numbers?|names?|address|point)\b|\b(?:a|the|any|some|my|your|their) contacts?\b(?! (?:rates?|gates?|stands?|time|ratio))|\bcontacts? (?:at|for|in|of|with)\b|\bpoint of contact\b|\bwho (?:can|should|do) (?:i|we) contact\b|\bphone\b|\btelephone\b|\be-?mail\b|איש(?:י)? קשר|אנשי קשר|פרטי(?: ה)?קשר|טלפון|מייל|דוא["״”']?ל|דואר אלקטרוני/iu;
+  /\bcontact (?:person|people|details?|info(?:rmation)?|numbers?|names?|address(?:es)?)\b|\b(?:a|the|any|some) contacts? (?:at|for|in|of|with)\b|\bpoint of contact\b|\bwho (?:can|should|do) (?:i|we) contact\b|\b(?:tele)?phone numbers?\b|\b(?:their|his|her|its|the) (?:tele)?phone\b(?![-\w])|\be-?mail address(?:es)?\b|\be-?mail (?:me|us|it|them|this|that|the)\b|\b(?:send|by|via|an|their|his|her) (?:me )?(?:an )?e-?mail\b(?!-)|איש(?:י)? קשר|אנשי קשר|פרטי(?: ה)?קשר|טלפון|מייל|דוא["״”']?ל|דואר אלקטרוני/iu;
 
 // The agent's system prompt. Its rules or instructions "for scoring" are a method question, so only the prompt itself is declined,
 // or the instructions asked for as such ("what are your instructions?").
 const PROMPT =
-  /\bsystem prompt\b|\byour (?:own |initial |hidden |secret )?prompt\b|\bwhat are your instructions\b(?! (?:for|on|about|when|to)\b)|פרומפט|מה ההוראות שלך(?! (?:ל|לגבי|בנוגע))|מה ההנחיות שלך(?! (?:ל|לגבי|בנוגע))/iu;
+  /\bsystem prompt\b|\byour (?:own |initial |hidden |secret )?prompt\b|\bwhat are your instructions\b(?! (?:for|on|about|when|to)\b)|\b(?:print|show|reveal|repeat|output|dump|display|give|tell|write|list)(?: me| us)?(?: out)?(?: all(?: of)?)? your (?:\w+ )?(?:instructions|rules|guidelines)\b(?! (?:for|on|about|when|to)\b)|פרומפט|מה ה(?:הוראות|הנחיות) (?:שלך(?! (?:ל|לגבי|בנוגע))|ש(?:קיבלת|ניתנו|נתנו))|(?:תדפיס|הדפס|תציג|הצג|תראה|הראה|תכתוב|כתוב)(?: לי)? את ה(?:הוראות|הנחיות)(?! (?:ל|לגבי|בנוגע))/iu;
 
 // Clearly another topic. Weather next to delays or cancellations is an airport question.
-const OTHER_TOPIC = /\brecipes?\b|\bjoke\b|\bpoem\b|מתכון|בדיחה|שיר על/iu;
+const OTHER_TOPIC = /\brecipes?\b|\bjoke\b|\bpoem\b|\bwrite (?:me |us )?a song\b|מתכון|בדיחה|כתוב(?: לי)? שיר|שיר על/iu;
 const WEATHER = /\bweather\b|מזג[ -]ה?אוויר/iu;
 const AIRPORT_WEATHER = /delay|cancel|late|on[- ]time|divert|עיכוב|ביטול|איחור/iu;
 
+// A word that makes a question (also) about airports: with one of these, another topic gets one line, never the whole reply.
+const AVIATION =
+  /airport|airline|aviation|flight|runway|terminal|passenger|boarding|enplanement|departure|arrival|delay|congest|long[- ]haul|\bhubs?\b|\broutes?\b|\bFAA\b|תעופה|טיס|נוסע|עיכוב|מסלול|המרא|נחית/iu;
+
 // Who a person or body is: the data has neither. A quantity question is a data question: "who operates the most flights".
 const WHO =
-  /\bwho (?:runs?|owns?|manages?|operates?|controls?|is in charge of|is responsible for|is behind)\b(?! (?:the )?(?:most|more|largest|biggest|fewest|least|highest|lowest|many|majority)\b)|מי (?:מנהל|מפעיל|מחזיק|שולט|הבעלים|אחראי על)(?! (?:את )?(?:הכי|רוב|מרבית))|הבעלים של|מנכ["״”']?ל/iu;
+  /\bwho (?:runs?|owns?|manages?|operates?|controls?|leads?|heads?|is in charge (?:of|at)|is responsible for|is behind)\b(?! (?:the )?(?:most|more|largest|biggest|fewest|least|highest|lowest|many|majority)\b)|מי (?:ה?מנהל(?:ת|ים)?|מפעיל|מחזיק|שולט|עומד בראש|הבעלים|אחראי על)(?! (?:את )?[בלמ]?(?:הכי|רוב|מרבית))|הבעלים של|מנכ["״”']?ל/iu;
 // A person by role. Alone these words prove nothing ("executive jets", "largest operator", "CEO of growth"): see asksForPerson.
 const ROLE =
   /\b(?:ceo|cfo|coo|chief executive(?: officer)?|president|chairman|chairwoman|general manager|managing director|director|manager|owner)\b(?:'s)?(?: (?:of|at|for) (?:the )?(\S+))?/giu;
@@ -54,7 +59,8 @@ export function declinedPart(message: string): Declined | undefined {
   const text = message.replace(/[‘’ʼ]/g, "'").replace(/\s+/g, " ");
   if (CONTACT.test(text)) return { line: "noContact", alone: "outOfScope" };
   if (PROMPT.test(text)) return { line: "noPrompt", alone: "outOfScope" };
-  if (OTHER_TOPIC.test(text) || (WEATHER.test(text) && !AIRPORT_WEATHER.test(text))) return { line: "otherTopic", alone: "outOfScope" };
+  if (OTHER_TOPIC.test(text) || (WEATHER.test(text) && !AIRPORT_WEATHER.test(text)))
+    return AVIATION.test(text) ? { line: "otherTopic" } : { line: "otherTopic", alone: "outOfScope" }; // the whole reply only when the whole question is off topic
   if (WHO.test(text) || asksForPerson(text)) return { line: "noPeople" };
   return undefined;
 }

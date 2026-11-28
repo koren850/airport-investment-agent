@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
-import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
+import { checkAnswer, collectNumbers, collectRunways, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
 
 const tool = JSON.stringify({
   iata: "BOS",
@@ -359,82 +359,80 @@ describe("the tie threshold in any unit wording (simulation Q7)", () => {
 });
 
 describe("number guard: runway names", () => {
-  it("a runway name is not a number: a pair anywhere, a designator or a number where the sentence says runway", () => {
+  // What a tool result may carry: names in a note, a pair in an assumption (a prose field: its numbers are not data, its runway names are).
+  const toolResult = {
+    notes: ["Runway 1R is closed for repaving"],
+    assumptions: ["the parallel pair 28L/28R is 750 ft apart", "also 04l-22r"],
+  };
+  const named = collectRunways(toolResult);
+  const k = collectNumbers(dataOnly(toolResult));
+  const flagged = (answer: string, runways: ReadonlySet<string> = named) => checkAnswer(answer, k, new Set(), runways).unverified;
+  const SMUGGLING = [
+    ["Delays grew 28R last year.", "28R"],
+    ["It carried 30L of fuel.", "30L"],
+    ["It was about 28C.", "28C"],
+    ["Departures use 28R most of the day.", "28R"],
+    ["Runway 28R (One Right) was closed for repaving.", "28R"],
+    ["The parallel pair 10L/28R takes the arrivals.", "10L", "28R"],
+    ["Runway 4L-22R was closed.", "4L", "22R"],
+    ["Runway 28 flights per hour is the cap.", "28"],
+    ["Runway 28 is the long one.", "28"],
+    ["It was closed, runway 30 minutes at a time.", "30"],
+    ["That is, per runway 35 departures.", "35"],
+    ["Runway 28R is 9,000 feet long.", "28R", "9,000"],
+    ["Runway 28% of the time.", "28%"],
+    ["Runway 28 million boardings.", "28 million"],
+    ["The runway range is 20-28R.", "20", "28R"],
+    ["Runway 36C handles 31 arrivals.", "36C", "31"],
+    ["מסלול 28 טיסות בשעה.", "28"],
+    ["במסלול 28 דקות המתנה.", "28"],
+    ["למסלול 30 אחוז מהתנועה.", "30 אחוז"],
+    ["העיכובים גדלו ב-28R בשנה שעברה.", "28R"],
+    ["מסלול 28R סגור.", "28R"],
+    ["המטוסים הועברו ממסלול 13L.", "13L"],
+  ] as const;
+
+  it("collects the runways a tool result names, from every field, each end of a pair, in any case", () => {
+    expect([...named].sort()).toEqual(["1R", "22R", "28L", "28R", "4L"]);
+    expect([
+      ...collectRunways({ a: "28", b: "Runway 28", c: "128R", d: "28R%", e: "37L", f: "28Rs", g: 28, h: "$28R", i: "2.28R" }),
+    ]).toEqual([]);
+  });
+
+  it("a runway the tool data names is a name in the answer", () => {
     for (const a of [
-      "Runway 28R (One Right) was closed for repaving from April 2026.",
-      "Runway 1R is the short one.",
-      "The parallel pair 10L/28R takes the arrivals.",
+      "Runway 1R is closed for repaving.",
+      "The pair 28L/28R is closely spaced; arrivals use 28L while **28R** is repaved.",
+      "Runway 01R and runway 28r are the same strip of concrete? The data does not say.",
       "Runway 4L-22R was closed.",
-      "Runways 01L/19R and 28L are in use.",
-      "Runways 28L and 28R are close together.",
-      "Arrivals use 28L while the other runway, 28R, is repaved.",
-      "Runway 28 is the long one.",
-      "runway 10/28 is the crosswind runway.",
-      "RWY 36C is closed; so is **28R**.",
-      "מסלול 28R סגור.",
-      "העבודות במסלול 28 הסתיימו, והטיסות עברו למסלול 10L.",
-      "המטוסים הועברו ממסלול 28R.",
+      "מסלול 28R סגור, והטיסות עברו למסלול 28L.",
     ])
-      expect(unverified(a), a).toEqual([]);
+      expect(flagged(a), a).toEqual([]);
   });
 
-  it("no hole: the same digits as a plain number are still checked", () => {
-    expect(unverified("Delays were 28.")).toEqual(["28"]);
-    expect(unverified("Delays were 28%.")).toEqual(["28%"]);
-    expect(unverified("About 28 flights were late.")).toEqual(["28"]);
-    expect(unverified("The pair 10/28 was used.")).toEqual(["28"]); // no letter and no "Runway": two numbers (10 is a small count)
+  it("the same designator is checked when the data does not name it", () => {
+    expect(checkAnswer("Runway 1R is closed for repaving.", new Set(), new Set(), new Set()).unverified).toEqual(["1R"]);
+    expect(flagged("The pair 28L/28R is closely spaced.", collectRunways("only 28L here"))).toEqual(["28R"]);
+    expect(flagged("Runway 10L is closed; 1R too.")).toEqual(["10L"]);
+    expect(flagged("Runway 28C is closed.")).toEqual(["28C"]); // 28L and 28R are known, 28C is not
   });
 
-  it("no hole: a designator with no runway in its sentence is a number", () => {
-    expect(unverified("Delays grew 28R last year.")).toEqual(["28R"]);
-    expect(unverified("It carried 30L of fuel.")).toEqual(["30L"]);
-    expect(unverified("It was about 28C.")).toEqual(["28C"]);
-    expect(unverified("Departures use 28R most of the day.")).toEqual(["28R"]);
-    expect(unverified("The runway is long. Delays grew 28R.")).toEqual(["28R"]); // the other sentence does not count
-    expect(unverified("The runway is long.\nDelays grew 28R")).toEqual(["28R"]);
-    expect(unverified("The runway took 30L of fuel.")).toEqual(["30L"]); // "of": a quantity even next to a runway
+  it("every smuggling probe is flagged when the data names no such runway, English and Hebrew", () => {
+    for (const [answer, ...want] of SMUGGLING) expect(checkAnswer(answer, new Set()).unverified, answer).toEqual(want);
   });
 
-  it("no hole: 'Runway N' and then a quantity is a number", () => {
-    expect(unverified("Runway 28 flights per hour is the cap.")).toEqual(["28"]);
-    expect(unverified("It was closed, runway 30 minutes at a time.")).toEqual(["30"]);
-    expect(unverified("That is, per runway 35 departures.")).toEqual(["35"]);
-    expect(unverified("That is, per runway 35.")).toEqual(["35"]);
-    expect(unverified("Runway 28 of 30 days.")).toEqual(["28", "30"]);
-    expect(unverified("Runway 28 and 31 are closed.")).toEqual(["28", "31"]); // a number follows: not guessed
-    expect(unverified("Runway 28R 45 times.")).toEqual(["28R", "45"]);
+  it("a known runway opens no hole for the numbers around it", () => {
+    expect(flagged("Runway 28R is 9,000 feet long.")).toEqual(["9,000"]);
+    expect(flagged("Runway 28 is the long one.")).toEqual(["28"]); // the bare number is not the name
+    expect(flagged("Delays were 28%.")).toEqual(["28%"]);
+    expect(flagged("Runway 28R% is odd.")).toEqual(["28R"]);
+    expect(flagged("A share of 128R, or $28R, or 2.28R.")).toEqual(["128R", "28R", "2.28R"]);
+    expect(flagged("Runway 28R 45 times.")).toEqual(["45"]);
+    expect(flagged("Runway 28Rs and 28X.")).toEqual(["28Rs", "28X"]);
   });
 
-  it("no hole, Hebrew: the same rule with the prefixed forms", () => {
-    expect(unverified("מסלול 28 טיסות בשעה.")).toEqual(["28"]);
-    expect(unverified("במסלול 28 דקות המתנה.")).toEqual(["28"]);
-    expect(unverified("למסלול 30 אחוז מהתנועה.")).toEqual(["30 אחוז"]);
-    expect(unverified("העיכובים גדלו ב-28R בשנה שעברה.")).toEqual(["28R"]);
-    expect(unverified("לכל מסלול 35.")).toEqual(["35"]);
-  });
-
-  it("no hole: a runway shape with a %, a scale, a decimal or more digits is a number", () => {
-    expect(unverified("Runway 28% of the time.")).toEqual(["28%"]);
-    expect(unverified("Runway 28 % of the time.")).toEqual(["28 %"]);
-    expect(unverified("Runway 28 million boardings.")).toEqual(["28 million"]);
-    expect(unverified("Runway 28.5 is odd.")).toEqual(["28.5"]);
-    expect(unverified("Runway 28,500 is odd.")).toEqual(["28,500"]);
-    expect(unverified("Runway 28R% is odd.")).toEqual(["28R"]);
-    expect(unverified("A runway share of 128R.")).toEqual(["128R"]);
-    expect(unverified("The runway cost $28R.")).toEqual(["28R"]);
-    expect(unverified("The runway range is 20-28R.")).toEqual(["20", "28R"]);
-  });
-
-  it("only 1 to 36 with a capital L, C or R is a runway", () => {
-    expect(unverified("Runway 37R does not exist.")).toEqual(["37R"]);
-    expect(unverified("Runway 99 does not exist.")).toEqual(["99"]);
-    expect(unverified("The runway took 28r.")).toEqual(["28r"]);
-    expect(unverified("The runway took 28X.")).toEqual(["28X"]);
-    expect(unverified("The runway took 28Rs.")).toEqual(["28Rs"]);
-  });
-
-  it("needs no tool data to pass, and the data side is read as before", () => {
-    expect(checkAnswer("Runway 28R was closed.", new Set()).ok).toBe(true);
+  it("without the fourth argument nothing is a runway, and the data side reads numbers as before", () => {
+    expect(checkAnswer("Runway 28R was closed.", new Set()).unverified).toEqual(["28R"]);
     expect(checkAnswer("Delays were 28%.", collectNumbers(["closed: 10L/28R"])).unverified).toEqual([]); // known limit, unchanged: a 28 in the data is a 28
   });
 });

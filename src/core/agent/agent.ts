@@ -20,7 +20,7 @@ import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { declinedPart } from "./declined.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
-import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
+import { checkAnswer, collectNumbers, collectRunways, collectUrls, dataOnly } from "./numberGuard.js";
 import { answerFromCode } from "./router.js";
 import { AirportNotFound, toSpec, ToolError, type ToolDef } from "./tools.js";
 
@@ -114,7 +114,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
         tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0,
       });
     // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
-    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
+    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), runways: new Set(), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
       const lastModel = !deps.providers.slice(i + 1).some((p) => !isResting(idOf(p), now())); // nobody left to fall back to
@@ -235,6 +235,7 @@ const LAST_STEP: Message = {
 interface Evidence {
   known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
   urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
+  runways: Set<string>; // runways the tool results named ("28R"): only these are names in the answer, any other is a number
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
 }
 
@@ -314,7 +315,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
 /** The number guard: the numbers of an answer that are not in the tool results (as written). Any such number blocks the answer. */
 function guard(reply: string, provider: string, run: Run, evidence: Evidence): string[] {
-  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls);
+  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.runways);
   if (!ok) run.onEvent({ type: "guard", provider, unverified, blocked: true });
   return ok ? [] : unverified;
 }
@@ -400,5 +401,6 @@ function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void
   evidence.toolResults.push(result);
   run.allToolResults.push(result);
   collectUrls(forModel, evidence.urls);
+  collectRunways(forModel, evidence.runways);
   evidence.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
 }
