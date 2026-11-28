@@ -7,7 +7,7 @@
 //  - REFERENCE_NUMBERS (years, scale and definitions) as plain numbers, and bare whole numbers up to SMALL_COUNT.
 // A number matches a known one when it equals it rounded the way the answer rounds ("21%" for 20.99, "5.6M" for 5,612,088);
 // "43%" also matches a fraction 0.43. Links the tools gave are skipped; any other link is checked digit by digit.
-// A runway name in the answer ("28R", "10L/28R", "Runway 4") is a name, not a number: see RUNWAY.
+// A runway name in the answer ("10L/28R", "Runway 4", "28R" in a sentence about a runway) is a name, not a number: see runwaySpans.
 //
 // Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the tool
@@ -54,19 +54,63 @@ const SPACE_B_NAME = /\b(?:gate|concourse|terminal|pier)\s+$/i; // "Gate 9 B": a
 const SPACED_SHORT = new RegExp(`^${GAP}(?:[kK]|MM?|B|[mM][nN]|[bB][nN])(?![A-Za-z])`);
 const CODE_PREFIX = /\b([A-Z]{1,3})-?$/;
 
-// A runway name in an answer: the number 1-36 with L, C or R glued to it ("28R", "1R"), a pair where at least one end has its letter
-// ("10L/28R", "4L-22R"), or the word Runway and then a number or a pair ("Runway 28", "Runways 10/28"). The letters are capitals.
-// A bare "28" is not one, and neither is anything with a %, a decimal, a thousands group or a scale word behind it ("Runway 28%",
-// "Runway 28 million", "28R%"): those are read as numbers and checked like any other.
+// A runway name in an answer is a name, not a number. Three shapes, the letters always capitals:
+//  - a pair where at least one end has its letter and the ends are 18 apart, as the two ends of a runway are: "10L/28R", "4L-22R".
+//    Always a name. "20-28R" is not one.
+//  - one designator, 1-36 with L, C or R glued to it and nothing else around it: "28R". A name only when the same sentence says
+//    runway / RWY / מסלול: "grew 28R last year", "30L of fuel" and "about 28C" are numbers.
+//  - the word and then a number or a pair: "Runway 28", "Runways 10/28", "במסלול 28".
+// The last two are names only when no quantity follows: "Runway 28 flights per hour", "runway 30 minutes", "per runway 35 departures"
+// and "מסלול 28 טיסות" are numbers. A bare "28" is never a name, and neither is anything with a %, a decimal, a thousands group or a
+// scale word behind it ("Runway 28%", "Runway 28 million").
 const RWY = "(?:0?[1-9]|[12]\\d|3[0-6])";
+const RWY_START = "(?<![\\p{L}\\p{N}.,/$€£₪-])"; // a whole token: not the tail of a word, a number, an amount or a range
 const RWY_END = "(?![\\p{L}\\p{N}%]|[.,]\\d)";
-const RUNWAY = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/$€£₪-])(?:${RWY}[LCR](?:[/-]${RWY}[LCR]?)?|${RWY}[/-]${RWY}[LCR])${RWY_END}` +
-    `|(?<![\\p{L}\\p{N}])(?:[Rr]unways?|RUNWAYS?|RWY|מסלול)[^\\S\\n]+${RWY}[LCR]?(?:[/-]${RWY}[LCR]?)?${RWY_END}`,
-  "gu",
+const RUNWAY_WORD = "(?:[Rr]unways?|RUNWAYS?|RWY|[Rr]wy|[ובלמהשכ]{0,2}מסלול(?:ים|י)?)"; // Hebrew with its prefixes: במסלול, למסלול, ממסלול
+const RUNWAY_PAIR = new RegExp(`${RWY_START}(?:${RWY}[LCR][/-]${RWY}[LCR]?|${RWY}[/-]${RWY}[LCR])${RWY_END}`, "gu");
+const RUNWAY_ONE = new RegExp(`${RWY_START}${RWY}[LCR]${RWY_END}`, "gu");
+const RUNWAY_NAMED = new RegExp(`(?<![\\p{L}\\p{N}])${RUNWAY_WORD}[^\\S\\n]+${RWY}[LCR]?(?:[/-]${RWY}[LCR]?)?${RWY_END}`, "gu");
+const SAYS_RUNWAY = new RegExp(`(?<![\\p{L}\\p{N}])${RUNWAY_WORD}(?![\\p{L}\\p{N}])`, "u");
+const DESIGNATOR = new RegExp(`^${RWY}[LCR]$`);
+// Words that make the number before them a quantity. "of" too: "30L of fuel".
+const QUANTITY_WORDS = new Set(
+  (
+    "of flight flights departure departures arrival arrivals takeoffs landings operations movements aircraft planes jets passengers pax " +
+    "boardings enplanements seats people gates slots delays cancellations minute minutes min mins hour hours hr hrs second seconds sec secs " +
+    "day days week weeks month months year years time times foot feet ft meter meters metre metres m km mile miles mi nm knots kt kts " +
+    "percent pct percentage point points pp dollars usd million billion thousand k per each litres liters gallons tons tonnes degrees " +
+    "טיסות טיסה המראות נחיתות תנועות מטוסים נוסעים עולים מושבים שערים עיכובים ביטולים דקות דקה שעות שעה שניות ימים שבועות חודשים שנים " +
+    "פעמים רגל מטר מטרים מייל מיילים אחוז אחוזים נקודות נקודת דולר מיליון מיליארד אלף ליטר טון מעלות"
+  ).split(" "),
 );
-/** Where the runway names of a text are: [start, end) of each. */
-const runwaySpans = (text: string): [number, number][] => [...text.matchAll(RUNWAY)].map((m) => [m.index, m.index + m[0].length]);
+/** Is the number that ends at `to` counted in something? True when one of the next two words is a number, a %, or a unit ("28 flights per hour"). Another runway ("and 28R") is not. */
+function quantityFollows(text: string, to: number): boolean {
+  const next =
+    text
+      .slice(to, to + 60)
+      .split("\n")[0]!
+      .match(/[\p{L}\p{N}%٪]+/gu) ?? [];
+  return next.slice(0, 2).some((w) => !DESIGNATOR.test(w) && (/[\p{N}%٪]/u.test(w) || QUANTITY_WORDS.has(w.toLowerCase())));
+}
+/** The sentence around [from, to): up to a line break or a . ! ? that ends a sentence (a decimal point does not). */
+function sentenceAround(text: string, from: number, to: number): string {
+  const ends = [...text.matchAll(/[.!?](?=\s|$)|\n/g)].map((m) => m.index);
+  const start = ends.findLast((e) => e < from) ?? -1;
+  return text.slice(start + 1, ends.find((e) => e >= to) ?? text.length);
+}
+/** Where the runway names of an answer are: [start, end) of each. */
+function runwaySpans(text: string): [number, number][] {
+  const span = (m: RegExpExecArray): [number, number] => [m.index, m.index + m[0].length];
+  // the two ends of one runway are 18 apart (10 and 28): "20-28R" is a range, not a pair
+  const pairs = [...text.matchAll(RUNWAY_PAIR)].filter((m) => Math.abs(parseInt(m[0]) - parseInt(m[0].split(/[/-]/)[1]!)) === 18).map(span);
+  const ones = [...text.matchAll(RUNWAY_ONE)]
+    .map(span)
+    .filter(([from, to]) => SAYS_RUNWAY.test(sentenceAround(text, from, to)) && !quantityFollows(text, to));
+  const named = [...text.matchAll(RUNWAY_NAMED)]
+    .map(span)
+    .filter(([from, to]) => !quantityFollows(text, to) && !/(?<![\p{L}\p{N}])(?:per|a|each|every|לכל)\s+$/iu.test(text.slice(0, from))); // "per runway 35": a rate
+  return [...pairs, ...ones, ...named];
+}
 
 interface Found {
   shown: string; // as written in the answer: "5,612,088", "21 %", "5.6M"
@@ -98,7 +142,7 @@ function numbersIn(text: string, skipRunways = false): Found[] {
       scaleOf(suffix) === 1
     )
       continue;
-    // "28R", "Runway 28": a name. Only a plain number counts as one: "Runway 28 %" and "Runway 28 million" are checked.
+    // A runway name. Only a plain number counts as one: "Runway 28 %" and "Runway 28 million" are checked.
     const inRunway = runways.some(([from, to]) => m.index! >= from && m.index! + written.length <= to);
     if (inRunway && /^\d{1,2}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).

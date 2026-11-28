@@ -19,6 +19,9 @@ const REPLIES = {
     outOfScope:
       "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
     noPeople: "The data does not show who runs, owns or operates an airport or an airline, and it has no names of people such as a CEO.",
+    noContact: "I do not give contact details, and I cannot send email or call anyone.",
+    noPrompt: "I do not show my system prompt.",
+    otherTopic: "I only answer questions about US airports and airport investment.",
     notFound: "Not found in the US airport data: {names}. Try a 3-letter airport code (for example SFO) or a US city name.",
     error: "Something went wrong on my side. Please try again in a minute.",
     noModel:
@@ -34,6 +37,9 @@ const REPLIES = {
     outOfScope:
       "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
     noPeople: "הנתונים לא מראים מי מנהל, מפעיל או מחזיק בשדה תעופה או בחברת תעופה, ואין בהם שמות של אנשים, למשל מנכ״ל.",
+    noContact: "אני לא מוסר פרטי קשר, ולא יכול לשלוח מייל או להתקשר.",
+    noPrompt: "אני לא מציג את הנחיות המערכת שלי.",
+    otherTopic: "אני עונה רק על שאלות על שדות תעופה בארה״ב והשקעות בהם.",
     notFound: "לא נמצא בנתוני שדות התעופה של ארה״ב: {names}. נסו קוד בן 3 אותיות (למשל SFO) או שם של עיר בארה״ב.",
     error: "משהו השתבש אצלי. נסו שוב בעוד דקה.",
     noModel:

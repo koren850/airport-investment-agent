@@ -146,23 +146,24 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   // Two things the code can still say by itself come first: what the agent never answers (contact details, who runs an airport),
   // and an airport that lookup_airport did not find.
   const declined = declinedPart(input.message);
-  let reply: string;
-  if (declined?.whole && !run.allToolResults.length) reply = fixedReply(declined.reply, lang);
+  let body: string;
+  if (run.allToolResults.length) body = `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`;
+  else if (failures.has("unverified")) body = fixedReply("unverified", lang);
+  else if (failures.has("step_limit")) body = fixedReply("stepLimit", lang);
   else {
-    let body: string;
-    if (run.allToolResults.length) body = `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`;
-    else if (failures.has("unverified")) body = fixedReply("unverified", lang);
-    else if (failures.has("step_limit")) body = fixedReply("stepLimit", lang);
-    else {
-      body = noModelReply(lang, tried);
-      const more = await answerFromCode(input.message, (name, toolInput, keep) => runByCode(run, name, toolInput, keep));
-      if (run.allToolResults.length) body += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
-      if (more) body += `\n${fixedReply("noModelMore", lang)}`;
-    }
-    // Only names the user typed are repeated: a query a model made up is not.
-    const missing = [...run.notFound].filter((q) => input.message.toLowerCase().includes(q.toLowerCase())).slice(0, NOT_FOUND_MAX);
-    reply = [declined && fixedReply(declined.reply, lang), missing.length && notFoundReply(lang, missing), body].filter(Boolean).join("\n");
+    body = noModelReply(lang, tried);
+    const more = await answerFromCode(input.message, (name, toolInput, keep) => runByCode(run, name, toolInput, keep));
+    if (run.allToolResults.length) body += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
+    if (more) body += `\n${fixedReply("noModelMore", lang)}`;
   }
+  // Only names the user typed, as whole words, are repeated: a query a model made up is not.
+  const missing = [...run.notFound].filter((q) => hasWholeWord(input.message, q)).slice(0, NOT_FOUND_MAX);
+  // A declined part never hides the data part: its one line comes first. With nothing at all to show, the scope reply stands alone.
+  const nothingToShow = !run.allToolResults.length && !missing.length;
+  const reply =
+    declined?.alone && nothingToShow
+      ? fixedReply(declined.alone, lang)
+      : [declined && fixedReply(declined.line, lang), missing.length && notFoundReply(lang, missing), body].filter(Boolean).join("\n");
   return {
     reply,
     provider: "none",
@@ -178,6 +179,9 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 }
 
 const NOT_FOUND_MAX = 3; // airports named as not found in a data-mode reply
+/** Is `word` in the text as a whole word, in any case? "XQZ" is in "about XQZ.", not in "XQZA" or "AXQZ". */
+const hasWholeWord = (text: string, word: string): boolean =>
+  new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(text);
 
 interface Run {
   tools: Map<string, ToolDef>;

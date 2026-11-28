@@ -69,9 +69,7 @@ const COMMON_WORDS = new Set(
   ).split(" "),
 );
 // Ordinary alone, but the start of a place name before another capital: "Long haul" and "the main airport" against "Long Beach" and "New Orleans".
-const ALONE_WORDS = new Set(
-  "new old big large small high low long short major main grand great little green north south east west".split(" "),
-);
+const ALONE_WORDS = new Set("new old big large small high low long short major main grand great little north south east west".split(" "));
 /** Is word i of a capitalised run an ordinary word, not part of a name? */
 const isCommon = (words: string[], i = 0) => {
   const w = words[i]!.toLowerCase();

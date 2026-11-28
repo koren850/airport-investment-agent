@@ -359,17 +359,21 @@ describe("the tie threshold in any unit wording (simulation Q7)", () => {
 });
 
 describe("number guard: runway names", () => {
-  it("a runway name is not a number: 28R, 1R, a pair, and the word Runway before it", () => {
+  it("a runway name is not a number: a pair anywhere, a designator or a number where the sentence says runway", () => {
     for (const a of [
-      "Departures use 28R most of the day.",
+      "Runway 28R (One Right) was closed for repaving from April 2026.",
       "Runway 1R is the short one.",
       "The parallel pair 10L/28R takes the arrivals.",
       "Runway 4L-22R was closed.",
       "Runways 01L/19R and 28L are in use.",
+      "Runways 28L and 28R are close together.",
+      "Arrivals use 28L while the other runway, 28R, is repaved.",
       "Runway 28 is the long one.",
       "runway 10/28 is the crosswind runway.",
       "RWY 36C is closed; so is **28R**.",
       "מסלול 28R סגור.",
+      "העבודות במסלול 28 הסתיימו, והטיסות עברו למסלול 10L.",
+      "המטוסים הועברו ממסלול 28R.",
     ])
       expect(unverified(a), a).toEqual([]);
   });
@@ -381,23 +385,52 @@ describe("number guard: runway names", () => {
     expect(unverified("The pair 10/28 was used.")).toEqual(["28"]); // no letter and no "Runway": two numbers (10 is a small count)
   });
 
+  it("no hole: a designator with no runway in its sentence is a number", () => {
+    expect(unverified("Delays grew 28R last year.")).toEqual(["28R"]);
+    expect(unverified("It carried 30L of fuel.")).toEqual(["30L"]);
+    expect(unverified("It was about 28C.")).toEqual(["28C"]);
+    expect(unverified("Departures use 28R most of the day.")).toEqual(["28R"]);
+    expect(unverified("The runway is long. Delays grew 28R.")).toEqual(["28R"]); // the other sentence does not count
+    expect(unverified("The runway is long.\nDelays grew 28R")).toEqual(["28R"]);
+    expect(unverified("The runway took 30L of fuel.")).toEqual(["30L"]); // "of": a quantity even next to a runway
+  });
+
+  it("no hole: 'Runway N' and then a quantity is a number", () => {
+    expect(unverified("Runway 28 flights per hour is the cap.")).toEqual(["28"]);
+    expect(unverified("It was closed, runway 30 minutes at a time.")).toEqual(["30"]);
+    expect(unverified("That is, per runway 35 departures.")).toEqual(["35"]);
+    expect(unverified("That is, per runway 35.")).toEqual(["35"]);
+    expect(unverified("Runway 28 of 30 days.")).toEqual(["28", "30"]);
+    expect(unverified("Runway 28 and 31 are closed.")).toEqual(["28", "31"]); // a number follows: not guessed
+    expect(unverified("Runway 28R 45 times.")).toEqual(["28R", "45"]);
+  });
+
+  it("no hole, Hebrew: the same rule with the prefixed forms", () => {
+    expect(unverified("מסלול 28 טיסות בשעה.")).toEqual(["28"]);
+    expect(unverified("במסלול 28 דקות המתנה.")).toEqual(["28"]);
+    expect(unverified("למסלול 30 אחוז מהתנועה.")).toEqual(["30 אחוז"]);
+    expect(unverified("העיכובים גדלו ב-28R בשנה שעברה.")).toEqual(["28R"]);
+    expect(unverified("לכל מסלול 35.")).toEqual(["35"]);
+  });
+
   it("no hole: a runway shape with a %, a scale, a decimal or more digits is a number", () => {
     expect(unverified("Runway 28% of the time.")).toEqual(["28%"]);
     expect(unverified("Runway 28 % of the time.")).toEqual(["28 %"]);
     expect(unverified("Runway 28 million boardings.")).toEqual(["28 million"]);
     expect(unverified("Runway 28.5 is odd.")).toEqual(["28.5"]);
     expect(unverified("Runway 28,500 is odd.")).toEqual(["28,500"]);
-    expect(unverified("28R% is odd.")).toEqual(["28R"]);
-    expect(unverified("A share of 128R.")).toEqual(["128R"]);
-    expect(unverified("It cost $28R.")).toEqual(["28R"]);
+    expect(unverified("Runway 28R% is odd.")).toEqual(["28R"]);
+    expect(unverified("A runway share of 128R.")).toEqual(["128R"]);
+    expect(unverified("The runway cost $28R.")).toEqual(["28R"]);
+    expect(unverified("The runway range is 20-28R.")).toEqual(["20", "28R"]);
   });
 
   it("only 1 to 36 with a capital L, C or R is a runway", () => {
     expect(unverified("Runway 37R does not exist.")).toEqual(["37R"]);
     expect(unverified("Runway 99 does not exist.")).toEqual(["99"]);
-    expect(unverified("It took 28r.")).toEqual(["28r"]);
-    expect(unverified("It took 28X.")).toEqual(["28X"]);
-    expect(unverified("It took 28Rs.")).toEqual(["28Rs"]);
+    expect(unverified("The runway took 28r.")).toEqual(["28r"]);
+    expect(unverified("The runway took 28X.")).toEqual(["28X"]);
+    expect(unverified("The runway took 28Rs.")).toEqual(["28Rs"]);
   });
 
   it("needs no tool data to pass, and the data side is read as before", () => {
