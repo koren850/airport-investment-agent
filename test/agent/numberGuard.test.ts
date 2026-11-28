@@ -204,7 +204,7 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("about 3½ hours")).toEqual([]); // 3, 1, 2: small counts
     expect(unverified("10² routes")).toEqual([]); // 10 and 2, not 102
     expect(unverified("airport ⑬ on the list")).toEqual(["13"]); // a circled 13 is the number 13, and it is not in the data
-    expect(unverified("35⁵% late")).toEqual(["35"]); // 35 is checked on its own
+    expect(unverified("35⁵% late")).toEqual(["35", "5%"]); // read as 35 and 5%, each checked on its own; neither is in the data
   });
 
   it("a long run of digit blocks still maps each digit to 0-9", () => {
