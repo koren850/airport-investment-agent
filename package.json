@@ -23,7 +23,7 @@
     "build:web": "vite build --config web/vite.config.ts",
     "deploy": "npm run build:web && wrangler deploy --var COMMIT:$(git rev-parse --short HEAD)",
     "demo:off": "npm run build:web && wrangler deploy --var DEMO_ENABLED:false --var COMMIT:$(git rev-parse --short HEAD)",
-    "live:check": "tsx scripts/live-check.ts",
+    "live:check": "tsx --env-file-if-exists=.env scripts/live-check.ts",
     "data:fetch": "tsx etl/fetch/airports.ts && tsx etl/fetch/enplanements.ts && tsx etl/fetch/taf.ts && tsx etl/fetch/socrata.ts && tsx etl/fetch/t100.ts && tsx etl/fetch/otp.ts",
     "data:check": "tsx etl/fetch/check.ts"
   },
