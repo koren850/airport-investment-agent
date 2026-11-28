@@ -37,7 +37,7 @@ export function layout(page: Page, opts: { tap: boolean }): Promise<string[]> {
 
       // 1. The page itself must not scroll sideways.
       const wide = Math.max(root.scrollWidth, document.body.scrollWidth);
-      if (wide > vw + 1) {
+      if (wide > vw) {
         const out = [...document.body.querySelectorAll("*")]
           .filter((el) => shown(el) && !scroller(el) && el.getBoundingClientRect().right > vw + 1)
           .filter((el, _, all) => !all.some((other) => other !== el && el.contains(other)))
@@ -215,7 +215,12 @@ export function direction(page: Page, lang: "he" | "en", card: ".answer" | ".thi
         if (!el) return void issues.push(`direction: ${sel} is missing`);
         if (dirOf(el) !== dir) issues.push(`direction: ${sel} is ${dirOf(el)}, expected ${dir}`);
       };
-      if (dirOf(document.documentElement) !== "ltr") issues.push("direction: the page itself is not ltr");
+      // The document follows the conversation (screen-reader voice, mirrored page); the header words stay English and ltr.
+      if (dirOf(document.documentElement) !== want) issues.push(`direction: the page itself is not ${want}`);
+      if (document.documentElement.lang !== lang)
+        issues.push(`direction: the document language is ${document.documentElement.lang}, expected ${lang}`);
+      if (document.documentElement.scrollWidth !== document.documentElement.clientWidth)
+        issues.push("direction: the page scrolls sideways by a pixel");
       must(".app-header", "ltr");
       const exchange = [...document.querySelectorAll(".exchange")].at(-1);
       if (!exchange) return ["direction: no exchange on the page"];
@@ -260,7 +265,7 @@ export function direction(page: Page, lang: "he" | "en", card: ".answer" | ".thi
       const table = exchange.querySelector(".hub-table");
       if (table) {
         must(".ranking", want, exchange);
-        const cells = table.querySelectorAll("tbody tr.row:first-child > *");
+        const cells = [...table.querySelectorAll("tbody tr.row:first-child > *")].filter((c) => c.getClientRects().length > 0); // the columns that gave way are not laid out
         if (cells.length > 1 && left(cells[0]!) > left(cells[cells.length - 1]!) !== (want === "rtl"))
           issues.push(`direction: the ranking table's columns do not run ${want}`);
       }

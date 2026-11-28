@@ -49,10 +49,10 @@ export function Overview({ rows, error, onPick }: { rows: RankedRow[] | undefine
       <dl className="stats">
         {stats.map(([value, sign, label]) => (
           <div key={label} className="stat">
+            <dt>{label}</dt>
             <dd>
               <CountUp value={value} prefix={sign} />
             </dd>
-            <dt>{label}</dt>
           </div>
         ))}
       </dl>

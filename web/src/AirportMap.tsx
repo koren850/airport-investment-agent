@@ -71,6 +71,12 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
     focus,
     t,
   };
+  const history = useRef<HTMLDivElement>(null);
+  // the view on show is always fully inside the strip of chips
+  useEffect(() => {
+    const el = history.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active, entries.length]);
   const latest = useRef(view);
   latest.current = view;
   const client = useRef<MapClient>(undefined);
@@ -174,7 +180,7 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
       />
 
       {entries.length > 0 && (
-        <div className="stage-history" role="group" aria-label={t.mapHistory}>
+        <div className="stage-history" ref={history} role="group" aria-label={t.mapHistory}>
           {entries.map((e) => (
             <button
               key={e.id}

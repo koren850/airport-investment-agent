@@ -10,37 +10,46 @@ import { groupOf } from "./mapGroups";
 import { HUB_ORDER, nationalData, nationalNow, placeInTable } from "./national";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
+import { COLUMN_HIDES, columnCount, type Hides, type Tier, tierOf } from "./tiers";
 import { WeightSliders } from "./WeightSliders";
 
 const num = (n: number | undefined, na: string) => (n === undefined ? na : n.toLocaleString("en-US"));
-// [heading, hidden on narrow screens, a number column]: Verdict stays next to Score; Range and Confidence give way.
-const columns = (t: Labels): [string, boolean, boolean][] => [
-  ["#", false, true],
-  [t.colAirport, false, false],
-  [t.colScore, false, false],
-  [t.colVerdict, false, false],
-  [t.colRange, true, true],
-  [t.colConfidence, true, true],
-  [t.colAdded, false, true],
-  [t.colFlags, false, false],
+// [heading, the tier it gives way at, a number column]: Verdict stays next to Score; Range, Confidence and Flags give way when narrow
+// (the flags move under the airport name), Added boardings too on a phone. COLUMN_HIDES (tiers.ts) holds the same order.
+const columns = (t: Labels): [string, Hides, boolean][] => [
+  ["#", COLUMN_HIDES[0], true],
+  [t.colAirport, COLUMN_HIDES[1], false],
+  [t.colScore, COLUMN_HIDES[2], false],
+  [t.colVerdict, COLUMN_HIDES[3], false],
+  [t.colRange, COLUMN_HIDES[4], true],
+  [t.colConfidence, COLUMN_HIDES[5], true],
+  [t.colAdded, COLUMN_HIDES[6], true],
+  [t.colFlags, COLUMN_HIDES[7], false],
 ];
+const flagChips = (flags: string[], t: Labels) =>
+  flags.map((f) => {
+    const { label, why } = flagText(t, f);
+    return (
+      <span key={f} className="flag" title={`${why} (${f})`}>
+        {label}
+      </span>
+    );
+  });
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
-/** Under this width of the ranking itself (the conversation panel, a phone) the Range and Confidence columns give way. */
-const NARROW_PX = 700;
 /** True while `el` is narrower than NARROW_PX. The table follows its own box, not the window: the panel beside the map is narrow on a wide screen. */
-function useNarrow(el: React.RefObject<HTMLElement | null>): boolean {
-  const [narrow, setNarrow] = useState(true);
+function useTier(el: React.RefObject<HTMLElement | null>): Tier {
+  const [tier, setTier] = useState<Tier>("tight");
   useEffect(() => {
     const box = el.current;
     if (!box) return;
-    const check = () => setNarrow(box.clientWidth < NARROW_PX);
+    const check = () => setTier(tierOf(box.clientWidth));
     check();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(check);
     ro.observe(box);
     return () => ro.disconnect();
   }, [el]);
-  return narrow;
+  return tier;
 }
 /** The sideways-scrolling box of a table. The hint under it shows only while the table really is wider than the box. */
 function ScrollBox({ children, hint }: { children: ReactNode; hint: string }) {
@@ -122,9 +131,9 @@ export function Ranking({
   const [selected, setSelected] = useState<string>();
   const uid = useId();
   const root = useRef<HTMLDivElement>(null);
-  const narrow = useNarrow(root);
+  const tier = useTier(root);
   const [tuning, setTuning] = useState(false); // the weight sliders are open
-  const shownColumns = COLUMNS.filter(([, opt]) => !opt || !narrow).length; // the breakdown row spans exactly the columns on screen; a wider span would add empty columns and squeeze the real ones
+  const shownColumns = columnCount(tier); // the breakdown row spans exactly the columns on screen; a wider span would add empty columns and squeeze the real ones
   // a click on the map may select a row far down the page: bring it into view
   useEffect(() => {
     if (selected) document.getElementById(`${uid}-${selected}`)?.scrollIntoView({ block: "nearest" });
@@ -168,7 +177,11 @@ export function Ranking({
   );
   const tunable = canRerank && summary;
   return (
-    <div ref={root} dir={dirFor(lang)} className={narrow ? "ranking is-narrow" : "ranking"}>
+    <div
+      ref={root}
+      dir={dirFor(lang)}
+      className={tier === "wide" ? "ranking" : tier === "narrow" ? "ranking is-narrow" : "ranking is-narrow is-tight"}
+    >
       {summary && <Dashboard rows={rows} t={t} />}
       {tunable && (
         <div className="tune">
@@ -211,8 +224,8 @@ export function Ranking({
                 <col className="verdict-col" />
                 <col className="opt range-col" />
                 <col className="opt conf-col" />
-                <col className="added-col" />
-                <col />
+                <col className="opt-xs added-col" />
+                <col className="opt flags-col" />
               </colgroup>
               <caption>
                 {t.hubs[hub]}{" "}
@@ -220,11 +233,11 @@ export function Ranking({
               </caption>
               <thead>
                 <tr>
-                  {COLUMNS.map(([h, opt, numeric]) => (
+                  {COLUMNS.map(([h, hides, numeric]) => (
                     <th
                       key={h}
                       scope="col"
-                      className={cls(opt && "opt", numeric && "num")}
+                      className={cls(hides === "narrow" && "opt", hides === "tight" && "opt-xs", numeric && "num")}
                       {...(h === "#" ? { title: t.rankTitle(nationalRank), "aria-label": t.rankTitle(nationalRank) } : {})}
                     >
                       {h}
@@ -254,6 +267,7 @@ export function Ranking({
                           <strong>{r.iata}</strong>
                         )}{" "}
                         <small className="name">{r.name}</small>
+                        {r.flags.length > 0 && <span className="flags-inline">{flagChips(r.flags, t)}</span>}
                       </td>
                       <td>
                         <Score value={r.score} na={t.na} />
@@ -263,17 +277,8 @@ export function Ranking({
                       </td>
                       <td className="opt num">{r.range ?? t.na}</td>
                       <td className="opt num">{Math.round(r.confidence * 100)}%</td>
-                      <td className="num">{num(r.addedBoardingsTo2035, t.na)}</td>
-                      <td>
-                        {r.flags.map((f) => {
-                          const { label, why } = flagText(t, f);
-                          return (
-                            <span key={f} className="flag" title={`${why} (${f})`}>
-                              {label}
-                            </span>
-                          );
-                        })}
-                      </td>
+                      <td className="opt-xs num">{num(r.addedBoardingsTo2035, t.na)}</td>
+                      <td className="opt">{flagChips(r.flags, t)}</td>
                     </tr>
                     {r.iata === selected && (
                       <tr>

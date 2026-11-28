@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { countAt } from "./stage";
+import { countAt, countText } from "./stage";
 
 const COUNT_MS = 700;
 const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,10 +30,12 @@ export function CountUp({ value, prefix = "" }: { value: number; prefix?: string
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [value]);
-  const text = (n: number) => `${prefix}${n.toLocaleString("en-US")}`;
+  const text = (n: number) => countText(n, prefix);
   return (
     <span className="count" dir="ltr">
-      <span aria-hidden="true">{text(shown)}</span>
+      <span aria-hidden="true" className="count-live">
+        {text(shown)}
+      </span>
       <span className="sr-only">{text(value)}</span>
     </span>
   );

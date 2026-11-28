@@ -339,8 +339,19 @@ export function App({ active }: { active: boolean }) {
   // The page reads in the direction of the conversation's last language: in Hebrew the map pane is on the right.
   const lang = open !== undefined ? openLang : (items.at(-1)?.answer.lang ?? "en");
   const t = labelsFor(lang);
+  // The page chrome follows the conversation: the document language and direction (screen-reader voice, mirrored header) too.
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    root.lang = lang;
+    root.dir = dirFor(lang);
+    return () => {
+      root.lang = "en";
+      root.dir = "ltr";
+    };
+  }, [lang, active]);
   return (
-    <main className="workspace" dir={dirFor(lang)} data-map={mapOpen ? "open" : "closed"}>
+    <main className="workspace" lang={lang} dir={dirFor(lang)} data-map={mapOpen ? "open" : "closed"}>
       <h1 className="sr-only">Airport Investment Agent</h1>
       <div className="map-pane">
         <button type="button" className="map-toggle" aria-expanded={mapOpen} aria-controls="map-stage" onClick={() => setMapOpen(!mapOpen)}>
@@ -368,7 +379,7 @@ export function App({ active }: { active: boolean }) {
         </div>
       </div>
 
-      <section className="panel" aria-label="Conversation">
+      <section className="panel" aria-label={t.conversation}>
         <div
           className="panel-scroll"
           ref={scroller}
@@ -410,8 +421,7 @@ export function App({ active }: { active: boolean }) {
               </article>
             )}
             <footer className="page-foot">
-              Public data only. Access is restricted and questions are logged (see the design doc, section 7). Voice audio goes to Chrome's
-              speech service.
+              {t.footNote} <a href="#/evals">{t.footLink}</a>
             </footer>
           </div>
         </div>
@@ -428,7 +438,7 @@ export function App({ active }: { active: boolean }) {
             }}
           >
             {!empty && (
-              <div className="suggest" role="group" aria-label="Example questions">
+              <div className="suggest" role="group" aria-label={t.examplesLabel}>
                 {EXAMPLES.map(({ q }) => (
                   <button key={q} type="button" className="chip" dir="auto" title={q} disabled={busy} onClick={() => send(q)}>
                     {q}
@@ -441,11 +451,11 @@ export function App({ active }: { active: boolean }) {
                 ref={box}
                 id="question"
                 name="question"
-                aria-label="Your question"
+                aria-label={t.yourQuestion}
                 rows={1}
                 dir="auto"
                 value={input}
-                placeholder="Ask about US airports"
+                placeholder={t.placeholder}
                 onChange={(e) => {
                   spoken.current = false;
                   setInput(clampChars(e.target.value));
@@ -464,8 +474,8 @@ export function App({ active }: { active: boolean }) {
                       type="button"
                       className="btn btn-ghost icon-btn"
                       onClick={() => setHebrew(!hebrew)}
-                      title="Speech language"
-                      aria-label={`${hebrew ? "עב" : "EN"}, speech language: ${hebrew ? "Hebrew" : "English"}`}
+                      title={t.speechLang}
+                      aria-label={`${hebrew ? "עב" : "EN"}, ${t.speechLang}: ${hebrew ? "עברית" : "English"}`}
                     >
                       {hebrew ? "עב" : "EN"}
                     </button>
@@ -473,8 +483,8 @@ export function App({ active }: { active: boolean }) {
                     <button
                       type="button"
                       className={`btn mic-btn${mic.listening ? " is-listening" : ""}`}
-                      aria-label="Hold to speak"
-                      title="Hold to speak"
+                      aria-label={t.holdToSpeak}
+                      title={t.holdToSpeak}
                       onPointerDown={mic.start}
                       onPointerUp={mic.stop}
                       onPointerLeave={mic.stop}
@@ -488,12 +498,12 @@ export function App({ active }: { active: boolean }) {
                       }}
                     >
                       <MicIcon />
-                      <span className="wide-only">{mic.listening ? "Listening..." : "Hold to speak"}</span>
+                      <span className="wide-only">{mic.listening ? t.listening : t.holdToSpeak}</span>
                     </button>
                   </>
                 )}
                 <button className="btn btn-primary ask-btn" disabled={busy}>
-                  <span className="wide-only">Ask</span>
+                  <span className="wide-only">{t.askBtn}</span>
                   <SendIcon />
                 </button>
               </div>

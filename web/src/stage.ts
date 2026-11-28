@@ -141,3 +141,6 @@ export function countAt(from: number, to: number, elapsed: number, duration: num
   const p = Math.max(0, elapsed / duration);
   return Math.round(from + (to - from) * (1 - (1 - p) ** 3));
 }
+
+/** The text of a figure on its way: the sign only once there is something to sign (never "+0"). */
+export const countText = (n: number, prefix: string) => `${n > 0 ? prefix : ""}${n.toLocaleString("en-US")}`;

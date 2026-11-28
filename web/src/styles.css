@@ -159,7 +159,9 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .skip-link:focus { top: var(--s-2); }
 #content:focus { outline: none; } /* focused only by the skip link, as a starting point for reading */
 
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+[dir="rtl"] .suggest { mask-image: linear-gradient(to left, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%); }
+.sr-only { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; } /* explicit insets: in an rtl box the static position is the right edge, and 1 px lands outside the page */
+.count-live { user-select: none; -webkit-user-select: none; }
 .muted { color: var(--text-2); }
 .small { font-size: var(--t-sm); }
 .num, .count { font-variant-numeric: tabular-nums; }
@@ -370,7 +372,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .overview-loading { height: 444px; }
 .overview-missing { font-size: var(--t-sm); }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
-.stat { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat { padding: var(--s-3) var(--s-4); display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; min-width: 0; }
 .stat + .stat { border-inline-start: 1px solid var(--border); }
 .stat dd { font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .stat dt { font-size: var(--t-xs); color: var(--text-2); line-height: 1.3; }
@@ -543,14 +545,15 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .state-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
 .state { padding: var(--s-7); text-align: center; color: var(--text-2); }
 
+.page-foot a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .page-foot { font-size: 11px; line-height: 1.5; color: var(--text-3); text-align: center; margin-top: auto; padding-top: var(--s-2); }
 
 /* ---------- Composer: pinned to the bottom of the panel ---------- */
 .composer-dock { flex: none; padding: var(--s-3) var(--s-5) max(var(--s-3), env(safe-area-inset-bottom)); background: var(--glass); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); border-top: 1px solid var(--glass-border); }
 .composer { display: flex; flex-direction: column; gap: var(--s-2); }
-.suggest { display: flex; gap: 6px; overflow-x: auto; margin: -5px; padding: 5px; scrollbar-width: none; } /* a scrolling row cuts what leaves its box: 5 px is the room a focus ring needs (3 px, 2 px away) */
+.suggest { display: flex; gap: 6px; overflow-x: auto; margin: -5px; padding: 5px; scrollbar-width: none; mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%); } /* a scrolling row cuts what leaves its box: 5 px is the room a focus ring needs (3 px, 2 px away) */
 .suggest::-webkit-scrollbar { display: none; }
-.suggest .chip { flex: none; }
+.suggest .chip { flex: none; max-width: min(320px, 80%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long chip ends in an ellipsis, not mid-word */
 .chip { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 28px; padding: 4px 12px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--t-xs); cursor: pointer; transition: border-color var(--fast), color var(--fast), background-color var(--fast), transform var(--fast); }
 .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .chip:active:not(:disabled) { transform: scale(0.97); }
@@ -650,13 +653,20 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .hub-table td.breakdown-cell { padding: var(--s-2); background: var(--surface-2); }
 .breakdown-cell > .breakdown { position: sticky; inset-inline-start: var(--s-2); width: calc(100cqw - 2 * var(--s-2)); }
 /* The table in a narrow box (the panel beside the map, a phone): Range and Confidence give way so Verdict sits next to Score; the rest scrolls. */
-.ranking.is-narrow .hub-table { min-width: 564px; }
+.ranking.is-narrow .hub-table { min-width: 0; table-layout: auto; } /* fits its box: nothing to scroll sideways but the breakdown's own content */
 /* #, Airport, Score and Verdict together (300 px) fit the narrowest panel; added boardings and flags scroll. */
-.ranking.is-narrow .hub-table .rank-col { width: 38px; } .ranking.is-narrow .hub-table .airport-col { width: 112px; } .ranking.is-narrow .hub-table .score-col { width: 50px; } .ranking.is-narrow .hub-table .verdict-col { width: 132px; } .ranking.is-narrow .hub-table .added-col { width: 124px; }
+.ranking.is-narrow .hub-table { table-layout: fixed; }
+.ranking.is-narrow .hub-table .rank-col { width: 38px; } .ranking.is-narrow .hub-table .airport-col { width: auto; } .ranking.is-narrow .hub-table .score-col { width: 50px; } .ranking.is-narrow .hub-table .verdict-col { width: 132px; } .ranking.is-narrow .hub-table .added-col { width: 124px; }
+.ranking.is-tight .hub-table .verdict-col { width: 100px; } .ranking.is-tight .hub-table .rank-col { width: 32px; } .ranking.is-tight .hub-table .score-col { width: 46px; }
+.flags-inline { display: none; }
+.ranking.is-narrow .flags-inline { display: flex; flex-wrap: wrap; gap: 2px 4px; margin-top: 3px; }
+.ranking.is-narrow .flags-inline .flag { margin: 0; white-space: normal; }
+.ranking.is-tight .hub-table .opt-xs { display: none; }
 .ranking.is-narrow .hub-table th { letter-spacing: 0; }
 /* The caption is as wide as the box, not as the (wider) table, so a long one wraps instead of running out of sight. */
 .ranking.is-narrow .hub-table caption { position: sticky; inset-inline-start: 0; width: 100cqw; }
 .ranking.is-narrow .hub-table .name { display: block; }
+.ranking.is-narrow .hub-table .pill { white-space: normal; }
 .ranking.is-narrow .hub-table .opt { display: none; }
 .ranking.is-narrow .score .bar { display: none; }
 .ranking.is-narrow .hub-table td, .ranking.is-narrow .hub-table th { padding: 7px 6px; }
@@ -758,8 +768,12 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .stage-home .icon { width: 18px; height: 18px; }
   .stage-zoom { display: none; } /* two fingers zoom the map on a phone */
   .stage-controls { top: var(--s-2); inset-inline-end: var(--s-2); }
-  .stage-history { top: var(--s-2); inset-inline-start: var(--s-2); max-width: calc(100% - 68px); }
+  .stage-history { top: var(--s-2); inset-inline-start: var(--s-2); max-width: calc(100% - 68px); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
   .view-chip { min-height: 44px; max-width: 170px; }
+  .sources a, .sources li { min-height: 44px; display: inline-flex; align-items: center; }
+  .composer-meta label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+  .composer-meta input[type="checkbox"] { width: 24px; height: 24px; }
+  .weight input[type="range"] { height: 44px; margin: 0; }
   .stage-nav { right: var(--s-2); bottom: 26px; }
   .stage-legend { display: none; }
   .stage-card { left: var(--s-2); bottom: var(--s-2); width: calc(100% - 2 * var(--s-2)); padding: var(--s-2) var(--s-3); gap: 6px; }

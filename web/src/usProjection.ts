@@ -96,6 +96,8 @@ export interface ViewBox {
   w: number;
   h: number;
 }
+/** Whether two boxes are the same numbers (a new object of the same values is not a new view). */
+export const sameBox = (a: ViewBox, b: ViewBox): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 export const FULL_BOX: ViewBox = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
 
 /**

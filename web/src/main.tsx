@@ -38,7 +38,7 @@ function Shell() {
       <a className="skip-link" href="#/" onClick={skip}>
         {view === "ask" ? "Skip to the question box" : "Skip to the content"}
       </a>
-      <header className="app-header">
+      <header className="app-header" lang="en" dir="ltr">
         <div className="app-header-inner">
           <a className="brand" href="#/">
             <span className="brand-mark">

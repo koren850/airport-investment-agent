@@ -4,7 +4,7 @@ import { hover } from "./links";
 import { groupOf, offMap } from "./mapGroups";
 import { dotRadius } from "./mapView";
 import type { RankedRow } from "./types";
-import { locate, MAP_HEIGHT, MAP_WIDTH, REGIONS, type ViewBox, zoomBox } from "./usProjection";
+import { locate, MAP_HEIGHT, MAP_WIDTH, REGIONS, sameBox, type ViewBox, zoomBox } from "./usProjection";
 
 const HIT_PX = 12; // radius of the touch target in screen pixels: 24 px across, the usual minimum
 const HIT_PX_MOUSE = 9; // with a mouse, a smaller target keeps neighbouring dots apart
@@ -71,6 +71,10 @@ export function UsMap({ rows, focus, frame, selected, onSelect, t, cover, covere
     const el = svg.current;
     const from = at.current;
     if (!el || from === box) return;
+    if (sameBox(from, box)) {
+      at.current = box;
+      return;
+    }
     if (calm() || typeof requestAnimationFrame !== "function") {
       at.current = box;
       el.setAttribute("viewBox", boxText(box));
