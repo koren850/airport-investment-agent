@@ -10,7 +10,7 @@ Node-only imports (a test enforces this), so the same code runs in three places:
 | Entry point | Runtime | Data | Used for |
 |---|---|---|---|
 | CLI (`src/cli`) | Node 24 | `data/serving.sqlite` via `node:sqlite` | Development, evals, reproducing any number from the page |
-| Worker (`src/worker`) | Cloudflare Workers | D1 (same tables) | The live service: `POST /api/ask`, `GET /api/health` |
+| Worker (`src/worker`) | Cloudflare Workers | D1 (same tables) | The live service: `POST /api/ask` (one JSON answer; the page asks for a stream of status lines first), `GET /api/health` |
 | Web page (`web/`) | Browser (React) | Calls the Worker; the ranking table also re-scores in the browser | Chat, ranking table, US map, score breakdown with weight sliders, sources, voice, `#/evals` page, `#/admin` audit page |
 
 The core only needs a `DataStore { all(sql, params) }`. Node and D1 each implement it in about 15 lines. This is why an
@@ -37,6 +37,21 @@ browser's speech recognition.
 
 Two extra pages: `#/evals` ("How it was tested") shows the model comparison, judge results and red-team table from the
 last run, and `#/admin` shows the audit log to the admin email only.
+
+## Status lines while waiting
+
+An answer takes 8-14 seconds. The page sends `Accept: application/x-ndjson` and `/api/ask` then answers with one JSON
+object per line: `{"status": "Looking up SFO"}` lines while the agent works, and the usual answer object as the last
+line, `{"answer": {...}}`. Without that header (the live check, curl) the answer is one JSON body, as before.
+
+- The first line ("Reading the question") is sent before the first model call, so the page shows a step within about
+  0.1 s; the next lines follow each tool call (about 2 s in).
+- The lines are written by code (`src/core/progress.ts`) from the tool's name, three-letter airport codes and a row
+  count, in the language of the question. Text the model chose (a query, a region name) is never shown, and the answer
+  text is still sent only once, whole, after the number guard.
+- The gate, the rate limit and the audit row are the same for both forms. Gate errors are plain JSON with their status
+  code, sent before any stream starts; a failure inside the stream ends it with `{"error": "internal"}` and the page
+  shows its fixed error text.
 
 ## Why the Worker keeps no conversation state
 

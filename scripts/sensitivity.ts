@@ -1,6 +1,6 @@
 // Sensitivity: does the ranking survive other reasonable weights, and other cut-offs (multipliers, airside thresholds, verdict limits)?
 // Pure scoring, no model, deterministic.
-// Run: npm run sensitivity      Prints two markdown tables (the ones in DESIGN.md 4.8).
+// Run: npm run sensitivity      Prints two markdown tables (the ones in docs/scoring.md, summarised in DESIGN.md 4.8).
 import { join } from "node:path";
 import { isEntryScript } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";

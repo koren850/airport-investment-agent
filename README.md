@@ -49,6 +49,9 @@ Open http://localhost:5173. The Worker answers its own page only, so the dev pro
 origin with each `/api` call; the check in the Worker is the same as in production. Without keys the page shows
 "keys_not_configured". `.dev.vars` is git-ignored.
 
+While a question is being answered the page lists the agent's steps ("Looking up SFO", "Scoring 16 airports"): `/api/ask`
+streams them as status lines before the answer ([docs/operations.md](docs/operations.md#status-lines-while-waiting)).
+
 ## Testing without burning requests
 
 - `npm test` makes no network call: a setup file replaces `fetch` with one that throws, so a test must inject its own fake.

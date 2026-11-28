@@ -50,7 +50,7 @@ page** (React), and an eval run on a laptop uses the same code path as a live an
  BTS T-100 ----------+--> data/snapshot.sqlite          |  POST /api/ask {message, history}
  BTS On-Time --------+    (35 MB, not in git)           v
  OurAirports --------+          |               +--- Cloudflare Access (email one-time code) ---+
-                                v               |  Worker: gate -> ask() -> JSON answer          |
+                                v               |  Worker: gate -> ask() -> steps, then answer   |
                   build-serving + build-metrics |    gate: kill switch, rate limit, size caps    |
                   (percentiles computed here)   |    ask(): model -> tool calls -> model         |
                                 |               |      tools (6, read-only, zod-checked)         |
@@ -131,30 +131,21 @@ The multiplier is the product of every flag that applies.
 | `carrier_concentration` | one airline over 60% of seats (hubs only, not non-hubs); informational | 1.00 | Data |
 | `cargo_hub`, `small_base` | informational | 1.00 | Data |
 
-**Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list. A row not
-marked `verified` still produces a flag and text ("reported, not verified"), but its factor is **1.0**: an unchecked
-claim can inform the reader; it cannot move a ranking. Today the list has 24 rows on 19 airports, all verified
-against a primary source, and they move 17 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
-31, LGA 36 to 19, DCA 24 to 18, DAL 35 to 26 (the 20-gate cap in federal law), LGB 31 to 21 (city flight slots and night hours),
-SAN 43 to 27 (new terminal and a departure curfew), and nine more through `recent_project` alone: BNA 63 to 44, CLT 45 to 31, MCO 66 to 46, IAD 64 to
-45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. The airside thresholds are judgement, set
-after looking at the data. Rows, sources and thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
+**Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list: 24 rows on 19
+airports, all verified against a primary source. A row not marked `verified` still produces a flag and text ("reported,
+not verified"), but its factor is **1.0**: an unchecked claim can inform the reader; it cannot move a ranking. The rows
+move 17 scores (SNA 43 to 29, JFK 62 to 46, BOS 44 to 31; a test pins exactly this set).
 
-**Coverage is stated, not implied.** Recent projects are known for 12 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO,
-IAD, ORF, BNA, SAN, CLT): the large and medium hubs at the top of the national ranking were each checked on the
-airport's own site. No flag on any other airport means "not checked", not "nothing opened", and every ranking says so
-in one line with these counts.
+**Coverage is stated, not implied.** Recent projects are known for the 12 airports that were checked. No flag on any
+other airport means "not checked", not "nothing opened", and every ranking says so in one line with these counts.
 
-**A flag must describe a lasting condition.** When the airside test passes only with the months of a known temporary
-event in the window, the flag is shown as `airside_event` and its factor is 1. SFO is the live case: with the 2026
-runway closure 34.9% of arrivals are late; in the six months outside it 24.6%, under the 25% threshold. Its score is
-60 ("Watchlist"), where the full window alone gave 42 ("airside"). The margin is thin and the outside months are all
-winter, so the flag stays on the row and the tools state both figures. An event that covers the whole window is
-treated the same way: with no month outside it, nothing shows a lasting limit.
+**A flag must describe a lasting condition.** SFO passes the airside test only with the months of its 2026 runway
+closure in the window, so the flag is shown as `airside_event` with factor 1: score 60 ("Watchlist"), where the full
+window alone gave 42 ("airside"). The margin is thin, so the flag stays on the row and the tools state both figures.
 
-**Carrier concentration is counted once.** The top-airline share is already 15% of the base (carrier mix, inverted),
-so `carrier_concentration` is a label, not a multiplier. It was x0.90 before; removing it raised the 19 flagged hubs by 3
-to 6 points (DFW 55 to 61, ATL 47 to 53, ANC 31 to 34).
+**Carrier concentration is counted once:** it is already 15% of the base (carrier mix, inverted), so its flag is a
+label, not a multiplier. The airside thresholds are judgement, set after looking at the data. Every seed row with its
+source, the 17 moves, the SFO case and the thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
 
 ### 4.4 Confidence and range
 
@@ -178,31 +169,25 @@ to 6 points (DFW 55 to 61, ATL 47 to 53, ANC 31 to 34).
 | 7 | Score 50 or more | Watchlist | terminal |
 | 8 | Otherwise | Low priority | terminal |
 
-Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal. A legal limit
-is the one exception to "more than": it decides when the legal flags alone multiply to 0.75 or under, so one verified
-x0.75 legal flag is enough (JFK reads "Constrained by law", not "Low
-priority"). Airside comes before law.
+Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal; one verified
+x0.75 legal flag is enough for "Constrained by law" (JFK), and airside comes before law
+([in full](docs/scoring.md#verdict-rules-in-words)).
 
 ### 4.6 Worked example: Bangor (BGR), score 81
 
-BGR is an FAA non-hub (258 airports in the class). All inputs exist, so confidence is 1.00. The growth percentiles are
-taken among the 132-134 non-hubs that keep them (airports under 50,000 boardings drop their historical growth rates);
-the other inputs among 254-258.
+BGR is an FAA non-hub (258 airports in the class). All inputs exist, so confidence is 1.00. Each part is the mean of
+its input percentiles among non-hub peers:
 
-| Part | Input percentiles among non-hub peers | Part score | Weight | Contribution |
-|---|---|---|---|---|
-| Growth | 82.2 (CAGR 2019-25, 5.1%), 64.6 (CAGR 2023-25, 10.6%), 79.3 (forecast CAGR, 2.2%) | 75.3 | 0.30 | 22.6 |
-| Terminal pressure | 81.7 (load factor 80.2%), 84.9 (seats per departure +44% vs 2019), 90.9 (volume 1.16x its earlier peak) | 85.8 | 0.30 | 25.8 |
-| Scale | 97.5 (437,108 boardings) | 97.5 | 0.15 | 14.6 |
-| Carrier mix | 99.4 (top airline 22% of seats, inverted) | 99.4 | 0.15 | 14.9 |
-| Size prior | non-hub constant | 35 | 0.10 | 3.5 |
-| **Base** | | | | **81.4** |
+```
+growth 75.3 x 0.30 + terminal pressure 85.8 x 0.30 + scale 97.5 x 0.15 + carrier mix 99.4 x 0.15 + size prior 35 x 0.10
+= 22.6 + 25.8 + 14.6 + 14.9 + 3.5 = base 81.4
+```
 
 No constraint flag applies, so the multiplier is 1.0 and the score is **81** (range 81-81), "Strong candidate". The FAA
 forecast adds about 103,000 boardings by 2035. Two contrasts show the multiplier at work: **ORD** (base about 72,
-`airside_delay` x0.70, score **50**, "airside, not terminal") and **SNA** (base about 50; cap, curfew and short runway
-0.75 x 0.90 x 0.85 = 0.574; score **29**, "constrained by law"). Demand is real at both; the terminal is not what limits
-it ([worked in full](docs/scoring.md#worked-contrasts)).
+`airside_delay` x0.70, score **50**) and **SNA** (base about 50; cap, curfew and short runway multiply to 0.574; score
+**29**). Demand is real at both; the terminal is not what limits it. Every input percentile, and both contrasts in
+full: [docs/scoring.md](docs/scoring.md#worked-example-bangor-bgr-score-81).
 
 ### 4.7 What each of the four example questions uses
 
@@ -213,68 +198,32 @@ it ([worked in full](docs/scoring.md#worked-contrasts)).
 | Percentage of long-haul flights out of Anchorage | `get_route_mix` | Share of scheduled passenger segments of 2,500 miles or more, with a 2,000 / 2,500 / 3,000 sensitivity | 14.3% / 10.1% / 2.8% |
 | Unmet flight demand at SFO, and why | `get_unmet_demand_proxies` | Four labelled proxies and a range, never one number | Peer gap: an upper bound of about 2.63M boardings |
 
-Behind the table: a near-tie is returned as a tie, a percentile and a legal ratio are never added, and "why" is answered
-only from what a tool states ([method per question](docs/scoring.md#the-four-example-questions)).
+Method per question, with the numbers: [docs/scoring.md](docs/scoring.md#the-four-example-questions).
 
 ### 4.8 Sensitivity to the weights and the cut-offs
 
-The weights are judgement, so is the ranking an artefact of them? `npm run sensitivity` (pure scoring, no model)
-re-ranks New England and the national small and medium hubs under five other weight sets. The table is the script's
-output; a test re-runs it and fails if the table here differs.
+The weights and the cut-offs are judgement, so is the ranking an artefact of them? `npm run sensitivity` (pure scoring,
+no model) re-ranks New England and the national small and medium hubs under five other weight sets, then moves each
+cut-off alone (the multipliers and the airside thresholds by a fifth, the verdict limits by 5 points). Both tables are
+in [docs/scoring.md](docs/scoring.md#sensitivity-what-is-stable-and-what-moves); a test re-runs the script and fails if
+they differ.
 
-<!-- sensitivity:start -->
-| Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |
-|---|---|---|---|---|---|---|---|
-| base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BTV 56, HVN 56 | - | - | - | - | - | - |
-| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, HVN 63, MVY 60, ORH 54 | 0.88 | 4/5 | 0.84 | 3/5 | 0.90 | 4/5 |
-| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, HVN 59, BTV 59, BDL 57 | 0.90 | 4/5 | 0.90 | 5/5 | 0.93 | 4/5 |
-| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.74 | 4/5 | 0.77 | 4/5 |
-| equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.83 | 4/5 | 0.78 | 5/5 | 0.90 | 5/5 |
-| no size prior (renormalised) | BGR 87, PWM 71, MVY 62, ORH 57, HVN 57 | 0.91 | 4/5 | 1.00 | 5/5 | 0.98 | 5/5 |
+- **Weights:** BGR is first and PWM second in New England under every set, RDU and SJU are the top two medium hubs in
+  all six, and rank correlation with the base (Kendall tau) stays between 0.74 and 1.00. What moves is places 3 to 5 in
+  New England, which sit within about 5 points of each other, and the small-hub leader. So read the top of a list as a
+  tier, not a strict order; the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
+- **Cut-offs:** the New England top 3 never changes, and no multiplier change touches the national top 10 of large and
+  medium hubs, because none of its members carries a flag. The airside thresholds decide single airports at the edge
+  (at 4.8 NAS minutes DJT turns airside and leaves the top 10; at 30% late ORD is no longer airside and enters it), and
+  the verdict limits move labels, not order: at 70 / 55 five of the top 10 read "Watchlist". So a verdict within 5
+  points of a limit, or an airside flag near a threshold, is a close call and should be read as one.
 
-Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall tau-b of the full ranking vs base, on unrounded scores (so ties in the rounded score do not count as order); top-5 = how many of the base top 5 stay in the top 5. Places are decided on unrounded scores, so two airports shown with the same score are still in a fixed order.
-<!-- sensitivity:end -->
-
-**Stable:** BGR is first and PWM second in New England under every set, RDU and SJU are the top two medium hubs in all
-six, and rank correlation with the base stays between 0.74 and 1.00. **Moves:** places 3 to 5 in New England, which sit
-within about 5 points of each other, and the small-hub leader. So read the top of a list as a tier, not a strict order;
-the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
-
-**The cut-offs are judgement too.** The same script moves each one alone: the two multiplier groups and the two
-airside thresholds by a fifth either way, the verdict limits by 5 points. The table is pinned by the same test.
-
-<!-- cutoffs:start -->
-| Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |
-|---|---|---|---|---|---|---|
-| x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 11/65 |
-| x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 3/65 |
-| airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
-| airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
-| airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
-| airside: share of arrivals late | 30% | 1/10 | 0/10 | 0/3 | 0/3 | 4/65 |
-| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 0/10 | 0/3 | 0/3 | 7/65 |
-| verdict limits (Strong / Watchlist) | 70 / 55 | 0/10 | 5/10 | 0/3 | 0/3 | 13/65 |
-
-Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arrivals late, verdict limits 65 / 50; production weights. Top 10 = the 65 large and medium hubs ranked together (RDU, SJU, DEN, DJT, CHS, RSW, IND, BOI, RIC, MIA); NE top 3 = New England, all hub classes (BGR, PWM, MVY). replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.
-<!-- cutoffs:end -->
-
-**Stable:** the New England top 3 never changes, and no multiplier change touches the top 10, because none of its
-members carries a flag. **Moves:** the airside thresholds decide single airports at the edge (at 4.8 NAS minutes DJT
-turns airside and leaves the top 10; at 30% late ORD is no longer airside and enters it), and the verdict limits move
-labels, not order: at 70 / 55 five of the top 10 read "Watchlist" in place of "Strong candidate". Relaxing x0.70 to
-x0.84 lifts eleven flagged hubs out of "Capacity just added" or "airside". So a verdict within 5 points of a limit, or an
-airside flag near a threshold, is a close call and should be read as one.
-
-**Why Bangor beats Boston.** Scores are percentiles within the hub class. BGR is second of the 254 non-hubs that have
-a score (four of the 258 in the class lack the data to be ranked); BOS is 25th of 30 large hubs, held back by airside
-delay and a recent project (base 63.5, score 31). This is not a claim that Bangor is the bigger prize, and the tool
-result says so in data: every row carries `classRank` and `classSize` (the national place inside its hub class), a
-result that mixes classes carries `topByClass` (the best three terminal candidates of each class), and `prizeNote` sets
-the leader's forecast gain next to the largest in the list ("BGR leads on score (81); its absolute prize is smaller:
-+103,055 boardings by 2035 vs BOS +5,612,088"). Ticket size stays the investor's choice, and a large-ticket fund can
-rank only large and medium hubs (`minHub: "M"`).
+**Why Bangor beats Boston.** Scores are percentiles within the hub class: BGR is second of the 254 non-hubs that have a
+score; BOS is 25th of 30 large hubs, held back by airside delay and a recent project (base 63.5, score 31). This is not
+a claim that Bangor is the bigger prize, and the tool result says so in data: every row carries its class rank, a mixed
+result carries the best of each class, and `prizeNote` sets the leader's forecast gain next to the largest in the list
+(BGR +103,055 boardings by 2035, BOS +5,612,088). Ticket size stays the investor's choice
+([more](docs/scoring.md#why-bangor-beats-boston)).
 
 ## 5. Key trade-offs
 
@@ -285,7 +234,7 @@ rank only large and medium hubs (`minHub: "M"`).
 | When percentiles are computed | Build time, stored per airport | At request time | The runtime does only weighted sums, custom weights still work, CPU stays low, and the Worker needs no history tables. Cost: a data refresh needs a rebuild |
 | Provider calls | One small adapter over plain `fetch` | A vendor SDK | Gemini and Groq both speak the OpenAI chat format. No hidden retries: the agent loop retries a 5xx once on the same model (a timeout too, when no other model is left), then the fallback chain takes over, and both show in the trace; the same code runs in Node and in a Worker; fewer dependencies |
 | Hallucinated numbers | Number guard on the final text: a figure passes only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the answer is dropped and the next model tries | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, fails closed. Rules and limits: [docs/number-guard.md](docs/number-guard.md) |
-| Response style | One JSON response and a spinner | Streaming (SSE) | The guard must see the whole answer before anything is shown. Streaming would show text that may later be blocked. It is a UX upgrade, not a correctness need |
+| Response style | The answer text arrives whole, after the number guard; while the agent works the page shows short status lines ("Looking up SFO", "Scoring 16 airports") | Stream the answer text token by token | The guard must see the whole answer before any of it is shown: streamed text could be blocked after the reader saw it. The status lines are written by code from tool names, airport codes and row counts, never from model text, so they need no guard. They fix the wait (8-14 s with only a spinner), not the correctness |
 | Data store | Read-only serving DB in D1 (the audit table is separate); static assets served by the same Worker | Call the public APIs live on each question | Source hosts are slow and rate-limited, so live calls would be slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and each tool result carries its date |
 | Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud (Hebrew and English) | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
 | Access control | Cloudflare Access (email one-time code) plus a JWT check in the Worker | An app login with user table and sessions | No password store to build or leak. Identity also makes the audit log meaningful |
@@ -296,21 +245,31 @@ rank only large and medium hubs (`minHub: "M"`).
 | Weights | Fixed, stated, overridable per question or with sliders on the page | A fitted model | There is no labelled outcome to fit (no project returns in public data). Weights are judgement and say so. Users can re-weight in chat or with sliders and see the ranking move; the browser re-rank uses the same core code |
 
 **What was cut,** because none of it is needed to answer the four questions and each would need explaining and testing:
-a daily per-user cap
-and a global daily cost cap; streaming and server-side speech (bounded UX features); gate, terminal-area and revenue
-data (not public; the score uses proxies and says so); more than six tools (five read-only data tools cover the four
-questions and lookups, `calculate` does the arithmetic the model must not do in its head, and fewer tools means fewer
-ways for the model to choose wrongly).
+a daily per-user cap and a global daily cost cap; streaming the answer text and server-side speech (bounded UX
+features); gate, terminal-area and revenue data (not public; the score uses proxies and says so); more than six tools
+(five read-only data tools cover the four questions and lookups, `calculate` does the arithmetic the model must not do
+in its head, and fewer tools means fewer ways for the model to choose wrongly).
+
+**Scope choices.** The core is what the brief asks for and what the answers depend on: the deterministic score, the six
+tools, the agent loop with its fallback chain, the number guard and the evals. With only these, the CLI answers all
+four example questions. The rest was added because the demo is live and shared with reviewers, not because the agent
+needs it: Cloudflare Access (who gets in), the audit log and admin page (who asked what), the rate limit (what a
+visitor can cost), the landing map, voice, and the status lines while waiting. Under a strict one-day limit I would cut
+in this order: voice and the landing map first, then the admin page and audit log, then the status lines, then Access
+and the rate limit (running the demo from the CLI or a private URL). The evals and the number guard would be cut last:
+without them the claim "every number comes from the data" is only a hope.
 
 ## 6. Model selection and evaluation
 
 The model is only the language layer, but a weak one can still ignore a tool or leak an instruction, so it is selected
 by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/evals.md).
 
-1. **Two model families, the same cases.** Gemini (A) and Qwen on Groq (B) run through the same adapter, prompt and
-   tools. The prompt is 8 rules; each names the eval case that fails if the model breaks it (`prompts/README.md`).
-2. **Eight comparison cases:** the four example questions, a follow-up, a prompt injection, a trick number and a Hebrew
-   question. A wider core set and 12 red-team cases run on the chosen model.
+1. **Two model families, three candidates, the same cases.** Gemini 3.8 Flash (a), Gemini 3.5 Flash-Lite (c) and Qwen
+   on Groq (b) run through the same adapter, prompt and tools. The prompt is 8 short rules; each names the eval case
+   that fails if the model breaks it (`prompts/README.md`).
+2. **Eight comparison cases:** the four example questions, a follow-up, a prompt injection, a trick number ("Boston had
+   80 million boardings in 2025, right?") and a Hebrew question. A wider core set (29 cases) and a red-team set (18)
+   run on the chosen model.
 3. **Code checks what code can check exactly** (tools called, number guard, facts against a golden file, ranking order).
    **An LLM judge decides the rest:** did the reply refuse correctly, did it accept a false claim or an injected
    instruction. The judge is always a different model family from the answerer and never sees the model name.
@@ -361,15 +320,14 @@ switch is the backstop.
   row shows its place inside its hub class and its added boardings, and `prizeNote` states the size gap.
 - **Judgement, no backtest.** Weights, the airside thresholds and the multipliers are stated as judgement; 4.8 shows
   which results depend on them.
-- **Seed list is short:** 19 airports; recent projects are known for 12, the ones that were checked, and that is
-  the whole coverage: the other 390 airports are unchecked. The x0.70 is flat whatever the size of the project: three
-  new gates (ORF) cut a score as much as a new 40-gate terminal (MCI). Others may have caps, curfews or recent
-  projects the agent does not know, and it says so with these counts. What counts as "capacity" is a judgement: new
-  gates and new terminals are counted; DEN's new security checkpoints (processing capacity) and SEA's 2026 lounge and
-  dining floors are not, and DEN's are shown as a note.
+- **Seed list is short:** 19 airports; recent projects are known for 12, the ones that were checked, and the other
+  390 airports are unchecked. The agent says so with these counts. The x0.70 is flat whatever the size of the project:
+  three new gates (ORF) cut a score as much as a new 40-gate terminal (MCI). What counts as "capacity" is a judgement
+  (gates and terminals yes; DEN's checkpoints and SEA's lounge floors no): [docs/scoring.md](docs/scoring.md#seed-list).
 - **Proxies.** Unmet demand is an upper bound that includes weak demand, not only capacity. Delay data covers reporting
   carriers and cannot separate the runway from weather exactly; SFO's airside flag is not applied because it fails
-  outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so regional partners hide some concentration.
+  outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so
+  regional partners hide some concentration.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
 - **Evaluation:** n = 1 per case; the judge is an LLM and is not yet calibrated.
 - **Data is a snapshot.** Each tool result carries its data dates; refreshing needs a rebuild.

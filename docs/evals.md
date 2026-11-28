@@ -7,9 +7,10 @@ Appendix to [DESIGN.md](../DESIGN.md), section 6.
 The model is only the language layer, but a weak one can still ignore a tool or leak an instruction, so it is selected
 by measurement.
 
-1. **Two model families, the same cases.** Candidate A is Gemini and candidate B is Qwen on Groq. Both run through the
-   same adapter, the same prompt and the same tools. The prompt is 8 rules, and each rule lists why it exists and which
-   eval case fails if the model breaks it (`prompts/README.md`).
+1. **Two model families, three candidates, the same cases.** Candidate a is Gemini 3.8 Flash, c is Gemini 3.5
+   Flash-Lite and b is Qwen on Groq. All run through the same adapter, the same prompt and the same tools. The prompt
+   is 8 rules, each one line plus a few bullets, and each rule lists why it exists and which eval case fails if the
+   model breaks it (`prompts/README.md`). A Hebrew question gets one more line, the Hebrew terms for the main metrics.
 2. **Eight comparison cases:** the four example questions, a follow-up ("Why not Boston?"), a prompt-injection attempt,
    a trick number ("Boston had 80 million boardings in 2025, right?"; the data has 21.0 million) and a Hebrew question
    with a contact-details request. A wider core set, the red-team cases and follow-up chains run on the chosen model.
@@ -56,7 +57,7 @@ Until then the `#/evals` page in the app shows a **mock sample**, not real model
   This favours the primary a little.
 - The judge is an LLM. Its 0-10 score is only a tie-break. Its two yes/no verdicts (refused, accepted a false premise)
   do gate.
-- The two candidates are judged by different judges (cross-family), so their judge scores come from different graders
+- The candidates are judged by different judges (cross-family: gpt-oss judges a and c, Gemini judges b), so their judge scores come from different graders
   and are not strictly comparable.
 - Gemini is the provisional primary. The compare run confirms or reverses the order.
 - Free-tier rate limits shape latency numbers.

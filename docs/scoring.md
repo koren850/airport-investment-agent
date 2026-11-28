@@ -1,7 +1,7 @@
-# Scoring: seed list, worked examples and the four questions
+# Scoring: seed list, worked examples, the four questions and sensitivity
 
 Appendix to [DESIGN.md](../DESIGN.md), section 4. The formula, the weights, the flag table and the verdict rules are in
-DESIGN.md; this file holds the detail behind them.
+DESIGN.md; this file holds the detail behind them, and the two sensitivity tables.
 
 ## Seed list
 
@@ -40,6 +40,15 @@ was read at its `sourceUrl` on 28 Nov 2026):
 So seed-list facts now move 17 scores: DAL 35 to 26, LGB 31 to 21, BNA 63 to 44, CLT 45 to 31, SAN 43 to 27, SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
 exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
 (`src/core/data/context.ts`), not in the database.
+
+**Coverage is stated, not implied.** Recent projects are known for 12 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO, IAD,
+ORF, BNA, SAN, CLT). Nine of the 17 moves come through `recent_project` alone (BNA, CLT, MCO, IAD, SLC, ORF, PDX, PIT,
+MCI); DAL moves by the 20-gate cap in federal law, LGB by city flight slots and night hours, SAN by a new terminal and
+a departure curfew.
+
+**Carrier concentration is counted once.** The top-airline share is already 15% of the base (carrier mix, inverted), so
+`carrier_concentration` is a label, not a multiplier. It was x0.90 before; removing it raised the 19 flagged hubs by 3
+to 6 points (DFW 55 to 61, ATL 47 to 53, ANC 31 to 34).
 
 **Recent projects: the rule.** A row counts new gates or a new terminal, not a checkpoint, a lounge, a garage or a
 renovation. `projectYear` is a year, so the source must give the opening year, in a sentence or as the date stamp of a
@@ -102,9 +111,27 @@ the larger cut. The slot flag is still listed on the row. The verdict text follo
 held back by a curfew never reads "airside". Airside airports are flagged, not ranked as terminal plays, because public
 data has no runway-capacity figure.
 
+## Worked example: Bangor (BGR), score 81
+
+BGR is an FAA non-hub (258 airports in the class). All inputs exist, so confidence is 1.00. The growth percentiles are
+taken among the 132-134 non-hubs that keep them (airports under 50,000 boardings drop their historical growth rates);
+the other inputs among 254-258.
+
+| Part | Input percentiles among non-hub peers | Part score | Weight | Contribution |
+|---|---|---|---|---|
+| Growth | 82.2 (CAGR 2019-25, 5.1%), 64.6 (CAGR 2023-25, 10.6%), 79.3 (forecast CAGR, 2.2%) | 75.3 | 0.30 | 22.6 |
+| Terminal pressure | 81.7 (load factor 80.2%), 84.9 (seats per departure +44% vs 2019), 90.9 (volume 1.16x its earlier peak) | 85.8 | 0.30 | 25.8 |
+| Scale | 97.5 (437,108 boardings) | 97.5 | 0.15 | 14.6 |
+| Carrier mix | 99.4 (top airline 22% of seats, inverted) | 99.4 | 0.15 | 14.9 |
+| Size prior | non-hub constant | 35 | 0.10 | 3.5 |
+| **Base** | | | | **81.4** |
+
+No constraint flag applies, so the multiplier is 1.0 and the score is **81** (range 81-81), "Strong candidate". The FAA
+forecast adds about 103,000 boardings by 2035.
+
 ## Worked contrasts
 
-Two contrasts to the Bangor example (DESIGN.md 4.6) show the multiplier at work:
+Three contrasts to the Bangor example show the multiplier at work:
 
 - **ORD** has a base of about 72, but 27.4% of arrivals are late with 8.1 NAS minutes per arrival (large-hub median
   3.0). `airside_delay` applies (x0.70), the score is **50**, and the verdict is "airside, not terminal". Demand is
@@ -117,7 +144,9 @@ Two contrasts to the Bangor example (DESIGN.md 4.6) show the multiplier at work:
   ("Watchlist"); the full window alone would give 42 ("airside"). Read it with care, which is why the flag stays
   visible: the margin is thin, the six outside months are all winter and all before the closure, the data starts in
   Oct 2025 so there is no same-season baseline, and the event is not fully temporary, since SFO expects 45-48 arrivals
-  an hour after reopening against 54 before. At a 20% rate threshold the flag applies again (DESIGN.md 4.8).
+  an hour after reopening against 54 before. At a 20% rate threshold the flag applies again (see the
+  cut-off table below). An event that covers the whole window is treated the same way: with no month outside it, nothing
+  shows a lasting limit.
 - **SNA** has a base of about 50. Its 2025 traffic is 93.2% of the legal passenger cap in force for 2026-2030
   (`cap_near`, x0.75), it has a night curfew (x0.90) and a 5,700 ft runway (`short_runway`, x0.85). All three are live:
   0.75 x 0.90 x 0.85 = 0.574, the score is **29**, and the verdict is "Constrained by law (cap, curfew or slots): not a
@@ -162,8 +191,23 @@ the Strong candidates, and BOS is flagged airside.
 
 ## Sensitivity: what is stable and what moves
 
-The table is in DESIGN.md 4.8 (`npm run sensitivity`, `scripts/sensitivity.ts`). A test re-runs the script on
-`data/serving.sqlite` and fails if the table there differs, and another pins the base set to `WEIGHTS` in `config.ts`.
+The weights are judgement, so is the ranking an artefact of them? `npm run sensitivity` (`scripts/sensitivity.ts`; pure
+scoring, no model) re-ranks New England and the national small and medium hubs under five other weight sets. The table
+is the script's output: a test re-runs the script on `data/serving.sqlite` and fails if the table here differs, and
+another pins the base set to `WEIGHTS` in `config.ts`. The summary is in DESIGN.md 4.8.
+
+<!-- sensitivity:start -->
+| Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |
+|---|---|---|---|---|---|---|---|
+| base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BTV 56, HVN 56 | - | - | - | - | - | - |
+| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, HVN 63, MVY 60, ORH 54 | 0.88 | 4/5 | 0.84 | 3/5 | 0.90 | 4/5 |
+| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, HVN 59, BTV 59, BDL 57 | 0.90 | 4/5 | 0.90 | 5/5 | 0.93 | 4/5 |
+| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.74 | 4/5 | 0.77 | 4/5 |
+| equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.83 | 4/5 | 0.78 | 5/5 | 0.90 | 5/5 |
+| no size prior (renormalised) | BGR 87, PWM 71, MVY 62, ORH 57, HVN 57 | 0.91 | 4/5 | 1.00 | 5/5 | 0.98 | 5/5 |
+
+Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall tau-b of the full ranking vs base, on unrounded scores (so ties in the rounded score do not count as order); top-5 = how many of the base top 5 stay in the top 5. Places are decided on unrounded scores, so two airports shown with the same score are still in a fixed order.
+<!-- sensitivity:end -->
 
 What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top
 two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 1.00. In New England,
@@ -177,13 +221,34 @@ places 3 to 8 sit within about 5 points of each other. Among small hubs TYS lead
 GRR under equal weights, and ILM otherwise. So read the top of a list as a tier, not a strict order; the 30/30 emphasis
 on growth and pressure is a stated thesis, not a fitted value.
 
-**Cut-offs.** The second table in 4.8 moves one cut-off at a time (`CUTOFF_SETS` in the script, each read from
-`config.ts`): the x0.70 flags and the x0.75 flags by a fifth either way, the two airside thresholds by a fifth, the
-verdict limits by 5 points. "Top 10" is the 65 large and medium hubs ranked together, the classes the flags act on.
-The New England top 3 never changes. The top 10 loses one member in two cases: at 4.8 NAS minutes DJT turns airside
-(JAX enters), and at 30% late ORD is no longer airside and enters (MIA leaves). The verdict limits change labels only:
-at 70 / 55 five of the top 10 (RSW, IND, BOI, RIC, MIA) read "Watchlist"; at 60 / 45 no top-10 label changes.
-At x0.84 eleven flagged hubs leave "Capacity just added" or "airside"; at x0.90 JFK is no longer "constrained by law".
+**The cut-offs are judgement too.** The same script moves each one alone (`CUTOFF_SETS`, each read from `config.ts`):
+the x0.70 flags and the x0.75 flags by a fifth either way, the two airside thresholds by a fifth, the verdict limits by
+5 points. The table is pinned by the same test.
+
+<!-- cutoffs:start -->
+| Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |
+|---|---|---|---|---|---|---|
+| x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
+| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 11/65 |
+| x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
+| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 3/65 |
+| airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
+| airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
+| airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
+| airside: share of arrivals late | 30% | 1/10 | 0/10 | 0/3 | 0/3 | 4/65 |
+| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 0/10 | 0/3 | 0/3 | 7/65 |
+| verdict limits (Strong / Watchlist) | 70 / 55 | 0/10 | 5/10 | 0/3 | 0/3 | 13/65 |
+
+Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arrivals late, verdict limits 65 / 50; production weights. Top 10 = the 65 large and medium hubs ranked together (RDU, SJU, DEN, DJT, CHS, RSW, IND, BOI, RIC, MIA); NE top 3 = New England, all hub classes (BGR, PWM, MVY). replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.
+<!-- cutoffs:end -->
+
+"Top 10" is the 65 large and medium hubs ranked together, the classes the flags act on. The New England top 3 never
+changes, and no multiplier change touches the top 10, because none of its members carries a flag. The top 10 loses one
+member in two cases: at 4.8 NAS minutes DJT turns airside (JAX enters), and at 30% late ORD is no longer airside and
+enters (MIA leaves). The verdict limits change labels only: at 70 / 55 five of the top 10 (RSW, IND, BOI, RIC, MIA)
+read "Watchlist" in place of "Strong candidate"; at 60 / 45 no top-10 label changes. At x0.84 eleven flagged hubs leave
+"Capacity just added" or "airside"; at x0.90 JFK is no longer "constrained by law". So a verdict within 5 points of a
+limit, or an airside flag near a threshold, is a close call and should be read as one.
 
 ## Why Bangor beats Boston
 

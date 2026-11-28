@@ -17,6 +17,7 @@ import { CUTOFFS, WEIGHTS } from "../../src/core/scoring/config.js";
 import { normaliseWeights } from "../../src/core/scoring/score.js";
 
 const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
+const DOC = join(import.meta.dirname, "../../docs/scoring.md"); // both tables live here; DESIGN.md 4.8 has the summary
 
 describe("weight sensitivity script", () => {
   it("its base set is the production weights from config.ts", () => {
@@ -45,10 +46,10 @@ describe("weight sensitivity script", () => {
     expect(() => kendallTau([], [])).toThrow(/at least 2/);
   });
 
-  it.skipIf(!existsSync(FILE))("the table in DESIGN.md is exactly what the script prints", async () => {
-    const doc = readFileSync(join(import.meta.dirname, "../../DESIGN.md"), "utf8");
+  it.skipIf(!existsSync(FILE))("the table in docs/scoring.md is exactly what the script prints", async () => {
+    const doc = readFileSync(DOC, "utf8");
     const m = /<!-- sensitivity:start -->\n([\s\S]*?)\n<!-- sensitivity:end -->/.exec(doc);
-    expect(m, "markers missing in DESIGN.md").not.toBeNull();
+    expect(m, "markers missing in docs/scoring.md").not.toBeNull();
     const out = markdown(analyse(await loadMetrics(nodeStore(FILE))));
     expect(m![1]).toBe(out);
   });
@@ -66,10 +67,10 @@ describe("weight sensitivity script", () => {
     expect([strict!.verdict.strong, strict!.verdict.watch]).toEqual([CUTOFFS.verdict.strong + 5, CUTOFFS.verdict.watch + 5]);
   });
 
-  it.skipIf(!existsSync(FILE))("the cut-off table in DESIGN.md is exactly what the script prints", async () => {
-    const doc = readFileSync(join(import.meta.dirname, "../../DESIGN.md"), "utf8");
+  it.skipIf(!existsSync(FILE))("the cut-off table in docs/scoring.md is exactly what the script prints", async () => {
+    const doc = readFileSync(DOC, "utf8");
     const m = /<!-- cutoffs:start -->\n([\s\S]*?)\n<!-- cutoffs:end -->/.exec(doc);
-    expect(m, "markers missing in DESIGN.md").not.toBeNull();
+    expect(m, "markers missing in docs/scoring.md").not.toBeNull();
     const a = analyseCutoffs(await loadMetrics(nodeStore(FILE)));
     expect(m![1]).toBe(cutoffMarkdown(a));
     expect(a.rows).toHaveLength(CUTOFF_SETS.length);

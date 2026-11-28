@@ -59,7 +59,7 @@ accounts; the kill switch is the backstop.
 The site is private. Anonymous visitors are stopped by Cloudflare Access (an email one-time code), which is configured
 outside the repository. The Worker also verifies the signed Access token itself on every API route and fails closed, so
 a request that skips the edge still gets a 403. `/api/health` is deliberately open and returns only `{ok, demo}`.
-Routes: `POST /api/ask`, `GET /api/me`, `GET /api/admin/audit` (admin only), `GET /api/health`.
+Routes: `POST /api/ask`, `GET /api/me`, `GET /api/admin/audit` (admin only), `GET /api/health`. `/api/ask` can stream status lines before the answer; they are written by code (tool name, airport codes, row count), never by the model.
 
 Local development: `ACCESS_DISABLED=true` in `.dev.vars` skips the Access check, and is honoured only for requests to
 `localhost` / `127.0.0.1`. The audit table is applied once with `npx wrangler d1 migrations apply airport-agent
