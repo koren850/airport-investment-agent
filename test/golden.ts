@@ -1,6 +1,6 @@
 // Hand-checked golden rows . Each was read by hand in `sqlite3 data/snapshot.sqlite`
 // on 28 Nov 2026 (SQL in the comment). Every row carries its year / month / threshold.
-// One source of truth: the data tests, the tool tests, the evals and the number guard import from here.
+// One source of truth: the data tests, the tool tests and the eval checks import from here.
 
 export const OTP_WINDOW = { from: 202510, to: 202609, label: "Oct 2025 - Sep 2026" } as const;
 

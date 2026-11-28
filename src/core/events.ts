@@ -1,4 +1,4 @@
-// What ask() reports while it works. The CLI prints these for --trace; the Worker ignores them.
+// What ask() reports while it works. The CLI prints these for --trace; the Worker keeps them for the trace on the page.
 // The answer text is never an event: it is only returned after the number guard has checked it.
 import type { Usage } from "./llm/provider.js";
 

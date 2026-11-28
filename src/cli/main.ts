@@ -7,7 +7,7 @@ import { toolCommand } from "./commands/tool.js";
 import { withFault } from "./fault.js";
 import { nodeStore } from "./nodeStore.js";
 
-// The Node command line. This is the only place that reads the environment or the disk.
+// The Node command line. Only src/cli and the eval runner read the environment or the disk; src/core never does.
 const USAGE = `usage:
   npm run airport -- ask "<question>" [--model mock|a|b|a,b] [--trace]
   npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements] [--weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1]

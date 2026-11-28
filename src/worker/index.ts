@@ -32,6 +32,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
     const gate = await gateChat(req, env, who.email);
     if (!gate.ok) return gate.res;
 
+    // The chain is fixed here on purpose: the live site always tries model a, then b, so a stray MODEL_CHAIN variable (even "mock") cannot change what visitors get.
     // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
     let providers: LlmProvider[];
     try { providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }

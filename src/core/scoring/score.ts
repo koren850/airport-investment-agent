@@ -1,7 +1,7 @@
 import { AIRSIDE, CAP, CARGO_SHARE, CARRIER_SHARE, FLAGS, INVERTED, MIN_PEERS, NOW_YEAR, PARTS, RECENT_PROJECT_YEARS, SEASONAL_FACTOR, SHORT_RUNWAY_FT, SIZE_PRIOR, SMALL_BASE, VERDICT, WEIGHTS } from "./config.js";
 import type { Flag, Hub, Input, Part, Weights } from "./config.js";
 
-// Pure functions, no I/O. Rule ids (C3..C6) point at the scoring spec.
+// Pure functions, no I/O. Rule ids (C3..C6) are explained in config.ts.
 
 export interface RawMetrics extends Partial<Record<Input, number>> {
   iata: string;
@@ -107,8 +107,9 @@ function verdict(score: number | null, conf: number, mult: number, applied: Flag
   }
   if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal", rule: "strong" };
   // a high score held back by a multiplier between the two limits is listed, not called strong
-  const rule = score >= VERDICT.strong ? "strong_dampened" : score >= VERDICT.watch ? "watch" : "low";
-  return { text: score >= VERDICT.watch ? "Watchlist" : "Low priority", type: "terminal", rule };
+  if (score >= VERDICT.strong) return { text: "Watchlist", type: "terminal", rule: "strong_dampened" };
+  if (score >= VERDICT.watch) return { text: "Watchlist", type: "terminal", rule: "watch" };
+  return { text: "Low priority", type: "terminal", rule: "low" };
 }
 
 /** Score one airport from its stored percentiles. No peers argument: percentiles were fixed at build time. */

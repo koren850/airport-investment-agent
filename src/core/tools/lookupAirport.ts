@@ -28,7 +28,7 @@ const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.lat, a.lon, a.hub
   a.runway_count AS runways, a.longest_runway_ft
 FROM airport a`;
 
-// Names people use that the LIKE search would get wrong. Moves to data/aliases.ts later.
+// Names people use that the LIKE search would get wrong.
 export const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
 
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */

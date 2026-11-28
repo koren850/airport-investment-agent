@@ -14,7 +14,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SNAP = resolve(ROOT, "data/snapshot.sqlite");
 const OUT = resolve(ROOT, "data/serving.sqlite");
 
-// Definitions. One place, so the tools and the tests quote the same window.
+// Definitions. Used by the queries below; test/golden.ts repeats the OTP window for the hand-checked rows.
 export const OTP_FROM = 202510; // Oct 2025
 export const OTP_TO = 202609; // Sep 2026
 export const T100_FROM_MONTH = "2024-01";

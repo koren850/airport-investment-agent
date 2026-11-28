@@ -1,4 +1,4 @@
-// Every limit in one file. Tests and the Worker import these constants; nobody types the number twice.
+// Every limit in one file. The core, the Worker and the tests import these constants; nobody types the number twice.
 
 export const MAX_MESSAGE_CHARS = 1_000; // one user message
 // Request body. Worst case: (12,000 history + 1,000 message) code points x 4 bytes (emoji) = 52 KB, so 64 KB. Hebrew is 2 bytes a character, about 26 KB.
@@ -18,7 +18,7 @@ export const MODEL_TIMEOUT_MS = 20_000; // one model call
 export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
 
-export const ANSWER_TARGET_TOKENS = 900; // a prompt rule, measured on the visible answer
+export const ANSWER_TARGET_TOKENS = 900; // used in prompt rule R5
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it
 
 // Per client (IPv4 address, or IPv6 /64). wrangler.jsonc "ratelimits" must say the same: test/worker/limits.test.ts checks it.
