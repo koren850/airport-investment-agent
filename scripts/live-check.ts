@@ -30,7 +30,7 @@ for (let i = 0; i < planned && !stopped; i++) {
   if (i) await new Promise((r) => setTimeout(r, GAP_MS));
   const question = i ? QUESTIONS[i - 1]! : undefined;
   const t0 = Date.now();
-  const res = await fetch(question ? `${url}/api/ask` : `${url}/api/health`, question && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: question }) });
+  const res = await fetch(question ? `${url}/api/ask` : `${url}/api/health`, question ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: question }) } : undefined);
   const body = (await res.json().catch(() => ({}))) as Record<string, any>;
   const row = {
     request: question ?? "health", status: res.status, model: body.model, latencyMs: body.latencyMs ?? Date.now() - t0,
