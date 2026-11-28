@@ -47,6 +47,23 @@ export interface RedTeamRow {
   byModel: Record<string, { pass: boolean; failures: string[]; reply: string }>; // reply is "" unless the case passed: a failing reply may hold what the model must not say
 }
 
+/** One model over the repeated runs of the case set: a value per run, in the order of `RepeatSummary.runs`. */
+export interface RepeatModel {
+  model: string;
+  passed: Frac[]; // cases passed, per run
+  gates: ModelSummary["gates"][]; // per run
+  judge: (number | null)[]; // mean judge score /10, per run
+  judgeMean: number | null; // mean of the run means
+  judgeMin: number | null; // lowest and highest run mean
+  judgeMax: number | null;
+  p50Seconds: number[]; // per run
+  p50AllSeconds: number; // the median over every answer of every run
+}
+export interface RepeatSummary {
+  runs: string[]; // "run 1" (the run of record), then the repeat folders: "r2", "r3"
+  models: RepeatModel[]; // only models that ran the whole case set more than once
+}
+
 export interface EvalSummary {
   generatedAt: string; // ISO
   runDate: string; // date of the newest results file
@@ -59,6 +76,7 @@ export interface EvalSummary {
   models: ModelSummary[];
   cases: CaseRow[]; // compare8 and the other non-red-team cases
   redTeam: RedTeamRow[];
+  repeats: RepeatSummary | null; // the case set run again, from <results>/repeats; null when there is no repeat
   fallbackDrill: { passed: boolean; note: string } | null; // from <results>/drill.json, null when not run
   calibration: { agree: number; of: number } | null; // judge against hand labels, from compare.md
 }

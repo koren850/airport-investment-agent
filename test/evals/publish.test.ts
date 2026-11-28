@@ -99,6 +99,7 @@ describe("buildSummary", () => {
     expect(s.promptHash).toBe("abc12345");
     expect(s.sample).toBe(false);
     expect(s.fallbackDrill).toBeNull();
+    expect(s.repeats).toBeNull(); // no repeats folder
   });
   it("joins every results file of a model by its model field; a newer file wins for a case; case files and non-results json is skipped", () => {
     const d = mkdtempSync(join(tmpdir(), "join-"));

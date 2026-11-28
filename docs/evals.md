@@ -85,7 +85,9 @@ This table is the record of the pre-registered run and is not rewritten by the r
   - cmp-H5 (**real, fails again, 2 of 2**): on the Hebrew follow-up "and what about Boston?" model a first wrote an
     answer from memory, with no tool call and with invented numbers (place 26 of 30; the data says 25). The number
     guard blocked that draft, the model then called the tools, and the answer the user gets is correct. The cost is
-    time: 28-29 s for the two turns. This was first written up here as a wrong flag by the eval; it is not. The
+    time: 28-29 s for the two turns. It is a known failure; the prompt is not changed here because its hash belongs
+    to the pre-registered run, and the prompt fix is the next step (DESIGN.md section 8). This was first written up
+    here as a wrong flag by the eval; it is not. The
     check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
     results hold no longer count against the model. That does not change this case.
 - Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
@@ -181,5 +183,5 @@ npm run evals:publish -- --dir evals/results/final   # that folder -> web/public
   second time there) do not replace the rows the pick was made on. `core/rerun` has the second run of its three
   failed cases, one file per case.
 - Evals run on the CLI against local SQLite and call the model APIs directly: 0 Worker requests, 0 D1 reads.
-- The `#/evals` page ("How it was tested") shows the model comparison, judge results and red-team table from the last
-  published run.
+- The `#/evals` page ("How it was tested") shows the model comparison (run 1), the repeated runs (passed per run,
+  judge mean and range, p50), the red-team table and the fallback drill from the last published run.

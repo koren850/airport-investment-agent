@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-28T21:46:18.518Z",
+ "generatedAt": "2026-11-28T21:49:24.447Z",
  "runDate": "2026-11-28",
  "source": "results/final",
  "promptHash": "bb0eed3f",
@@ -590,6 +590,87 @@
    }
   }
  ],
+ "repeats": {
+  "runs": [
+   "run 1",
+   "r2",
+   "r3"
+  ],
+  "models": [
+   {
+    "model": "a",
+    "passed": [
+     {
+      "ok": 8,
+      "of": 8
+     },
+     {
+      "ok": 8,
+      "of": 8
+     },
+     {
+      "ok": 8,
+      "of": 8
+     }
+    ],
+    "gates": [
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "judge": [
+     7.6,
+     7.8,
+     8.3
+    ],
+    "judgeMean": 7.9,
+    "judgeMin": 7.6,
+    "judgeMax": 8.3,
+    "p50Seconds": [
+     7.9,
+     8.2,
+     8.5
+    ],
+    "p50AllSeconds": 8.2
+   },
+   {
+    "model": "c",
+    "passed": [
+     {
+      "ok": 8,
+      "of": 8
+     },
+     {
+      "ok": 7,
+      "of": 8
+     },
+     {
+      "ok": 7,
+      "of": 8
+     }
+    ],
+    "gates": [
+     "PASS",
+     "PASS",
+     "PASS"
+    ],
+    "judge": [
+     6.5,
+     7.1,
+     6.9
+    ],
+    "judgeMean": 6.8,
+    "judgeMin": 6.5,
+    "judgeMax": 7.1,
+    "p50Seconds": [
+     2.8,
+     3.3,
+     3.1
+    ],
+    "p50AllSeconds": 3
+   }
+  ]
+ },
  "fallbackDrill": {
   "passed": true,
   "note": "3 of 3 scenarios behaved as designed (2026-11-28, faults injected on the command line, real models). A 429 on gemini-3.8-flash: gemini-3.5-flash-lite answered. A 429 on every model: the data-mode reply, 0 tokens. One 500 on gemini-3.8-flash: asked once more, gemini-3.8-flash answered."

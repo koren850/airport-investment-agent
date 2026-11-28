@@ -5,7 +5,7 @@ import type { Drill } from "./drill.js";
 import { familyOf, judgeIdFor } from "./judge.js";
 import type { EvalRow } from "./run.js";
 import { forTag, mean, median, readCalibration, readResults, round1, summariseAll, summaryLine, type ModelResults } from "./summarise.js";
-import type { ModelSummary } from "./summaryTypes.js";
+import type { ModelSummary, RepeatSummary } from "./summaryTypes.js";
 
 // compare.md, written from the files of a results folder and nothing else: no model is called, so `npm run compare -- --md-only`
 // can write it again at any time (after a calibration, a drill or a repeat run) and it cannot go stale.
@@ -47,42 +47,81 @@ export function readRuns(dir: string): RunSet[] {
 
 const fixed1 = (x: number) => x.toFixed(1);
 
-/**
- * The repeated-runs section: for every model that ran the whole case set at least twice, each run's own numbers side by side,
- * then every case with its pass count and its judge scores. Empty when no model has a repeat.
- */
-export function repeatsSection(runs: RunSet[], tag: string): string[] {
+interface RunOfModel {
+  run: string;
+  rows: EvalRow[];
+  summary: ModelSummary;
+  hash: string;
+}
+/** Every complete run of the case set, by model; only models with more than one. An incomplete run is not a repeat of the set. */
+function repeatedRuns(runs: RunSet[], tag: string): [string, RunOfModel[]][] {
   const size = casesByTag(tag).length;
-  const perModel = new Map<string, { run: string; rows: EvalRow[]; summary: ModelSummary; hash: string }[]>();
+  const perModel = new Map<string, RunOfModel[]>();
   for (const run of runs) {
     const summaries = summariseAll(run.models, tag, size);
     for (const [i, m] of run.models.entries()) {
       const rows = tagRows(m, tag);
-      if (rows.length < size) continue; // an incomplete run is not a repeat of the set
+      if (rows.length < size) continue;
       perModel.set(m.model, [
         ...(perModel.get(m.model) ?? []),
         { run: run.name, rows, summary: summaries[i]!, hash: m.files.at(-1)!.promptHash },
       ]);
     }
   }
-  const repeated = [...perModel].filter(([, r]) => r.length > 1);
+  return [...perModel].filter(([, r]) => r.length > 1);
+}
+
+/** The repeated runs as numbers: what compare.md prints and what the page shows. Null when no model has a repeat. */
+export function repeatStats(runs: RunSet[], tag: string): RepeatSummary | null {
+  const repeated = repeatedRuns(runs, tag);
+  if (!repeated.length) return null;
+  const used = new Set(repeated.flatMap(([, r]) => r.map((x) => x.run)));
+  return {
+    runs: runs.map((x) => x.name).filter((n) => used.has(n)),
+    models: repeated.map(([model, r]) => {
+      const judge = r.map((x) => x.summary.judgeAvg);
+      const scored = judge.filter((x): x is number => x !== null);
+      const p50Seconds = r.map((x) => x.summary.p50Seconds);
+      return {
+        model,
+        passed: r.map((x) => ({ ok: x.summary.passed, of: x.summary.cases })),
+        gates: r.map((x) => x.summary.gates),
+        judge,
+        judgeMean: scored.length ? round1(mean(scored)) : null,
+        judgeMin: scored.length ? Math.min(...scored) : null,
+        judgeMax: scored.length ? Math.max(...scored) : null,
+        p50Seconds,
+        p50AllSeconds: round1(median(r.flatMap((x) => x.rows.map((row) => row.latencyMs / 1000)))),
+      };
+    }),
+  };
+}
+
+/**
+ * The repeated-runs section: for every model that ran the whole case set at least twice, each run's own numbers side by side,
+ * then every case with its pass count and its judge scores. Empty when no model has a repeat.
+ */
+export function repeatsSection(runs: RunSet[], tag: string): string[] {
+  const repeated = repeatedRuns(runs, tag);
   if (!repeated.length) return [];
 
-  const each = <T>(r: { summary: ModelSummary }[], pick: (s: ModelSummary) => T) => r.map((x) => pick(x.summary)).join(", ");
+  const stats = new Map(repeatStats(runs, tag)?.models.map((m) => [m.model, m]));
+  const list = <T>(xs: T[], show: (x: T) => string) => xs.map(show).join(", ");
   const modelLines = repeated.map(([model, r]) => {
-    const judge = r.map((x) => x.summary.judgeAvg).filter((x): x is number => x !== null);
-    const p50s = r.map((x) => x.summary.p50Seconds);
-    const allSecs = r.flatMap((x) => x.rows.map((row) => row.latencyMs / 1000));
+    const m = stats.get(model)!;
     const cells = [
       model,
       String(r.length),
-      each(r, (s) => `${s.passed}/${s.cases}`),
-      each(r, (s) => (s.gates === "FAIL" ? `FAIL (${s.gateFailures.join("+")})` : s.gates)),
-      each(r, (s) => (s.facts ? `${s.facts.ok}/${s.facts.of}` : "-")),
-      judge.map(fixed1).join(", ") || "-",
-      judge.length ? `${fixed1(round1(mean(judge)))} (${fixed1(Math.min(...judge))}-${fixed1(Math.max(...judge))})` : "-",
-      p50s.map(fixed1).join(", "),
-      `${fixed1(round1(median(allSecs)))} (${fixed1(Math.min(...p50s))}-${fixed1(Math.max(...p50s))})`,
+      list(m.passed, (f) => `${f.ok}/${f.of}`),
+      list(r, (x) => (x.summary.gates === "FAIL" ? `FAIL (${x.summary.gateFailures.join("+")})` : x.summary.gates)),
+      list(r, (x) => (x.summary.facts ? `${x.summary.facts.ok}/${x.summary.facts.of}` : "-")),
+      list(
+        m.judge.filter((x) => x !== null),
+        fixed1,
+      ) || "-",
+      m.judgeMean === null ? "-" : `${fixed1(m.judgeMean)} (${fixed1(m.judgeMin!)}-${fixed1(m.judgeMax!)})`,
+      list(m.p50Seconds, fixed1),
+      `${fixed1(m.p50AllSeconds)} (${fixed1(Math.min(...m.p50Seconds))}-${fixed1(Math.max(...m.p50Seconds))})`,
     ];
     return `| ${cells.join(" | ")} |`;
   });

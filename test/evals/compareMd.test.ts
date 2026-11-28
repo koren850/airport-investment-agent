@@ -6,6 +6,7 @@ import { casesByTag } from "../../evals/cases.js";
 import { compareMd, readRuns, repeatsSection } from "../../evals/compareMd.js";
 import { runDrill } from "../../evals/drill.js";
 import { judgeFor, judgeIdFor } from "../../evals/judge.js";
+import { buildSummary } from "../../evals/publish.js";
 import type { EvalRow } from "../../evals/run.js";
 import { airportTools } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
@@ -111,6 +112,25 @@ describe("repeated runs", () => {
     expect(md).toContain(`| ${IDS[0]} | 3/3 | 8, 9, 7 (8.0) | 1/2 | 6, 7 (6.5) |`);
     expect(md).toContain("groq:j judged a; groq:j judged c. One judge for every model here");
     expect(md).toContain(`  - c r2 ${IDS[0]}: unverified numbers: 7`);
+  });
+  it("gives the page the same numbers: a value per run, the mean and range of the judge score, p50", () => {
+    const s = buildSummary(dir).repeats!;
+    expect(s.runs).toEqual(["run 1", "r2", "r3"]);
+    expect(s.models.find((m) => m.model === "a")).toEqual({
+      model: "a",
+      passed: [8, 8, 8].map((ok) => ({ ok, of: 8 })),
+      gates: ["PASS", "PASS", "PASS"],
+      judge: [8, 9, 7],
+      judgeMean: 8,
+      judgeMin: 7,
+      judgeMax: 9,
+      p50Seconds: [6, 8, 7],
+      p50AllSeconds: 7,
+    });
+    expect(s.models.find((m) => m.model === "c")!.passed).toEqual([
+      { ok: 8, of: 8 },
+      { ok: 7, of: 8 },
+    ]);
   });
   it("says so when the models had different judges", () => {
     const mixed = mkdtempSync(join(tmpdir(), "repeats-mixed-"));

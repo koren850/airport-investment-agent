@@ -347,7 +347,8 @@ Run 1, the run the pick was made on (n = 1 per case), kept as it was:
   - cmp-H5 (**real, fails again, 2 of 2**): on the Hebrew follow-up "and what about Boston?" model a first wrote an
     answer from memory, with no tool call and with invented numbers (place 26 of 30; the data says 25). The number
     guard blocked that draft, the model then called the tools, and the answer the user gets is correct. The cost is
-    time: 28-29 s for the two turns. This was first written up here as a wrong flag by the eval; it is not. The
+    time: 28-29 s for the two turns. It is a known failure (section 8); the prompt is not changed here because its
+    hash belongs to the pre-registered run. This was first written up here as a wrong flag by the eval; it is not. The
     check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
     results hold no longer count against the model. That does not change this case.
 - Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
@@ -417,8 +418,10 @@ switch is the backstop.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
 - **Evaluation:** n = 3 per case for a and c on 8 cases (n = 1 for the core and red-team sets); the judge is an LLM
   that agreed with 5 of 6 hand labels. Model b failed the guard gate and did not finish the comparison (free daily quota).
-- **A Hebrew follow-up is slow on model a.** It drafts from memory first, the guard blocks the draft and the rewrite
-  is correct, but the two turns take 28-29 s (core case cmp-H5, 2 of 2 runs).
+- **Known failure: a Hebrew follow-up on model a (core case cmp-H5, failed 2 of 2 runs).** Asked "and what about
+  Boston?" after a Hebrew ranking, a first drafts an answer from memory with invented numbers. The number guard blocks
+  the draft, a then calls the tools, and the reply the user gets is correct, but the two turns take 28-29 s. The prompt
+  is unchanged on purpose: its hash belongs to the pre-registered run. The fix is a prompt change (next step 6).
 - **One vendor in the live chain.** b was not eligible as a free-tier fallback, so the chain is a, c (both Gemini). A
   full Gemini outage gives data mode, not a model answer.
 - **Data is a snapshot.** Each tool result carries its data dates; refreshing needs a rebuild.
@@ -433,7 +436,10 @@ switch is the backstop.
    of the proxies.
 5. **Fit the cut-offs:** 4.8 varies them one at a time; with project outcomes, replace the judgement values with fitted
    ones and vary them jointly.
-6. **Larger, repeated evals:** more cases, several runs per case, a regression gate on every prompt or scoring change.
+6. **Fix the Hebrew follow-up (cmp-H5) in the prompt:** say in the Hebrew terms line that a follow-up needs a tool
+   call before any number, then run compare8, core and red-team again on the new prompt hash, since no result of the
+   old hash carries over. With it, **larger, repeated evals:** more cases, several runs per case on every set, a
+   regression gate on every prompt or scoring change.
 7. **Hardening:** a global daily cost cap, per-user quotas and a scheduled 30-day purge of the audit log.
 8. **Extend the seed list** (other noise curfews and caps: BUR, SJC and DCA were looked at and not added, see docs/scoring.md; recent projects at small hubs and non-hubs), and re-date
    the SNA cap row when CY2026 totals are published.

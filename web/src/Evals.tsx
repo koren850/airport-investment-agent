@@ -76,7 +76,15 @@ export function Evals() {
           Prompt hash <b className="mono">{data.promptHash}</b>
         </span>
         <span className="meta-chip">
-          <b>n = 1</b> run per case, so a gap of one case between models is noise
+          {data.repeats ? (
+            <>
+              The first tables are <b>run 1</b> (n = 1 per case); repeated runs follow
+            </>
+          ) : (
+            <>
+              <b>n = 1</b> run per case, so a gap of one case between models is noise
+            </>
+          )}
         </span>
       </div>
 
@@ -123,6 +131,52 @@ export function Evals() {
           </p>
         )}
       </section>
+
+      {data.repeats && (
+        <section className="section">
+          <h2>Repeated runs</h2>
+          <p>
+            The same cases were run {data.repeats.runs.length} times ({data.repeats.runs.join(", ")}). Run 1 is the table above, the run the
+            model was picked on; the repeats show whether its result holds. Values are listed per run, in that order.
+          </p>
+          <div className="card table-card">
+            <table dir="ltr" className="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col">Passed, per run</th>
+                  <th scope="col">Gates, per run</th>
+                  <th scope="col">Judge /10, per run</th>
+                  <th scope="col" className="num">
+                    Judge mean
+                  </th>
+                  <th scope="col">Judge range</th>
+                  <th scope="col">p50 s, per run</th>
+                  <th scope="col" className="num">
+                    p50 s, all answers
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.repeats.models.map((m) => (
+                  <tr key={m.model}>
+                    <td>
+                      <strong>{m.model}</strong>
+                    </td>
+                    <td>{m.passed.map((f) => `${f.ok}/${f.of}`).join(", ")}</td>
+                    <td>{m.gates.join(", ")}</td>
+                    <td>{m.judge.map((x) => num(x)).join(", ")}</td>
+                    <td className="num">{num(m.judgeMean)}</td>
+                    <td>{m.judgeMin === null ? "-" : `${num(m.judgeMin)} to ${num(m.judgeMax)}`}</td>
+                    <td>{m.p50Seconds.map((x) => num(x)).join(", ")}</td>
+                    <td className="num">{num(m.p50AllSeconds)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <section className="section">
         <h2>Every case</h2>

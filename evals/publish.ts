@@ -4,11 +4,12 @@ import { parseArgs } from "node:util";
 import { isEntryScript } from "../src/cli/entry.js";
 import type { EvalRow } from "./run.js";
 import { casesByTag } from "./cases.js";
+import { readRuns, repeatStats } from "./compareMd.js";
 import { failedChecks, readCalibration, readResults, summariseAll } from "./summarise.js";
 import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 
 // Collects one results folder (--dir, default evals/results/final) into one small JSON for the web page.
-// Inputs: every results file (rows, with the judge's verdicts), calibration.json and drill.json (both optional).
+// Inputs: every results file (rows, with the judge's verdicts), calibration.json, drill.json and the repeat runs under repeats/ (all optional).
 
 const read = <T>(file: string): T | null => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null);
 
@@ -63,6 +64,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
     models: summariseAll(files, tag, casesByTag(tag).length),
     cases: [...cases.values()].sort(byId),
     redTeam: [...redTeam.values()].sort(byId),
+    repeats: repeatStats(readRuns(dir), tag),
     fallbackDrill: drill && { passed: drill.passed, note: drill.note }, // the page gets the verdict and one line; the scenarios stay in drill.json
     calibration: readCalibration(dir),
   };
