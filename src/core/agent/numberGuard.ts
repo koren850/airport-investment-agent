@@ -10,8 +10,9 @@
 //
 // Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the tool
-// output passes); a zero-width space splits a number in two; CJK numerals are not read. Digits that NFKC does not fold to 0-9
-// (Arabic-Indic, Devanagari, ...) are not read: the answer is flagged with them as written (fail closed).
+// output passes); units like trillion, pp or bps are not read; a range "40-45%" is two numbers; a zero-width space splits a
+// number in two; CJK numerals are not read. Digits that NFKC does not fold to 0-9 (Arabic-Indic, Devanagari, ...) are not read:
+// the answer is flagged with them as written (fail closed).
 
 import { REFERENCE_NUMBERS } from "../scoring/config.js";
 
@@ -27,16 +28,20 @@ const REFERENCE = new Set(REFERENCE_NUMBERS);
 const DIGITS = /(?<![\w.])\.\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 
 // What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
-const SCALE = new Map([["k", 1e3], ["thousand", 1e3], ["אלף", 1e3], ["m", 1e6], ["mn", 1e6], ["million", 1e6], ["מיליון", 1e6], ["b", 1e9], ["bn", 1e9], ["billion", 1e9], ["מיליארד", 1e9]]);
+const SCALE = new Map([
+  ["k", 1e3], ["thousand", 1e3], ["אלף", 1e3],
+  ["m", 1e6], ["mn", 1e6], ["million", 1e6], ["מיליון", 1e6],
+  ["b", 1e9], ["bn", 1e9], ["billion", 1e9], ["מיליארד", 1e9],
+]);
 const scaleOf = (suffix: string): number => SCALE.get(suffix.toLowerCase()) ?? 1;
-const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
+const PERCENT_WORDS = new Set(["percent", "pct", "אחוז", "\u066A"]);
 
 // What is behind the digits: letters or % glued to them ("5.6M", "21%", "mins"), else after spaces / ** / _ a % or a word ("9 %", "**9**%", "5 million"),
-// else a short scale ("8 M", "2 bn", "12 k"; case matters, "5 m" is not million).
+// else a short scale ("8 M", "2 bn", "12 k", "3 MM"; a bare spaced "m" is metres and a spaced "B" is a gate, not billions; "9B" glued is billions).
 const GAP = String.raw`[^\S\n]*[*_]*[^\S\n]*`;
-const GLUED = /^(?:%|[A-Za-z]+)/;
-const SPACED_WORD = new RegExp(`^${GAP}(?:%|million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)`, "i");
-const SPACED_SHORT = new RegExp(`^${GAP}(?:[kMB]|mn|bn)(?![A-Za-z])`);
+const GLUED = /^(?:[%\u066A]|[A-Za-z]+)/;
+const SPACED_WORD = new RegExp(`^${GAP}(?:[%\u066A]|million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)`, "i");
+const SPACED_SHORT = new RegExp(`^${GAP}(?:[kK]|MM?|[mM][nN]|[bB][nN])(?![A-Za-z])`);
 const CODE_PREFIX = /\b([A-Z]{1,3})-?$/;
 
 interface Found {
@@ -54,11 +59,11 @@ function numbersIn(text: string): Found[] {
     const after = text.slice(m.index! + written.length);
     const raw = (GLUED.exec(after) ?? SPACED_WORD.exec(after) ?? SPACED_SHORT.exec(after))?.[0] ?? "";
     const word = raw.replace(/^[\s*_]+/, "");
-    const suffix = PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word;
+    const suffix = PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word === "MM" ? "M" : word; // MM: finance for million (a lower-case "mm" is millimetres)
     // A code is a short capital prefix before 1-4 plain digits: A320, B6, T-100. A currency/period prefix, a comma or a decimal makes it a number:
     // "USD4,500,000", "USD312.50", "FY2031", "A1,234,567", "LAX-5,612,088" are checked.
     const prefix = CODE_PREFIX.exec(text.slice(0, m.index!))?.[1];
-    if (prefix && !/^(?:FY|CY|USD|EUR|GBP)$/.test(prefix) && /^\d{1,4}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
+    if (prefix && !/^(?:FY|CY|USD|EUR|GBP|ILS|NIS|JPY|CAD|AUD|CHF)$/.test(prefix) && /^\d{1,4}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
     const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
     const unit = isEnding ? "" : suffix;

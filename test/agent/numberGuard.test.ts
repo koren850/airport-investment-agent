@@ -258,6 +258,22 @@ describe("suffix and code reading", () => {
     expect(un("LAX-5,612,088")).toEqual([]);
     expect(un("A320 and B6 and T-100")).toEqual([]);
   });
+  it("the Arabic percent sign is a percent sign, glued or spaced", () => {
+    expect(checkAnswer("43٪ and 43 ٪", k).unverified).toEqual([]);
+    expect(un("9٪")).toHaveLength(1);
+  });
+  it("spaced short scales: k, mn, bn, MM in any case; M; but a bare spaced B or m is not a scale", () => {
+    expect(un("2 BN")).toEqual([]);
+    expect(un("12 K")).toEqual([]);
+    expect(checkAnswer("8 MM", k).unverified).toEqual([]);
+    expect(checkAnswer("8MM", k).unverified).toEqual([]);
+    expect(checkAnswer("7000 B", new Set([7e12, 7e9])).unverified).toEqual(["7000"]); // "Gate 7000 B" is not 7000 billion
+    expect(checkAnswer("2B", new Set([2e9])).unverified).toEqual([]); // glued is billions
+    expect(checkAnswer("5100 mm", new Set([5.1e9])).unverified).toEqual(["5100"]); // millimetres
+  });
+  it("other currency codes are numbers, not codes", () => {
+    for (const a of ["ILS1234", "NIS1234", "JPY1234", "CAD1234", "AUD1234", "CHF1234"]) expect(un(a), a).toHaveLength(1);
+  });
   it("G3: .5% is 0.5%", () => {
     expect(checkAnswer(".5%", new Set([0.005])).ok).toBe(true);
     expect(checkAnswer(".5%", new Set([5])).ok).toBe(false);
