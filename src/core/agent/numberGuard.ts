@@ -56,8 +56,8 @@ function numbersIn(text: string): Found[] {
     // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
     const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
     if (isCode || /^(?:st|nd|rd|th)$/i.test(suffix)) continue; // codes, "20th"
-    const unit = /^s$/i.test(suffix) ? "" : suffix; // "2020s": the decade's s is not a unit
-    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: unit, start, end: start + written.length + raw.length });
+    const decade = /^s$/i.test(suffix); // "2020s": the decade's s is not a unit
+    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: decade ? "" : suffix, start, end: start + written.length + (decade ? 0 : raw.length) });
   }
   return out;
 }
