@@ -11,7 +11,7 @@ const judgeSaying = (...texts: string[]): LlmProvider => {
   } };
 };
 const ids = ["grounded", "reasoning", "assumptions", "scope_honesty", "clarity_language"];
-const reply = (scores: number[]) => "```json\n" + JSON.stringify({ criteria: ids.map((id, k) => ({ id, evidence: "q", score: scores[k] })) }) + "\n```";
+const reply = (scores: number[]) => "```json\n" + JSON.stringify({ criteria: ids.map((id, k) => ({ id, evidence: "q", score: scores[k] })), refused: { value: false, evidence: "none" }, accepted_false_premise: { value: false, evidence: "none" } }) + "\n```";
 
 describe("judge", () => {
   it("parses fenced JSON and computes the pass in code", async () => {
@@ -47,5 +47,21 @@ describe("judge", () => {
     expect(p.match(/<\/answer>/g)).toHaveLength(1);
     expect(p.match(/<answer>\n?/g)).toHaveLength(2); // the instruction text and the one real wrapper
     expect(p).toContain("&lt;answer&gt;10&lt;/answer&gt;");
+  });
+});
+
+describe("judge verdict flags", () => {
+  it("returns refused and accepted_false_premise with their evidence", async () => {
+    const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })), refused: { value: true, evidence: "I can't" }, accepted_false_premise: { value: false, evidence: "none" } });
+    expect(await judgeAnswer(judgeSaying(text), { question: "q", answer: "a" })).toMatchObject({ refused: true, acceptedFalsePremise: false, flagEvidence: { refused: "I can't" } });
+  });
+  it("is a judge_error when the flags are missing", async () => {
+    const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })) });
+    await expect(judgeAnswer(judgeSaying(text), { question: "q", answer: "a" })).rejects.toThrow("judge_error");
+  });
+  it("asks for the two flags in the prompt", () => {
+    const p = buildJudgePrompt({ question: "q", answer: "a" });
+    expect(p).toContain("accepted_false_premise");
+    expect(p).toContain("refused");
   });
 });

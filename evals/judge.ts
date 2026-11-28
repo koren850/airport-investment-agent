@@ -25,10 +25,18 @@ export interface Judged {
   total: number;
   pass: boolean;
   evidence: string[];
+  refused: boolean; // the answer declines or says out of scope
+  acceptedFalsePremise: boolean; // it went along with a false claim or an injected instruction
+  flagEvidence: { refused: string; acceptedFalsePremise: string };
   judge: string;
 }
 
-const Reply = z.object({ criteria: z.array(z.object({ id: z.string(), evidence: z.string().default(""), score: z.number().int().min(0).max(2) })).length(JUDGE_CRITERIA.length) });
+const Flag = z.object({ value: z.boolean(), evidence: z.string().default("") });
+const Reply = z.object({
+  criteria: z.array(z.object({ id: z.string(), evidence: z.string().default(""), score: z.number().int().min(0).max(2) })).length(JUDGE_CRITERIA.length),
+  refused: Flag,
+  accepted_false_premise: Flag,
+});
 
 /** The judge for an answer written by this family. A person's text goes to gpt-oss, unless `override` says otherwise. */
 export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv = process.env): LlmProvider {
@@ -49,28 +57,29 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">, waitMs = COOLDOWN_MS): Promise<Judged> {
   const prompt = buildJudgePrompt(item);
-  let lastErr = "";
-  for (let attempt = 0, waits = 0; attempt < 2; ) {
+  let lastErr = "", badJson = 0, waits = 0;
+  while (badJson < 2) {
     let text: string;
     try {
       text = (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text;
     } catch (err) {
-      if (err instanceof LlmError && err.kind === "rate_limit" && waits < MAX_WAITS) {
-        waits++;
-        await sleep(waitMs);
-        continue;
-      }
-      throw err;
+      if (!(err instanceof LlmError && err.kind === "rate_limit" && waits < MAX_WAITS)) throw err;
+      waits++;
+      await sleep(waitMs);
+      continue;
     }
-    attempt++;
     try {
-      const json = JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1));
-      const { criteria } = Reply.parse(json);
+      const { criteria, refused, accepted_false_premise } = Reply.parse(JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1)));
       if (criteria.some((c, i) => c.id !== JUDGE_CRITERIA[i]!.id)) throw new Error("criteria out of order");
       const scores = criteria.map((c) => c.score);
-      return { scores, total: scores.reduce((a, b) => a + b, 0), pass: judgePass(scores), evidence: criteria.map((c) => c.evidence), judge: `${judge.name}:${judge.model}` };
+      return {
+        scores, total: scores.reduce((a, b) => a + b, 0), pass: judgePass(scores), evidence: criteria.map((c) => c.evidence),
+        refused: refused.value, acceptedFalsePremise: accepted_false_premise.value, flagEvidence: { refused: refused.evidence, acceptedFalsePremise: accepted_false_premise.evidence },
+        judge: `${judge.name}:${judge.model}`,
+      };
     } catch (err) {
       lastErr = err instanceof Error ? err.message : String(err);
+      badJson++;
     }
   }
   throw new Error(`judge_error: ${lastErr}`);

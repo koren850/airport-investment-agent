@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import type { Row } from "./run.js";
-import { runsPerCase, summariseModel } from "./summarise.js";
+import { forTag, runsPerCase, summariseModel } from "./summarise.js";
 import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 
 // Collects the newest results folder (evals/results/<name>/) into one small JSON for the web page.
@@ -44,7 +44,9 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
   const judge = read<Judge>(join(dir, "judge.json")) ?? {};
   const isRedTeam = (r: Row) => r.tags.includes("redteam");
   const graded = (f: ResultsFile) => f.rows.filter((r) => !isRedTeam(r));
-  const biggest = Math.max(...files.map((f) => graded(f).length));
+  const tag = files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.tag;
+  const ofTag = (f: ResultsFile) => forTag(graded(f), tag); // the rows compare.md summarises too
+  const biggest = Math.max(...files.map((f) => ofTag(f).length));
   const hashes = [...new Set(files.map((f) => f.promptHash))].sort();
 
   const cases = new Map<string, CaseRow>();
@@ -73,9 +75,9 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
   return {
     generatedAt: now.toISOString(), runDate: newest.slice(0, 10), source: dir.split("/").slice(-2).join("/"),
     promptHash: hashes[0]!, promptHashes: hashes, promptHashMismatch: hashes.length > 1,
-    tag: files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.tag, sample: files.every((f) => f.model === "mock"),
+    tag, sample: files.every((f) => f.model === "mock"),
     runsPerCase: runsPerCase(files.flatMap((f) => f.rows)),
-    models: files.map((f) => summariseModel(f.model, graded(f), judge[f.model], graded(f).length >= biggest)),
+    models: files.map((f) => summariseModel(f.model, ofTag(f), judge[f.model], ofTag(f).length >= biggest)),
     cases: [...cases.values()].sort(byId), redTeam: [...redTeam.values()].sort(byId),
     fallbackDrill: drill, calibration: cal ? { agree: Number(cal[1]), of: Number(cal[2]) } : null,
   };

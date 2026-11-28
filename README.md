@@ -37,6 +37,15 @@ Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
 - A fraction like 0.97 also passes as 97%.
 
+## Evals
+
+Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`). A regex guess at "refused" is shown in the run table as a hint and never gates.
+
+```bash
+npm run compare                       # both candidates, judge, compare.md + judge.json
+npm run evals:publish                 # newest results -> web/public/evals/summary.json
+```
+
 ## Data
 
 `data/snapshot.sqlite` is built once by the fetch scripts (slow hosts, 40-100 KB/s) and read at runtime

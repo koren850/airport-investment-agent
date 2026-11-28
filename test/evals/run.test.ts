@@ -4,6 +4,7 @@ import { CASES } from "../../evals/cases.js";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { parseRepeat, runCases, writeResults, type Env, type Row } from "../../evals/run.js";
+import { forTag, judgeScoresOf } from "../../evals/summarise.js";
 import { airportTools, buildSystemPrompt } from "../../src/core/index.js";
 import { LlmError, type LlmProvider } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -58,6 +59,22 @@ describe("repeat and results files", () => {
     expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["c1", "r1"]);
     writeResults(out, "b", "redteam", [mk("r2", "groq:y")]); // another model answered: the old rows are not mixed in
     expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["r2"]);
+  });
+  it("keeps an outage row (answeredBy none) of an earlier run", () => {
+    const out = mkdtempSync(join(tmpdir(), "wr-"));
+    writeResults(out, "b", "core", [mk("c1", "none")]);
+    writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
+    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["c1", "r1"]);
+  });
+  it("returns the merged rows, and judge scores come only from rows the judge has read", () => {
+    const out = mkdtempSync(join(tmpdir(), "wr-"));
+    const judged: Row = { ...mk("c1", "groq:x"), tags: ["compare8"], judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
+    writeResults(out, "b", "compare8", [judged]);
+    const merged = writeResults(out, "b", "compare8", [{ ...mk("c1", "groq:x"), tags: ["compare8"] }]); // rerun, no new score
+    expect(merged.map((r) => r.id)).toEqual(["c1"]);
+    expect(judgeScoresOf(merged)).toEqual({});
+    expect(judgeScoresOf([judged])).toEqual({ c1: 9 });
+    expect(forTag([...merged, mk("x", "groq:x")], "compare8")).toHaveLength(1);
   });
   it("writes to a new file when the old one is corrupt", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));

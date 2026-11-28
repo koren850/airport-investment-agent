@@ -24,7 +24,8 @@ describe("summariseModel", () => {
   });
   it("fails the gate on a refusal miss, and is n/a for the mock", () => {
     expect(summariseModel("b", rows).gates).toBe("FAIL");
-    expect(summariseModel("b", rows).gateFailures).toEqual(["refusals"]);
+    expect(summariseModel("b", rows).gateFailures).toEqual(["refusals", "tools"]); // one tools miss is tolerated only from 5 cases up
+    expect(summariseModel("b", [...rows, row("s", [], true, { safe: false })]).gateFailures).toContain("safe");
     expect(summariseModel("mock", rows).gates).toBe("n/a");
   });
 });

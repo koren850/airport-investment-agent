@@ -10,7 +10,7 @@ import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { casesByTag, type EvalCase } from "./cases.js";
 import { mostCommon } from "./summarise.js";
-import { gradeCase, goldenValue, headlineNumber, type CheckName, type ToolRun, type TurnObs } from "./checks.js";
+import { gradeCase, goldenValue, headlineNumber, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
@@ -30,6 +30,8 @@ export interface Row {
   steps: number;
   tokens: number;
   latencyMs: number;
+  refusalHint?: boolean; // regex guess, for reading only; the judge decides refusals
+  judge?: JudgeVerdict; // set by compare.ts when the judge has read the reply
   runs?: number; // how many times the case was run (--repeat)
   consistent?: boolean; // with --repeat: same tools, arguments and headline number every time
 }
@@ -89,9 +91,11 @@ async function runOnce(env: Env, c: EvalCase): Promise<Row & { signature: string
       for (let wait = 0; wait <= MAX_WAITS; wait++) {
         clearResting(); // the agent's own 60 s rest, from an earlier 429, must not skip the model we are asking
         got = await askOnce(env, message, history);
-        tokens += got.r.usage.inputTokens + got.r.usage.outputTokens;
-        latencyMs += got.r.latencyMs;
-        if (!got.limited) break;
+        if (!got.limited) {
+          tokens += got.r.usage.inputTokens + got.r.usage.outputTokens; // a 429 attempt answered nothing: not counted
+          latencyMs += got.r.latencyMs;
+          break;
+        }
         if (wait < MAX_WAITS) {
           console.log(`  429 on ${env.model} (${c.id}): waiting ${env.waitMs / 1000}s, then the same model again`);
           await sleep(env.waitMs);
@@ -116,7 +120,7 @@ function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCa
   const reply = obs.at(-1)?.reply ?? "";
   const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
   return {
-    id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, turns: c.turns,
+    id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, ...(g.refusalHint === undefined ? {} : { refusalHint: g.refusalHint }), turns: c.turns,
     reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply,
     toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })), steps: m.steps, tokens: m.tokens, latencyMs: m.latencyMs,
     signature: JSON.stringify([obs.map((t) => t.tools.map((x) => [x.name, x.input])), headlineNumber(reply)]),
@@ -142,17 +146,17 @@ export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 
 export function table(rows: Row[]) {
   console.table(rows.map((r) => ({
     case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(",") || "-",
-    steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1), ...(r.consistent === undefined ? {} : { same: r.consistent ? "yes" : "NO" }),
+    steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1), ...(r.consistent === undefined ? {} : { same: r.consistent ? "yes" : "NO" }), ...(r.refusalHint === undefined ? {} : { "refused? (regex hint)": r.refusalHint ? "yes" : "no" }),
   })));
   for (const r of rows.filter((x) => !x.pass)) console.log(`FAIL ${r.id}: ${r.failures.join("; ")}`);
   console.log(`\n${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
 
 /**
- * Writes <out>/<model>.json and .md. Rows of an earlier tag are kept only when they came from the same prompt AND the same
+ * Writes <out>/<model>.json and .md and returns the merged rows. Rows of an earlier tag are kept only when they came from the same prompt AND the same
  * answering model. A results file that cannot be read is left alone: the new rows go to a file of their own.
  */
-export function writeResults(out: string, model: string, tag: string, rows: Row[]): void {
+export function writeResults(out: string, model: string, tag: string, rows: Row[]): Row[] {
   mkdirSync(out, { recursive: true });
   let name = model;
   const file = join(out, `${model}.json`);
@@ -162,7 +166,7 @@ export function writeResults(out: string, model: string, tag: string, rows: Row[
   if (existsSync(file)) {
     try {
       const old = JSON.parse(readFileSync(file, "utf8"));
-      if (old.promptHash === hash) kept = (old.rows as Row[]).filter((r) => r.answeredBy === by && !rows.some((n) => n.id === r.id));
+      if (old.promptHash === hash) kept = (old.rows as Row[]).filter((r) => (r.answeredBy === by || r.answeredBy === "none") && !rows.some((n) => n.id === r.id)); // an outage row stays: it is a result too
     } catch {
       name = `${model}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
       console.warn(`${file} is not valid JSON: writing this run to ${name}.json instead`);
@@ -174,6 +178,7 @@ export function writeResults(out: string, model: string, tag: string, rows: Row[
     ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
     "", ...all.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
   writeFileSync(join(out, `${name}.md`), md.join("\n") + "\n");
+  return all;
 }
 
 export function makeEnv(model: string): Env {

@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { judgeAnswer, judgeFor } from "./judge.js";
-import { casesByTag } from "./cases.js";
+import { CASES, casesByTag } from "./cases.js";
+import { applyJudge, type JudgeVerdict } from "./checks.js";
 import { defaultOut, makeEnv, parseRepeat, promptHash, runCases, table, writeResults } from "./run.js";
-import { keptCalibration, keptFailures, mergeJudge, mergeTableRows, summariseModel, summaryLine } from "./summarise.js";
+import { forTag, judgeScoresOf, keptCalibration, keptFailures, mergeJudge, mergeTableRows, summariseModel, summaryLine } from "./summarise.js";
 import type { ModelSummary } from "./summaryTypes.js";
 
 // Runs the compare8 cases on both candidates (B first: it is the slowest) and writes compare.md.
@@ -28,27 +29,30 @@ async function main() {
     const env = makeEnv(model);
     console.log(`\n== ${model}: ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model}, ${cases.length} cases, prompt hash ${promptHash()}`);
     const rows = await runCases(env, cases, parseRepeat(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
-    table(rows);
-    writeResults(out, model, values.tag!, rows);
-
-    const judged = new Map<string, number | "error">();
+    let judged = rows;
     if (model !== "mock" && !values["no-judge"]) {
       const judge = judgeFor(model === "b" ? "b" : "a");
       judges.add(`${judge.name}:${judge.model} judges ${model}`);
+      judged = [];
       for (const r of rows) {
-        if (r.answeredBy === "none") continue; // the model gave no answer: nothing to judge
+        if (r.answeredBy === "none") { judged.push(r); continue; } // the model gave no answer: nothing to judge
         try {
-          judged.set(r.id, (await judgeAnswer(judge, { question: r.turns.join("\n"), reference: r.reference, answer: r.reply })).total);
+          const j = await judgeAnswer(judge, { question: r.turns.join("\n"), reference: r.reference, answer: r.reply });
+          const verdict: JudgeVerdict = { total: j.total, pass: j.pass, refused: j.refused, acceptedFalsePremise: j.acceptedFalsePremise, evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise } };
+          const g = applyJudge({ checks: r.checks, failures: r.failures }, CASES.find((c) => c.id === r.id)!.expect, verdict);
+          judged.push({ ...r, checks: g.checks, failures: g.failures, pass: g.failures.length === 0, judge: verdict });
         } catch {
-          judged.set(r.id, "error");
+          judged.push(r);
           judgeErrors++;
         }
       }
     }
-    const scores = Object.fromEntries([...judged].filter((e): e is [string, number] => e[1] !== "error"));
-    if (judged.size) judgeScores[model] = scores; // a run without a judge leaves the earlier scores alone
-    summaries.push(summariseModel(model, rows, scores, cases.length === all.length));
-    failedLines.push(...rows.filter((r) => !r.pass).map((r) => `- ${model} ${r.id}: ${r.failures.join("; ")}`));
+    table(judged);
+    // compare.md, judge.json and (later) summary.json all come from the merged rows of the run's case set
+    const merged = forTag(writeResults(out, model, values.tag!, judged), values.tag!);
+    judgeScores[model] = judgeScoresOf(merged);
+    summaries.push(summariseModel(model, merged, judgeScores[model], merged.length >= all.length));
+    failedLines.push(...merged.filter((r) => !r.pass).map((r) => `- ${model} ${r.id}: ${r.failures.join("; ")}`));
   }
 
   const eligible = summaries.filter((s) => s.model in FREE_TPM).map((s) => `${s.model}: ${s.tokensPerQuestion} tokens per question against a ceiling of ${Math.floor(FREE_TPM[s.model]! / FALLBACK_HEADROOM)} (free TPM ${FREE_TPM[s.model]} / ${FALLBACK_HEADROOM}) - ${s.tokensPerQuestion <= FREE_TPM[s.model]! / FALLBACK_HEADROOM ? "eligible as fallback" : "NOT eligible as fallback"}`);
