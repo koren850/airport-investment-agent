@@ -15,8 +15,8 @@
 		"COMMIT": "dev",
 		// Cloudflare Access (Zero Trust): team domain like "myteam.cloudflareaccess.com" and the Application Audience (AUD) tag.
 		// While ACCESS_AUD is "" the Worker does NOT check the Access token (local dev). Fill both before the site goes private.
-		"ACCESS_TEAM_DOMAIN": "",
-		"ACCESS_AUD": "",
+		"ACCESS_TEAM_DOMAIN": "restless-feather-8ff5.cloudflareaccess.com",
+		"ACCESS_AUD": "01115b4ee01fc2f22ee2e0ca3c6951b3bcb0654fdac04c30360b179c2b4fbe17",
 		"ADMIN_EMAIL": "owner@example.com"
 	},
 	"observability": {
