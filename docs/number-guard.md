@@ -12,6 +12,8 @@ next model tries; in the worst case the user sees the raw tool data. It fails cl
   (assumptions, caveats, sources). Notes and context do count: "12.5M passenger cap" is a fact the tool returned.
 - Numbers in the user's own message. They are trusted, so they may come back in the answer.
 - The model's own tool arguments do **not** count: a model-chosen weight of 0.433 must not make "43.3%" look verified.
+  The weights the tool applied (`weightsPct`, whole percents) are a tool result and may be quoted. Accepted gap: a model
+  that sends a weight can make that whole percent pass elsewhere in the answer; rule R2 limits it to describing weights.
 - Reference numbers, as plain numbers and not with a %: 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500,
   3,000.
 - Bare whole numbers up to 12 ("top 3", "12 months").
