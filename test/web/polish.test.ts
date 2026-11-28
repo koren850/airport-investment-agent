@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/index.js";
 import { FLAGS, WEIGHTS } from "../../src/core/scoring/config.js";
-import { BASE, NOTES } from "../../src/core/tools/baseNotes.js";
+import { BASE, forReader, NOTES } from "../../src/core/tools/baseNotes.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError, timeoutSignal } from "../../web/src/ask.js";
 import { viewOf } from "../../web/src/view.js";
@@ -114,6 +114,13 @@ describe("labels", () => {
     const fixed = new Set<string>([...BASE, ...Object.values(NOTES)]);
     for (const line of Object.keys(local.lines)) if (!fixed.has(line)) expect(tools, line).toContain(JSON.stringify(line));
     for (const line of [BASE[0]!, ...Object.values(NOTES)]) expect(local.lines[line], line).toMatch(/[\u0590-\u05FF]/);
+  });
+  it("words meant for the model are not shown to the reader; the model's line keeps them", () => {
+    expect(NOTES.congestionIndex).toContain("(write it as 'N of 100')");
+    expect(forReader(NOTES.congestionIndex)).toBe(
+      "The congestion index is a value from 0 to 100, built from percentiles among the large and medium hubs. It is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
+    );
+    expect(forReader(NOTES.delayRate)).toBe(NOTES.delayRate);
   });
   it("no assumption line names a field of the tool result", async () => {
     const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));

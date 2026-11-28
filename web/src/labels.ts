@@ -93,7 +93,7 @@ const EN = {
   mapDesc: "Each dot is an airport, coloured by verdict and sized by added boardings to 2035. The table below lists the same airports.",
   locatorTitle: "Where these airports are",
   locatorDesc: (codes: string): string =>
-    `A map of the airports of this answer: ${codes}. Each dot is coloured by its verdict in the national ranking.`,
+    `A map of the airports of this answer: ${codes}. A dot is coloured by the airport's verdict in the national ranking, where it has one.`,
   score: "score",
   dotSize: "Dot size: added boardings to 2035",
   zoomIn: "Zoom to these airports",
@@ -295,7 +295,7 @@ const HE: Labels = {
   mapTitle: "מפת שדות התעופה שדורגו",
   mapDesc: "כל נקודה היא שדה תעופה: הצבע לפי ההערכה והגודל לפי תוספת הנוסעים העולים עד 2035. הטבלה שמתחת מציגה את אותם שדות.",
   locatorTitle: "מיקום שדות התעופה",
-  locatorDesc: (codes) => `מפה של שדות התעופה שבתשובה: ${codes}. צבע כל נקודה לפי ההערכה בדירוג הארצי.`,
+  locatorDesc: (codes) => `מפה של שדות התעופה שבתשובה: ${codes}. צבע הנקודה לפי הערכת השדה בדירוג הארצי, אם יש לו הערכה.`,
   score: "ציון",
   dotSize: "גודל הנקודה: תוספת נוסעים עולים עד 2035",
   zoomIn: "התמקדות בשדות אלה",

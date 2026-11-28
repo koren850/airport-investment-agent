@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { detectLang } from "../../src/core/lang";
-import { BASE } from "../../src/core/tools/baseNotes";
+import { BASE, forReader } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
 import {
   addStep,
@@ -26,7 +26,7 @@ import { createLock } from "./lock";
 import { Markdown } from "./markdown";
 import { Overview } from "./Overview";
 import { locatorOf } from "./locator";
-import { askAbout, fillQuestion, nationalNow, overviewRows } from "./national";
+import { askAbout, fillQuestion, nationalData, nationalNow, type OverviewData, overviewRows } from "./national";
 import { Ranking } from "./Ranking";
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
@@ -459,10 +459,9 @@ interface ExchangeProps extends Item {
   anchor?: React.Ref<HTMLElement>;
 }
 
-// The national rows for the locator map: every hub airport with its verdict, scored once from the overview file the landing page loaded.
-let nationalRows: { from: object; rows: RankedRow[] } | undefined;
-function knownAirports(): RankedRow[] {
-  const data = nationalNow();
+// The national rows for the locator map: every hub airport with its verdict, scored once from the overview file.
+let nationalRows: { from: OverviewData; rows: RankedRow[] } | undefined;
+function knownAirports(data: OverviewData | undefined): RankedRow[] {
   if (!data) return [];
   if (nationalRows?.from !== data) nationalRows = { from: data, rows: overviewRows(data) };
   return nationalRows.rows;
@@ -477,7 +476,24 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
   const dir = dirFor(a.lang);
   const tokens = a.usage.inputTokens + a.usage.outputTokens;
   // An answer without a ranking table (one airport's delays, long-haul share, unmet demand) still shows where its airports are.
-  const where = useMemo(() => (rows.length ? undefined : locatorOf(a.toolResults, knownAirports())), [a.toolResults, rows.length]);
+  // The overview file is the landing page's: it is usually here already. If it is still on its way (or its load failed), wait for it
+  // (nationalData shares the one request, or starts it again), and draw the map when it arrives.
+  const needsMap = rows.length === 0 && a.toolResults.length > 0;
+  const [overview, setOverview] = useState(nationalNow);
+  useEffect(() => {
+    if (!needsMap || overview) return;
+    let live = true;
+    nationalData()
+      .then((d) => live && setOverview(d))
+      .catch(() => {}); // no overview: the map is drawn from the coordinates in the answer, if it has any
+    return () => {
+      live = false;
+    };
+  }, [needsMap, overview]);
+  const where = useMemo(
+    () => (needsMap ? locatorOf(a.toolResults, knownAirports(overview)) : undefined),
+    [a.toolResults, needsMap, overview],
+  );
   return (
     <article className="exchange" ref={anchor}>
       {/* The question is the heading of its exchange: a screen reader can jump from question to question. */}
@@ -524,7 +540,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
                 const own = local?.lines[s];
                 return (
                   <li key={`${i}-${s}`} dir={own ? dir : "ltr"} lang={own ? a.lang : "en"}>
-                    {own ?? s}
+                    {own ?? forReader(s)}
                   </li>
                 );
               })}

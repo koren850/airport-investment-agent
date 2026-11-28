@@ -22,11 +22,21 @@ export interface Deps {
   verifier?: ReturnType<typeof makeAccessVerifier>;
 }
 
+/** Addresses a reader may type for a page that lives behind a hash route. */
+const PAGES: Record<string, string> = { "/evals": "evals", "/admin": "admin" };
+
 async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
   // Static files are served before the Worker runs. What arrives here outside /api/ is a path with no file (wrangler.jsonc,
   // not_found_handling "none"): 404 and never cached, so a missing /assets/ file cannot be stored as if it were the real one.
-  if (!pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
+  // A person who typed a page address (/evals: the pages are hash routes) is sent to the page instead of being shown that JSON.
+  // Never under /assets/: a missing script or stylesheet must stay a 404.
+  if (!pathname.startsWith("/api/")) {
+    const asPage = req.method === "GET" && (req.headers.get("accept") ?? "").includes("text/html") && !pathname.startsWith("/assets/");
+    if (!asPage) return json({ error: "not_found" }, 404);
+    const view = PAGES[pathname.replace(/\/+$/, "")];
+    return new Response(null, { status: 302, headers: { location: view ? `/#/${view}` : "/", "cache-control": "no-store" } });
+  }
 
   // Health has no gate and calls no model or database: it answers even when the switch is off. Nothing in it is secret.
   if (pathname === "/api/health" && req.method === "HEAD")

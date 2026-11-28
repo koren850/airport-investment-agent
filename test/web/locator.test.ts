@@ -59,3 +59,33 @@ describe("locatorOf", () => {
     ).toEqual([]);
   });
 });
+
+describe("locatorOf with a lookup that found several airports", () => {
+  it("'Portland', then the delays of PDX: PDX only; the other matches are not drawn", async () => {
+    const lookup = await run("lookup_airport", { query: "Portland" });
+    const found = (lookup.result as { matches: { iata: string }[] }).matches.map((m) => m.iata);
+    expect(found.length).toBeGreaterThan(1);
+    expect(found).toContain("PWM");
+    for (const known of [await national(), []]) {
+      const where = locatorOf([lookup, await run("get_delay_stats", { airports: ["PDX"] })], known);
+      expect(where.rows.map((r) => r.iata)).toEqual(["PDX"]);
+      expect(where.focus).toBe("PDX");
+      expect(where.rows[0]!.lat).toBeCloseTo(45.59, 1); // without the overview rows the lookup still lends its coordinates
+    }
+  });
+
+  it("'San Francisco', then unmet demand at SFO: SFO only (that tool names no other airport)", async () => {
+    const lookup = await run("lookup_airport", { query: "San Francisco" });
+    const where = locatorOf([lookup, await run("get_unmet_demand_proxies", { airport: "SFO" })], await national());
+    expect(where.rows.map((r) => r.iata)).toEqual(["SFO"]);
+    expect(where.focus).toBe("SFO");
+  });
+
+  it("a lookup alone: the answer is about what it found, so every match is drawn", async () => {
+    const lookup = await run("lookup_airport", { query: "Portland" });
+    const found = (lookup.result as { matches: { iata: string }[] }).matches.map((m) => m.iata);
+    const where = locatorOf([lookup]);
+    expect(where.rows.map((r) => r.iata)).toEqual(found);
+    expect(where.focus).toBeUndefined();
+  });
+});

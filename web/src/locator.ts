@@ -16,8 +16,11 @@ const number = (x: unknown): number | undefined => (typeof x === "number" && Num
 const list = (x: unknown): Record<string, unknown>[] =>
   Array.isArray(x) ? x.filter((v): v is Record<string, unknown> => !!v && typeof v === "object") : [];
 
-/** The airports one tool result names: the airport(s) asked about first (`main`), then others it mentions (long-haul destinations). */
-function placesOf(result: Record<string, unknown>): { main: Place[]; others: Place[] } {
+/**
+ * The airports one tool result names: the airport(s) asked about (`main`), others it mentions (long-haul destinations), and what
+ * lookup_airport found (`matches`). A lookup is a search: "Portland" finds four airports, and the answer may be about one of them.
+ */
+function placesOf(result: Record<string, unknown>): { main: Place[]; others: Place[]; matches: Place[] } {
   const full = (result.full && typeof result.full === "object" ? result.full : result) as Record<string, unknown>;
   const place = (o: Record<string, unknown>, code: unknown): Place[] => {
     const iata = text(code);
@@ -27,13 +30,13 @@ function placesOf(result: Record<string, unknown>): { main: Place[]; others: Pla
     main: [
       ...place(full, full.airport), // get_route_mix, get_unmet_demand_proxies
       ...list(full.airports).flatMap((a) => place(a, a.airport)), // get_delay_stats
-      ...list(result.matches).flatMap((m) => place(m, m.iata)), // lookup_airport: the only tool that sends coordinates
     ],
     others: list(full.topDestinations).flatMap((d) => place({}, d.dest)),
+    matches: list(result.matches).flatMap((m) => place(m, m.iata)), // lookup_airport: the only tool that sends coordinates
   };
 }
 
-/** The same airport from two tools: what either one knows, so the coordinates of lookup_airport are kept. */
+/** The same airport from two tools: what either one knows. */
 const merge = (a: Place | undefined, b: Place): Place => ({
   iata: b.iata,
   name: b.name ?? a?.name,
@@ -49,27 +52,34 @@ export interface Locator {
 }
 
 /**
- * The rows for the locator map of an answer. A place takes its coordinates from the answer (lookup_airport) or, without them, from the
- * national overview rows, which also give the dot its verdict colour and size. A place found in neither is left out; no place, no map.
+ * The rows for the locator map of an answer: the airports its tools were asked about, then others they mention. What lookup_airport
+ * found is shown only when no other tool names an airport (the answer is then about the lookup itself); otherwise its matches only
+ * lend their coordinates. A place takes its coordinates from the answer (lookup_airport) or, without them, from the national overview
+ * rows, which also give the dot its verdict colour and size. A place found in neither is left out; no place, no map.
  */
 export function locatorOf(toolResults: { name: string; result: object }[], national: RankedRow[] = []): Locator {
   const known = new Map(national.map((r) => [r.iata, r]));
   const main = new Map<string, Place>();
   const others = new Map<string, Place>();
+  const matches = new Map<string, Place>();
   for (const t of toolResults) {
     const found = placesOf(t.result as Record<string, unknown>);
     for (const p of found.main) main.set(p.iata, merge(main.get(p.iata), p));
     for (const p of found.others) others.set(p.iata, p);
+    for (const p of found.matches) matches.set(p.iata, p);
   }
+  const asked = main.size ? main : matches;
   const row = (p: Place): RankedRow[] => {
     const base = known.get(p.iata);
-    const lat = p.lat ?? base?.lat;
-    const lon = p.lon ?? base?.lon;
+    const found = matches.get(p.iata);
+    p = { ...p, name: p.name ?? found?.name, hub: p.hub ?? found?.hub };
+    const lat = p.lat ?? found?.lat ?? base?.lat;
+    const lon = p.lon ?? found?.lon ?? base?.lon;
     if (lat === undefined || lon === undefined) return [];
     const blank = { iata: p.iata, name: p.name, hub: p.hub ?? "", score: null, range: null, confidence: 0, verdict: "", flags: [] };
     return [{ ...(base ?? blank), lat, lon }];
   };
-  const mainRows = [...main.values()].flatMap(row);
-  const otherRows = [...others.values()].filter((p) => !main.has(p.iata)).flatMap(row);
+  const mainRows = [...asked.values()].flatMap(row);
+  const otherRows = [...others.values()].filter((p) => !asked.has(p.iata)).flatMap(row);
   return { rows: mainRows.length ? [...mainRows, ...otherRows] : [], focus: mainRows.length === 1 ? mainRows[0]!.iata : undefined };
 }

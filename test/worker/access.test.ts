@@ -259,6 +259,35 @@ describe("identify and the worker", () => {
     }
   });
 
+  it("a page address typed by hand goes to the page: 302 for a browser navigation, never for /assets/ or /api/, never cached", async () => {
+    const nav = (path: string, init: RequestInit = {}) =>
+      worker.fetch(
+        new Request(`https://x${path}`, { headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" }, ...init }),
+        env(),
+        ctx,
+      );
+    for (const [path, to] of [
+      ["/evals", "/#/evals"],
+      ["/evals/", "/#/evals"],
+      ["/admin", "/#/admin"],
+      ["/nope/deep", "/"],
+      ["/apix", "/"],
+    ] as const) {
+      const res = await nav(path);
+      expect([res.status, res.headers.get("location"), res.headers.get("cache-control")], path).toEqual([302, to, "no-store"]);
+    }
+    // a missing asset stays a 404 even when the address bar asks for it, and so does anything that is not a navigation
+    for (const res of [
+      await nav("/assets/index-missing.js"),
+      await nav("/evals", { method: "POST" }),
+      await nav("/evals", { headers: { accept: "*/*" } }),
+      await nav("/evals", { headers: {} }),
+    ]) {
+      expect([res.status, res.headers.get("cache-control"), res.headers.get("location")]).toEqual([404, "no-store", null]);
+    }
+    expect((await nav("/api/nothing")).status).toBe(403); // /api/ keeps its own answers
+  });
+
   it("wrangler.jsonc sends a path with no file to the Worker instead of answering it with index.html", () => {
     const text = readFileSync("wrangler.jsonc", "utf8");
     expect(text).toMatch(/"not_found_handling":\s*"none"/);
