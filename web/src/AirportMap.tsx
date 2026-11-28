@@ -80,7 +80,7 @@ export function AirportMap(props: MapProps) {
   useEffect(() => {
     if (shown || !refocus.current) return;
     refocus.current = false;
-    cover.current?.parentElement?.querySelector<HTMLElement>(".map-svg")?.focus();
+    cover.current?.parentElement?.querySelector<HTMLElement>(".map-svg")?.focus({ preventScroll: true });
   }, [shown]);
 
   if (!live) return <UsMap {...props} />;

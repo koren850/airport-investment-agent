@@ -69,8 +69,17 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
     if (engine) return engine;
     // An engine that arrives after its load was dropped (the dispose timer, a give-up) is nobody's: it is disposed, not kept.
     const mine: Promise<Engine | undefined> = load().then(
-      (e) => (dead || engine !== mine ? (e.dispose(), undefined) : (ready = e)),
-      () => (engine === mine && giveUp(), undefined),
+      (e) => {
+        if (dead || engine !== mine) {
+          e.dispose();
+          return undefined;
+        }
+        return (ready = e);
+      },
+      () => {
+        if (engine === mine) giveUp();
+        return undefined;
+      },
     );
     return (engine = mine);
   };
@@ -109,7 +118,10 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
       const at = seen.indexOf(client);
       if (at >= 0) seen.splice(at, 1);
       if (owner === client) void lend(seen.at(-1));
-      if (!clients.size) cancelDispose = later(drop, KEEP_MS);
+      if (!clients.size) {
+        cancelDispose?.();
+        cancelDispose = later(drop, KEEP_MS);
+      }
     },
     /** A map came on screen or left it. The map that came on screen last has the live map; when it leaves, the one before it. */
     visible(client: MapClient, on: boolean) {
