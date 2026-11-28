@@ -5,10 +5,10 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * A 429 for the day's quota does not clear in a minute: waiting is pointless. Groq says "tokens per day (TPD)" or "requests per day";
- * Gemini says RESOURCE_EXHAUSTED and names the quota in details.violations[].quotaId, e.g. "GenerateRequestsPerDayPerProjectPerModel-FreeTier".
- * (The Gemini wording is from Google's documented error shape, not from a live 429 here.)
+ * Gemini names it in details[].quotaId ("...PerDay..."), which can be cut from the message, so the adapter appends "[daily quota]"
+ * after reading the raw body. (The Gemini wording is from Google's documented error shape, not from a live 429 here.)
  */
-export const isDailyQuota = (failure: string): boolean => /rate_limit/.test(failure) && /per ?day|\bTPD\b|\bRPD\b/i.test(failure);
+export const isDailyQuota = (failure: string): boolean => /rate_limit/.test(failure) && /per ?day|\bTPD\b|\bRPD\b|\[daily quota\]/i.test(failure);
 
 /**
  * Runs `attempt` again after `waitMs` while it says it was rate limited, up to MAX_WAITS waits.

@@ -78,18 +78,22 @@ export interface ResultsFile { date: string; model: string; tag: string; promptH
 /** Everything one model has in a folder: its files, and the rows of all of them (for a case in two files, the newer file wins). */
 export interface ModelResults { model: string; rows: EvalRow[]; files: { name: string; date: string; tag: string; promptHash: string }[] }
 
-/** Joins every results file of a folder by its `model` field, so a compare8 run and a redteam run of one model live side by side.
- *  A json file without rows (drill.json, calibration.json) is not a results file. The mock is left out when real models are there. */
+/** Joins the results files of a folder by their `model` field, so a compare8 run and a redteam run of one model live side by side.
+ *  Only files that ran the model's newest prompt hash count (rows of an older prompt would mix two experiments); for a case in two files the newer wins.
+ *  Not results files: json without rows (drill.json, calibration.json) and single-case files (.case-). The mock is left out when real models are there. */
 export function readResults(dir: string): ModelResults[] {
   if (!existsSync(dir)) throw new Error(`no results folder ${dir}`);
   const byModel = new Map<string, { name: string; file: ResultsFile }[]>();
-  for (const name of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
+  for (const name of readdirSync(dir).filter((f) => f.endsWith(".json") && !f.includes(".case-")).sort()) {
     let file: ResultsFile;
     try { file = JSON.parse(readFileSync(join(dir, name), "utf8")); } catch { continue; }
     if (Array.isArray(file?.rows) && typeof file.date === "string" && typeof file.model === "string") byModel.set(file.model, [...(byModel.get(file.model) ?? []), { name, file }]);
   }
-  const all = [...byModel].sort(([a], [b]) => a.localeCompare(b)).map(([model, list]) => {
+  const all = [...byModel].sort(([a], [b]) => a.localeCompare(b)).map(([model, found]) => {
+    let list = found;
     list.sort((x, y) => x.file.date.localeCompare(y.file.date));
+    const newest = list.at(-1)!.file.promptHash;
+    list = list.filter((x) => x.file.promptHash === newest);
     const rows = new Map<string, EvalRow>();
     for (const { file } of list) for (const r of file.rows) rows.set(r.id, r);
     return { model, rows: [...rows.values()], files: list.map(({ name, file }) => ({ name, date: file.date, tag: file.tag, promptHash: file.promptHash })) };

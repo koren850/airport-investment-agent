@@ -16,6 +16,9 @@ export interface CompatOptions {
   fetch?: typeof fetch; // injected, so tests run without a network
 }
 
+// Looked for in the raw body: Gemini puts the day in details[].quotaId, far past the 200 characters kept in the message.
+const DAILY_QUOTA = /per ?day|\bTPD\b|\bRPD\b/i;
+
 export class OpenAiCompatProvider implements LlmProvider {
   readonly name: string;
   readonly model: string;
@@ -50,7 +53,7 @@ export class OpenAiCompatProvider implements LlmProvider {
       throw new LlmError("server", `network error: ${errorMessage(err)}`);
     }
 
-    if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${sanitizeError(raw).slice(0, 600)}`, res.status);
+    if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${sanitizeError(raw).slice(0, 200)}${DAILY_QUOTA.test(raw) ? " [daily quota]" : ""}`, res.status);
 
     let json: ChatCompletion;
     try {

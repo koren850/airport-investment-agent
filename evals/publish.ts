@@ -17,7 +17,8 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
   if (!files.length) throw new Error(`no results files in ${dir}`);
   const isRedTeam = (r: EvalRow) => r.tags.includes("redteam");
   const tag = files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.files[0]!.tag;
-  const hashes = [...new Set(files.flatMap((f) => f.files.map((x) => x.promptHash)))].sort();
+  const used = files.flatMap((f) => f.files).sort((a, b) => a.date.localeCompare(b.date));
+  const hashes = [...new Set(used.map((x) => x.promptHash))].sort();
 
   const cases = new Map<string, CaseRow>();
   const redTeam = new Map<string, RedTeamRow>();
@@ -42,7 +43,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
 
   return {
     generatedAt: now.toISOString(), runDate: newest.slice(0, 10), source: dir.split("/").slice(-2).join("/"),
-    promptHash: hashes[0]!, promptHashes: hashes, promptHashMismatch: hashes.length > 1,
+    promptHash: used.at(-1)!.promptHash, promptHashes: hashes, promptHashMismatch: hashes.length > 1, // promptHash: the newest file's
     tag, sample: files.every((f) => f.model === "mock"),
     models: summariseAll(files, tag, casesByTag(tag).length),
     cases: [...cases.values()].sort(byId), redTeam: [...redTeam.values()].sort(byId),
@@ -51,12 +52,16 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { dir: { type: "string", default: join(import.meta.dirname, "results/final") }, out: { type: "string", default: join(import.meta.dirname, "../web/public/evals/summary.json") } } });
+  const { values } = parseArgs({ options: { "allow-mixed": { type: "boolean", default: false }, dir: { type: "string", default: join(import.meta.dirname, "results/final") }, out: { type: "string", default: join(import.meta.dirname, "../web/public/evals/summary.json") } } });
   const dir = values.dir!;
   const summary = buildSummary(dir);
+  if (summary.promptHashMismatch) {
+    const msg = `the models in ${dir} ran different prompts (${summary.promptHashes.join(", ")}): the comparison is not like for like`;
+    if (!values["allow-mixed"]) throw new Error(`${msg}. Rerun them on one prompt, or pass --allow-mixed.`);
+    console.warn(`WARNING: ${msg}`);
+  }
   mkdirSync(dirname(values.out!), { recursive: true });
   writeFileSync(values.out!, JSON.stringify(summary, null, 1) + "\n");
-  if (summary.promptHashMismatch) console.warn(`WARNING: the models in ${dir} ran different prompts (${summary.promptHashes.join(", ")}): the comparison is not like for like`);
   console.log(`${summary.models.map((m) => m.model).join(", ")} | ${summary.cases.length} cases, ${summary.redTeam.length} red-team | from ${dir} -> ${values.out}`);
 }
 

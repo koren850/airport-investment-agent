@@ -80,6 +80,7 @@ describe("runner and results files", () => {
     expect(rows[0]).toMatchObject({ id: "cmp-F2", answeredBy: "none", pass: false });
     expect(rows[0]!.modelFailures![0]).toContain("tokens per day");
     expect(isDailyQuota("rate_limit: HTTP 429 tokens per minute (TPM): Limit 8000")).toBe(false);
+    expect(isDailyQuota("rate_limit: HTTP 429 {\"error\":{\"code\":429,\"status\":\"RESOURCE_EXHAUSTED\"} [daily quota]")).toBe(true);
     // Gemini: RESOURCE_EXHAUSTED, the day in the quotaId
     expect(isDailyQuota('rate_limit: HTTP 429 {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}')).toBe(true);
     expect(isDailyQuota('rate_limit: HTTP 429 {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}]}}')).toBe(false);

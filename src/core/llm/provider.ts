@@ -44,10 +44,11 @@ export interface LlmProvider {
 export function sanitizeError(text: string): string {
   return text
     .replace(/\borg[_-][A-Za-z0-9]+/gi, "org_***")
-    .replace(/\bprojects?\/\d+/gi, "project/***")
+    .replace(/\bprojects?\/[\w-]+/gi, "project/***")
     .replace(/\bproject_number:\s*\d+/gi, "project_number:***")
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "***@***")
     .replace(/\b(?:gsk_|AIza|sk-|xai-|ghp_)[-_A-Za-z0-9]{8,}/g, "***")
+    .replace(/\b(?:AQ|ya29)\.[-_.A-Za-z0-9]{8,}/g, "***") // tokens with dots after a known prefix
     .replace(/\b(key|token)(\s*[=:]\s*)(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/gi, "$1$2***")
     .replace(/(?<![\w/.-])(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{32,}(?![\w/.-])/g, "***"); // a long mixed token, not a name with - / .
 }

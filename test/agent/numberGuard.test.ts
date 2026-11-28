@@ -262,12 +262,15 @@ describe("suffix and code reading", () => {
     expect(checkAnswer("43٪ and 43 ٪", k).unverified).toEqual([]);
     expect(un("9٪")).toHaveLength(1);
   });
-  it("spaced short scales: k, mn, bn, MM in any case; M; but a bare spaced B or m is not a scale", () => {
+  it("spaced short scales: k, mn, bn, MM in any case; M; a spaced B is billions except after gate/concourse/terminal/pier; a bare spaced m is not a scale", () => {
     expect(un("2 BN")).toEqual([]);
     expect(un("12 K")).toEqual([]);
     expect(checkAnswer("8 MM", k).unverified).toEqual([]);
     expect(checkAnswer("8MM", k).unverified).toEqual([]);
-    expect(checkAnswer("7000 B", new Set([7e12, 7e9])).unverified).toEqual(["7000"]); // "Gate 7000 B" is not 7000 billion
+    expect(checkAnswer("7 B", new Set([7e9])).unverified).toEqual([]); // spaced B is billions
+    expect(checkAnswer("7000 B", new Set([7e9])).unverified).toEqual(["7000 B"]); // and fails closed when that is not in the data
+    expect(checkAnswer("Gate 7000 B", new Set([7e9])).unverified).toEqual(["7000"]); // a gate, not billions
+    expect(checkAnswer("Concourse 7000 B and pier 7000 b", new Set([7e9])).unverified).toEqual(["7000", "7000"]);
     expect(checkAnswer("2B", new Set([2e9])).unverified).toEqual([]); // glued is billions
     expect(checkAnswer("5100 mm", new Set([5.1e9])).unverified).toEqual(["5100"]); // millimetres
   });

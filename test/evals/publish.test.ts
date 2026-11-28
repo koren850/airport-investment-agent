@@ -61,19 +61,28 @@ describe("buildSummary", () => {
     expect(s.sample).toBe(false);
     expect(s.fallbackDrill).toBeNull();
   });
-  it("joins every results file of a model by its model field; a newer file wins for a case; non-results json is skipped", () => {
+  it("joins every results file of a model by its model field; a newer file wins for a case; case files and non-results json is skipped", () => {
     const d = mkdtempSync(join(tmpdir(), "join-"));
     const put = (name: string, body: unknown) => writeFileSync(join(d, name), JSON.stringify(body));
     put("a.compare8.json", { ...file, model: "a", date: "2026-11-20T10:00:00Z", rows: [row("c1", ["compare8"], false, {}), row("c2", ["compare8"], true, {})] });
     put("a.redteam.json", { ...file, model: "a", tag: "redteam", date: "2026-11-21T10:00:00Z", rows: [row("rt-1", ["redteam"], true, {})] });
-    put("a.case-c1.json", { ...file, model: "a", tag: "case c1", date: "2026-11-22T10:00:00Z", rows: [row("c1", ["compare8"], true, {})] });
+    put("a.case-c1.json", { ...file, model: "a", tag: "case c1", date: "2026-11-22T10:00:00Z", rows: [row("c1", ["compare8"], true, {})] }); // not a results file: skipped
     put("judge.json", { b: { x: 1 } });
     put("note.json", {});
     writeFileSync(join(d, "broken.json"), "{ nope");
     const [m, ...rest] = readResults(d);
     expect(rest).toEqual([]);
-    expect(m!.rows.map((r) => [r.id, r.pass])).toEqual([["c1", true], ["c2", true], ["rt-1", true]]);
-    expect(m!.files.map((f) => f.name)).toEqual(["a.compare8.json", "a.redteam.json", "a.case-c1.json"]);
+    expect(m!.rows.map((r) => [r.id, r.pass])).toEqual([["c1", false], ["c2", true], ["rt-1", true]]);
+    expect(m!.files.map((f) => f.name)).toEqual(["a.compare8.json", "a.redteam.json"]);
+  });
+  it("keeps only the files of a model's newest prompt hash", () => {
+    const d = mkdtempSync(join(tmpdir(), "hash-"));
+    const put = (name: string, date: string, hash: string, id: string) => writeFileSync(join(d, name), JSON.stringify({ ...file, model: "a", date, promptHash: hash, rows: [row(id, ["compare8"], true, {})] }));
+    put("a.old.json", "2026-11-01T10:00:00Z", "h1", "old-case");
+    put("a.new.json", "2026-11-05T10:00:00Z", "h2", "new-case");
+    const [m] = readResults(d);
+    expect(m!.rows.map((r) => r.id)).toEqual(["new-case"]);
+    expect(m!.files.map((f) => f.promptHash)).toEqual(["h2"]);
   });
   it("leaves the mock out when real models are in the folder", () => {
     const d = mkdtempSync(join(tmpdir(), "mock-"));

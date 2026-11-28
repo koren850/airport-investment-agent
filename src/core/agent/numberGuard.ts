@@ -37,11 +37,12 @@ const scaleOf = (suffix: string): number => SCALE.get(suffix.toLowerCase()) ?? 1
 const PERCENT_WORDS = new Set(["percent", "pct", "אחוז", "\u066A"]);
 
 // What is behind the digits: letters or % glued to them ("5.6M", "21%", "mins"), else after spaces / ** / _ a % or a word ("9 %", "**9**%", "5 million"),
-// else a short scale ("8 M", "2 bn", "12 k", "3 MM"; a bare spaced "m" is metres and a spaced "B" is a gate, not billions; "9B" glued is billions).
+// else a short scale ("8 M", "2 bn", "12 k", "3 MM"; a bare spaced "m" is metres; a spaced "B" is billions unless the word before is gate, concourse, terminal or pier: "Gate 9 B").
 const GAP = String.raw`[^\S\n]*[*_]*[^\S\n]*`;
 const GLUED = /^(?:[%\u066A]|[A-Za-z]+)/;
 const SPACED_WORD = new RegExp(`^${GAP}(?:[%\u066A]|million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)`, "i");
-const SPACED_SHORT = new RegExp(`^${GAP}(?:[kK]|MM?|[mM][nN]|[bB][nN])(?![A-Za-z])`);
+const SPACE_B_NAME = /\b(?:gate|concourse|terminal|pier)\s+$/i; // "Gate 9 B": a place, not billions
+const SPACED_SHORT = new RegExp(`^${GAP}(?:[kK]|MM?|B|[mM][nN]|[bB][nN])(?![A-Za-z])`);
 const CODE_PREFIX = /\b([A-Z]{1,3})-?$/;
 
 interface Found {
@@ -57,7 +58,9 @@ function numbersIn(text: string): Found[] {
   for (const m of text.matchAll(DIGITS)) {
     const written = m[0];
     const after = text.slice(m.index! + written.length);
-    const raw = (GLUED.exec(after) ?? SPACED_WORD.exec(after) ?? SPACED_SHORT.exec(after))?.[0] ?? "";
+    const short = SPACED_SHORT.exec(after)?.[0] ?? "";
+    const isPlaceB = short.replace(/[\s*_]/g, "") === "B" && SPACE_B_NAME.test(text.slice(0, m.index!));
+    const raw = (GLUED.exec(after) ?? SPACED_WORD.exec(after))?.[0] ?? (isPlaceB ? "" : short);
     const word = raw.replace(/^[\s*_]+/, "");
     const suffix = PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word === "MM" ? "M" : word; // MM: finance for million (a lower-case "mm" is millimetres)
     // A code is a short capital prefix before 1-4 plain digits: A320, B6, T-100. A currency/period prefix, a comma or a decimal makes it a number:
