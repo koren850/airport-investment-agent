@@ -5,20 +5,22 @@ import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
+import { calculate } from "./calculate.js";
 import { aliasOf, lookupAirport } from "./lookupAirport.js";
 
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
+const HUB_NAMES = ["large", "medium", "small", "non-hub"]; // in hubRank order
 
 /** All tools the agent gets. */
 export function airportTools(): ToolDef[] {
-  return [lookupAirport, scoreAirports, getDelayStats, getRouteMix, getUnmetDemandProxies] as ToolDef[];
+  return [lookupAirport, scoreAirports, getDelayStats, getRouteMix, getUnmetDemandProxies, calculate] as ToolDef[];
 }
 
 // Every result: a short copy for the model, the full result (kept for the table and the number check), assumptions, sources.
@@ -85,7 +87,7 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
 // ---- score_airports ---------------------------------------------------------------------------------
 const share = z.number().min(0).max(1);
 const weightsInput = z.object({ growth: share, pressure: share, scale: share, mix: share, size: share })
-  .partial().strict().refine((w) => { const merged = { ...WEIGHTS, ...w }; return (["growth", "pressure", "scale", "mix"] as const).some((k) => merged[k] > 0); }, "at least one of growth, pressure, scale, mix must be above 0");
+  .partial().strict().refine((w) => { const used = normaliseWeights(w); return (["growth", "pressure", "scale", "mix"] as const).some((k) => used[k] > 0); }, "at least one of growth, pressure, scale, mix must be above 0");
 
 const TOP_PER_CLASS = 5; // nationwide: rows per hub class sent to the model
 const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to the model
@@ -117,7 +119,7 @@ export const scoreAirports = defineTool({
   description:
     "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights used, in whole percents). " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
-    "With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
+    "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest.",
   schema: z.object({
     region: z.string().trim().max(40).optional(),
     state: z.string().trim().length(2).optional(),
@@ -170,11 +172,15 @@ export const scoreAirports = defineTool({
     // The model's copy carries shares as whole percents (confidencePct 100, weightsPct 30), never as fractions: the number guard does not read
     // an exact 1 as 100%, and "100% confidence" must be a number the tool returned. The page and the CLI read `full`, which keeps fractions.
     const pct = (fraction: number) => Math.round(fraction * 100);
+    // One line the answer must repeat when it is a subset: how many airports the model sees, out of how many, under which filter.
+    const where = wanted ? `airports ${wanted.join(", ")}` : region ? `region ${region}` : states ? `state ${states[0]}` : "nationwide";
+    const classes = floor === hubRank("N") ? "every hub class" : `${HUB_NAMES.slice(0, floor + 1).join(" and ")} hubs only${minHub ? "" : " (the default: non-hub airports are left out)"}`;
     const forModel = {
+      scope: `showing ${shown.length} of ${lines.length} airports; filter: ${where}, ${classes}`,
       rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })), rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub,
       weightsPct: Object.fromEntries(Object.entries(w).map(([k, x]) => [k, pct(x)])),
     };
-    const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];
+    const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))}. A share asked for is kept as given and the others are scaled to fill the rest; shares that sum to more than 1 are all scaled down.`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]));
   },
@@ -197,7 +203,8 @@ export const getDelayStats = defineTool({
       return { name: a.name, hub: a.hub, ...(await delayStats(data, c)), congestion: congestion(all, c), context: a.notes ?? [] };
     }));
     const ties = delayTies(full, DELAY_TIE_POINTS);
-    return result({ airports: round(full), ties }, { airports: full, ties }, [
+    // tiePoints is data, not only a sentence in the assumptions: the answer may then say "under 0.5 percentage points" and pass the number guard.
+    return result({ airports: round(full), ties, tiePoints: DELAY_TIE_POINTS }, { airports: full, ties }, [
       ...BASE,
       `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference. Ties are pairwise: A tied with B and B tied with C does not make A tied with C.`,
       "Delay rate = flights that departed or arrived 15+ minutes late / flights not cancelled. Reporting carriers only; the delay cause cannot separate runway from weather exactly.",

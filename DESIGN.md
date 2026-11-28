@@ -245,8 +245,9 @@ large-ticket fund can rank only large and medium hubs (`minHub: "M"`).
 **What was cut,** because none of it is needed to answer the four questions and each would need explaining and testing:
 sensitivity of the cut-offs (4.8 tests the weights; the thresholds and multipliers are untested); a daily per-user cap
 and a global daily cost cap; streaming and server-side speech (bounded UX features); gate, terminal-area and revenue
-data (not public; the score uses proxies and says so); more than five tools (five read-only tools cover the four
-questions and lookups, and fewer tools means fewer ways for the model to choose wrongly).
+data (not public; the score uses proxies and says so); more than six tools (five read-only data tools cover the four
+questions and lookups, `calculate` does the arithmetic the model must not do in its head, and fewer tools means fewer
+ways for the model to choose wrongly).
 
 ## 6. Model selection and evaluation
 

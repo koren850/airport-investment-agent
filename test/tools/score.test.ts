@@ -19,8 +19,8 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   type Out = { assumptions: string[]; sources: unknown[]; full: { rows?: { iata: string; boardings2025: number; score: number }[] }; rows?: unknown[] };
   const run = async (tool: { schema: { parse(x: unknown): unknown }; run(i: never, c: typeof ctx): Promise<unknown> }, input: unknown) => (await tool.run(tool.schema.parse(input) as never, ctx)) as Out;
 
-  it("the registry holds lookup_airport and the four tools", () => {
-    expect(airportTools().map((t) => t.name)).toEqual(["lookup_airport", "score_airports", "get_delay_stats", "get_route_mix", "get_unmet_demand_proxies"]);
+  it("the registry holds lookup_airport, the four data tools and calculate", () => {
+    expect(airportTools().map((t) => t.name)).toEqual(["lookup_airport", "score_airports", "get_delay_stats", "get_route_mix", "get_unmet_demand_proxies", "calculate"]);
   });
 
   it("every tool returns at least 2 assumptions and its sources", async () => {
@@ -48,6 +48,22 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const o = (await run(scoreAirports, {})) as unknown as { rows: unknown[]; rowsShown: number; rowsTotal: number };
     expect(o.rowsShown).toBe(o.rows.length);
     expect(o.rowsTotal).toBeGreaterThan(o.rowsShown);
+  });
+
+  it("scope says how many airports are shown, out of how many, under which filter", async () => {
+    const scope = async (input: object) => ((await run(scoreAirports, input)) as unknown as { scope: string }).scope;
+    expect(await scope({})).toMatch(/^showing \d+ of \d+ airports; filter: nationwide, large and medium and small hubs only \(the default: non-hub airports are left out\)$/);
+    const large = (await run(scoreAirports, { minHub: "L" })) as unknown as { scope: string; rowsShown: number; rowsTotal: number };
+    expect(large.scope).toBe(`showing ${large.rowsShown} of ${large.rowsTotal} airports; filter: nationwide, large hubs only`);
+    expect(large.rowsShown).toBeLessThan(large.rowsTotal); // "all large hubs" is not what the model sees
+    expect(await scope({ region: "new-england" })).toMatch(/filter: region new-england, every hub class$/);
+  });
+
+  it("a weight asked for is kept as given and the others fill the rest", async () => {
+    const w = async (weights: object) => ((await run(scoreAirports, { region: "new-england", weights })) as unknown as { weightsPct: Record<string, number> }).weightsPct;
+    expect(await w({ growth: 0.5 })).toEqual({ growth: 50, pressure: 21, scale: 11, mix: 11, size: 7 });
+    expect(await w({ growth: 0.5, size: 0 })).toMatchObject({ growth: 50, size: 0, pressure: 25 });
+    expect(await w({ growth: 0.9, pressure: 0.9 })).toMatchObject({ growth: 41, pressure: 41 }); // more than 1 asked: all scaled down
   });
 
   it("nationwide: top 5 per hub class plus every row that is not a terminal opportunity", async () => {

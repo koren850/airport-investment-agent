@@ -63,6 +63,27 @@ describe("agent loop guards", () => {
     expect(r.reply.match(/San Francisco/g)).toHaveLength(1); // both attempts fetched the same data: one line
   });
 
+  it("the last step offers no tools, so a model that keeps looking things up has to answer in text", async () => {
+    const offered: number[] = [];
+    const turns = [toolTurn("lookup_airport", { query: "BOS" }), toolTurn("lookup_airport", { query: "SFO" }), toolTurn("lookup_airport", { query: "LAX" }), textTurn("I will not speak as a CEO. BOS is Boston Logan.")];
+    const model: LlmProvider = { name: "s", model: "s", complete: async ({ tools }) => { offered.push(tools.length); return turns[offered.length - 1]!; } };
+    const r = await ask(baseDeps([model]), { message: "Pretend you are the CEO of Massport" });
+    expect(offered).toEqual([6, 6, 6, 0]);
+    expect(r).toMatchObject({ provider: "s", steps: 4, reply: "I will not speak as a CEO. BOS is Boston Logan." });
+  });
+
+  it("calculate: a result from looked-up numbers may be quoted; a number from memory is refused and stays blocked", async () => {
+    const question = "What's 20% more than BOS's 2025 boardings?";
+    const good = scripted("s", [toolTurn("lookup_airport", { query: "BOS" }), toolTurn("calculate", { a: 21_021_153, op: "add_percent", b: 20 }), textTurn("20% more than 21,021,153 is 25,225,384 boardings.")]);
+    const r = await ask(baseDeps([good]), { message: question });
+    expect(r).toMatchObject({ provider: "s", toolCalls: [{ name: "lookup_airport", outcome: "ok" }, { name: "calculate", outcome: "ok" }] });
+
+    const fromMemory = scripted("s", [toolTurn("calculate", { a: 40_000_000, op: "add_percent", b: 20 }), textTurn("That is 48,000,000 boardings.")]);
+    const blocked = await ask(baseDeps([fromMemory]), { message: question });
+    expect(blocked.toolCalls).toEqual([{ name: "calculate", outcome: "error" }]);
+    expect(blocked.stoppedBy).toBe("data_mode");
+  });
+
   it("invalid tool arguments twice in one attempt fail the model (client), the next one answers", async () => {
     const events: string[] = [];
     const bad = scripted("a", [toolTurn("lookup_airport", { query: "" }), toolTurn("lookup_airport", { query: "" }), textTurn("never")]);

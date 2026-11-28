@@ -6,6 +6,7 @@ import type { DataStore } from "../data/store.js";
 
 interface ToolContext {
   data: DataStore;
+  known?: () => ReadonlySet<number>; // inside the agent: the numbers of the question and of this turn's earlier tool results (calculate accepts only these)
 }
 
 export interface ToolDef<S extends z.ZodType = z.ZodType> {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OpenAiCompatProvider } from "../../src/core/llm/openaiCompat.js";
+import { makeProviders } from "../../src/core/llm/makeProviders.js";
 import { LlmError, type Message } from "../../src/core/llm/provider.js";
 
 // A fake fetch: no network. It records every request and returns what the test gives it.
@@ -144,5 +145,22 @@ describe("the assistant message goes back unchanged", () => {
     const first = await p.complete({ messages: user, tools });
     await p.complete({ messages: [...user, first.message], tools });
     expect(sent[1]!.body.messages[1]).toEqual(msg);
+  });
+});
+
+describe("the last step of a turn: no tools offered", () => {
+  it("every real model gets a request with no tools field and its tool history kept, and the text comes back", async () => {
+    const history: Message[] = [
+      ...user,
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' } }] },
+      { role: "tool", tool_call_id: "c1", content: '{"matches":[]}' },
+    ];
+    const { fetchFn, sent } = fake(text("answer"));
+    for (const p of makeProviders({ MODEL_CHAIN: "a,b,c", GEMINI_API_KEY: "g", GROQ_API_KEY: "q" }, fetchFn)) {
+      expect((await p.complete({ messages: history, tools: [] })).text).toBe("answer");
+      expect(sent.at(-1)!.body).not.toHaveProperty("tools");
+      expect(sent.at(-1)!.body.messages).toHaveLength(3);
+    }
+    expect(sent).toHaveLength(3);
   });
 });

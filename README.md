@@ -139,7 +139,7 @@ src/limits.ts           every limit in one file
 src/core/               runtime-neutral TypeScript: no node: import, no process (test/unit/neutral.test.ts)
   agent/                ask() loop + fallback, tool definitions, trace, number guard
   llm/                  provider interface, mock model, OpenAI-compatible adapter, makeProviders (MODEL_CHAIN)
-  tools/                the 5 tools (lookup_airport, score_airports, get_delay_stats, get_route_mix, get_unmet_demand_proxies)
+  tools/                the 6 tools (lookup_airport, score_airports, get_delay_stats, get_route_mix, get_unmet_demand_proxies, calculate)
   scoring/              score, congestion, long-haul, unmet-demand proxies, config (every weight and threshold)
   data/                 DataStore { all(sql, params) }, metrics loader, regions, seed list
 src/cli/                Node only: ask, chat, tool, score (ranking table), nodeStore.ts (node:sqlite)

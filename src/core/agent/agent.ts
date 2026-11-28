@@ -133,7 +133,8 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (run.now() >= run.deadline) throw new LlmError("timeout", "the question ran out of time");
     const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
-    const turn = await withDeadline(provider.complete({ messages, tools: specs }), run.deadline - run.now());
+    // The last step gets no tools: the model can only write text, so it answers from what it has instead of asking for one more lookup.
+    const turn = await withDeadline(provider.complete({ messages, tools: steps === MAX_STEPS ? [] : specs }), run.deadline - run.now());
     run.usage.inputTokens += turn.usage.inputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
     run.onEvent({ type: "step", provider: provider.name, finish: turn.finish, usage: turn.usage, ms: run.now() - t0 });
@@ -145,12 +146,12 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
       guard(reply, provider.name, run, evidence);
       return { reply, steps, finish: turn.finish };
     }
-    if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
+    if (steps === MAX_STEPS) break; // a tool call although no tools were offered: nothing left to run it with
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
     // Each call has its own deadline, so one slow tool does not throw away the results of the fast ones.
     const left = run.deadline - run.now();
-    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => withDeadline(execute(c, run, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left))));
+    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => withDeadline(execute(c, run, evidence, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left))));
     for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
     messages.push(...outcomes.map((o) => o.message));
     if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
@@ -182,7 +183,7 @@ const timedOut = (call: ToolCall, ms: number): Executed =>
   ({ message: { role: "tool", tool_call_id: call.id, content: "Error: the tool ran out of time." }, invalid: false, outcome: "error", ms });
 
 /** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
-async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<Executed> {
+async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: boolean): Promise<Executed> {
   const t0 = run.now();
   const done = (outcome: "ok" | "error", content: string, extra: { invalid?: boolean; out?: Record<string, unknown> } = {}): Executed =>
     ({ message: { role: "tool", tool_call_id: call.id, content }, invalid: extra.invalid ?? false, outcome, ms: run.now() - t0, out: extra.out });
@@ -197,7 +198,7 @@ async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<Exec
   if (!parsed.success) return done("error", `Invalid input: ${z.prettifyError(parsed.error)}`, { invalid: true });
 
   try {
-    const out = (await tool.run(parsed.data, { data: run.data })) as Record<string, unknown>;
+    const out = (await tool.run(parsed.data, { data: run.data, known: () => collectNumbers(evidence.known) })) as Record<string, unknown>;
     // A tool may return a long `full` copy next to the short one; the model only gets the short one.
     const { full: _full, ...forModel } = out;
     return done("ok", JSON.stringify(forModel), { out });

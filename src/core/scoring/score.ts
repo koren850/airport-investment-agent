@@ -140,11 +140,22 @@ export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_
   };
 }
 
-/** Weights from a user: unknown or negative values are the caller's job (zod); here they are scaled to sum 1. */
+/**
+ * Weights from a user (unknown or negative values are the caller's job: zod). A share asked for is kept as given, so "growth 50%" stays 50%,
+ * and the default shares of the other parts are scaled to fill the rest. When that cannot be done (the shares asked for sum to more than 1,
+ * or all five are given) every weight is scaled so the sum is 1.
+ */
 export const normaliseWeights = (w: Partial<Weights>): Weights => {
-  const m = { ...WEIGHTS, ...w };
-  const total = Object.values(m).reduce((s, x) => s + x, 0);
-  return Object.fromEntries(Object.entries(m).map(([k, x]) => [k, x / total])) as Weights;
+  const keys = Object.keys(WEIGHTS) as (keyof Weights)[];
+  const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
+  const asked = sum(keys.map((k) => w[k] ?? 0));
+  const restDefault = sum(keys.filter((k) => w[k] === undefined).map((k) => WEIGHTS[k]));
+  if (asked > 1 || restDefault === 0) {
+    const total = sum(keys.map((k) => w[k] ?? WEIGHTS[k]));
+    return Object.fromEntries(keys.map((k) => [k, (w[k] ?? WEIGHTS[k]) / total])) as Weights;
+  }
+  const scale = (1 - asked) / restDefault;
+  return Object.fromEntries(keys.map((k) => [k, w[k] ?? WEIGHTS[k] * scale])) as Weights;
 };
 
 /** Score a set of airports and sort. Ties: more added boardings first, then IATA. Missing numbers last. */

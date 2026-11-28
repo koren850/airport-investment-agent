@@ -11,7 +11,7 @@ export const G1_BOS_TAF_FY2024 = { locid: "BOS", fy: 2024, enplanements: 20_871_
 export const G5_LAX_AUG2026_DEP = { airport: "LAX", year: 2026, month: 8, dir: "dep", del15: 3572, scheduled: 16_360, pct: 21.83 } as const;
 
 // G6: 12-month departure delay, del15 / (flights - cancelled), Oct 2025 - Sep 2026
-export const G6_DEP_DELAY_12M = { LAX: 20.99, SNA: 21.01, SFO: 26.21 } as const;
+export const G6_DEP_DELAY_12M = { LAX: 20.99, SNA: 21.01, SFO: 26.21, DFW: 28.99 } as const;
 // August 2026 only, 1 decimal
 export const DEP_DELAY_AUG2026 = { LAX: 21.8, SNA: 23.6, SFO: 31.9 } as const;
 
@@ -36,6 +36,9 @@ export const G13_SFO_ARR_OCT25_MAR26 = { airport: "SFO", dir: "arr", from: 20251
 
 // BOS CY2025 boardings: select enplanements from enplanements_cy where locid='BOS' and year=2025;
 export const G_BOS_CY2025 = { locid: "BOS", year: 2025, enplanements: 21_021_153 } as const;
+
+// 20% more than BOS CY2025 boardings: 21,021,153 x 1.2 (the calculate tool returns it rounded, 25,225,384)
+export const G_BOS_CY2025_PLUS_20PCT = { boardings: 25_225_383.6 } as const;
 
 // National busiest by CY2025 boardings (sortBy: "enplanements")
 export const NATIONAL_BUSIEST_CY2025 = { locid: "ATL", year: 2025, enplanements: 51_459_786 } as const;

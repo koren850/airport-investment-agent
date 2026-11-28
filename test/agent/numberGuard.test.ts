@@ -315,3 +315,14 @@ describe("superscript runs stay one number", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
+
+describe("the tie threshold in any unit wording (simulation Q7)", () => {
+  it("0.5 percent / percentage points / pp / % all pass, because get_delay_stats returns the threshold as data", async () => {
+    const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
+    const { full: _full, ...forModel } = (await getDelayStats.run({ airports: ["ATL", "ORD", "DFW", "DEN"] }, { data })) as Record<string, unknown>;
+    const known = collectNumbers(dataOnly(forModel));
+    for (const unit of ["percent", "percentage points", "pp", "%", "points"])
+      expect(checkAnswer(`No two of these are within 0.5 ${unit} of each other.`, known).unverified).toEqual([]);
+    expect(checkAnswer("They are within 0.7 percentage points.", known).unverified).toEqual(["0.7 percent"]);
+  });
+});
