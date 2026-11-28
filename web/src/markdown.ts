@@ -3,7 +3,8 @@ import { createElement as h, type ReactNode } from "react";
 // A small, safe markdown renderer for the model's answer. It builds React elements only (never HTML strings), so any
 // tag in the text is shown as text. It knows: paragraphs, **bold**, `code`, bullet and numbered lists, # headings,
 // ``` fences, --- rules and links (https only). Everything else stays as the text the model wrote.
-// Every search is bounded, so the work is linear in the length of the text.
+// Every search looks only a fixed distance ahead (MAX_SPAN, MAX_URL), so the cost grows with the length of the text
+// times that distance, never with its square.
 
 export type Inline =
   | { t: "text"; v: string }
@@ -38,9 +39,18 @@ function find(s: string, needle: string, from: number, max = MAX_SPAN): number {
   return at === -1 ? -1 : from + at;
 }
 
-const BARE_URL = /https:\/\/[^\s<>"'`\\\])]+/y;
+const BARE_URL = /https:\/\/[^\s<>"'`\\\])]{1,2000}/y; // bounded like MAX_URL
+const URL_END = /[\s<>"'`\\\])]/; // the characters BARE_URL stops at
+const TRAILING = ".,;:!?*";
+/** The address without the punctuation that ends the sentence around it. */
+function trimUrl(raw: string): string {
+  let end = raw.length;
+  while (end > 0 && TRAILING.includes(raw[end - 1]!)) end--;
+  return raw.slice(0, end);
+}
 
-export function parseInline(s: string, depth = 0): Inline[] {
+/** `links` is false inside a link label: bold and code are still read there, another link is not. */
+export function parseInline(s: string, depth = 0, links = true): Inline[] {
   const out: Inline[] = [];
   let text = "";
   const flush = () => { if (text) { out.push({ t: "text", v: text }); text = ""; } };
@@ -53,19 +63,21 @@ export function parseInline(s: string, depth = 0): Inline[] {
     } else if (ch === "*" && s[i + 1] === "*" && depth < 3) {
       const end = find(s, "**", i + 2);
       const inner = end === -1 ? "" : s.slice(i + 2, end);
-      if (inner && inner.trim() === inner && !inner.includes("\n\n")) { flush(); out.push({ t: "bold", c: parseInline(inner, depth + 1) }); i = end + 2; continue; }
-    } else if (ch === "[" && depth < 3) {
+      if (inner && inner.trim() === inner && !inner.includes("\n\n")) { flush(); out.push({ t: "bold", c: parseInline(inner, depth + 1, links) }); i = end + 2; continue; }
+    } else if (ch === "[" && links) {
       const mid = find(s, "](", i + 1);
       const end = mid === -1 ? -1 : find(s, ")", mid + 2, MAX_URL);
       if (end !== -1) {
         const label = s.slice(i + 1, mid);
         const href = safeHref(s.slice(mid + 2, end).trim());
-        if (href && label.trim() && !label.includes("[") && !label.includes("\n")) { flush(); out.push({ t: "link", href, c: parseInline(label, 3), bare: false }); i = end + 1; continue; }
+        if (href && label.trim() && !label.includes("[") && !label.includes("\n")) { flush(); out.push({ t: "link", href, c: parseInline(label, depth, false), bare: false }); i = end + 1; continue; }
       }
-    } else if (ch === "h" && s.startsWith("https://", i) && (i === 0 || !/[\w/]/.test(s[i - 1]!))) {
+    } else if (ch === "h" && links && s.startsWith("https://", i) && (i === 0 || !/[\w/]/.test(s[i - 1]!))) {
       BARE_URL.lastIndex = i;
       const m = BARE_URL.exec(s);
-      const raw = m?.[0].replace(/[.,;:!?*]+$/, "");
+      // An address longer than the bound is left as text: a link to a cut-off address would point somewhere else.
+      if (m && BARE_URL.lastIndex < s.length && !URL_END.test(s[BARE_URL.lastIndex]!)) { text += m[0]; i += m[0].length; continue; }
+      const raw = m ? trimUrl(m[0]) : "";
       const href = raw ? safeHref(raw) : null;
       if (raw && href) { flush(); out.push({ t: "link", href, c: [{ t: "text", v: raw }], bare: true }); i += raw.length; continue; }
     }

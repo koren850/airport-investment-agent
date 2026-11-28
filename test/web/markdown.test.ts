@@ -57,6 +57,30 @@ describe("markdown inline", () => {
   });
 });
 
+describe("markdown bounds", () => {
+  it("bold inside a link label is read; a link inside a link label is not", () => {
+    expect(html("[**FAA** data](https://www.faa.gov/)")).toBe('<p dir="auto"><a href="https://www.faa.gov/" target="_blank" rel="noopener noreferrer"><strong>FAA</strong> data</a></p>');
+    expect(html("[see https://evil.example/x](https://www.faa.gov/)")).toBe('<p dir="auto"><a href="https://www.faa.gov/" target="_blank" rel="noopener noreferrer">see https://evil.example/x</a></p>');
+  });
+  it("strips every trailing punctuation mark from a bare address", () => {
+    expect(html("(https://www.bts.gov/t100?!...)")).toContain('href="https://www.bts.gov/t100"');
+    expect(html("https://www.bts.gov/t100?!...")).toContain('>https://www.bts.gov/t100</a>?!...');
+  });
+  it("an address over the length bound stays text: it is never linked cut short", () => {
+    const long = "https://example.com/" + "a".repeat(2500);
+    expect(html(long)).toBe(`<p dir="auto">${long}</p>`);
+    expect(html(`[x](${long})`)).not.toContain("<a ");
+    const ok = "https://example.com/" + "a".repeat(1900);
+    expect(html(ok + " end")).toContain(`href="${ok}"`);
+  });
+  it("a long run of punctuation after an address does not slow it down", () => {
+    const t0 = performance.now();
+    parseInline(("https://a.com/" + ".".repeat(1990) + "a ").repeat(200));
+    parseInline("https://a.com/" + "!".repeat(100_000));
+    expect(performance.now() - t0).toBeLessThan(1500);
+  });
+});
+
 describe("markdown is safe", () => {
   const attacks = [
     "<script>alert(1)</script>",

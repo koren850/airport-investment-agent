@@ -92,7 +92,7 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
           <ScrollBox key={hub}>
           <table className="hub-table">
             <colgroup>
-              <col className="rank-col" /><col /><col className="score-col" /><col className="verdict-col" />
+              <col className="rank-col" /><col className="airport-col" /><col className="score-col" /><col className="verdict-col" />
               <col className="opt range-col" /><col className="opt conf-col" /><col className="added-col" /><col />
             </colgroup>
             <caption>{title}</caption>

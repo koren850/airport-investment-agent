@@ -134,6 +134,11 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .map-dot .ring { fill: none; stroke: none; }
 .map-dot:focus-visible .ring { stroke: var(--accent); stroke-width: 3px; }
 
+/* First stop for the Tab key: jumps over the header. Off screen until it has focus. */
+.skip-link { position: absolute; left: var(--s-3); top: -60px; z-index: 30; padding: 8px 14px; border-radius: var(--r-sm); background: var(--accent-solid); color: var(--on-accent); font-size: var(--t-sm); font-weight: 600; text-decoration: none; }
+.skip-link:focus { top: var(--s-2); }
+#content:focus { outline: none; } /* focused only by the skip link, as a starting point for reading */
+
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .muted { color: var(--text-2); }
 .small { font-size: var(--t-sm); }
@@ -154,7 +159,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .btn-ghost { border-color: transparent; background: transparent; color: var(--text-2); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .btn-sm { min-height: 26px; padding: 2px 8px; font-size: var(--t-xs); }
-.link-btn { background: none; border: 0; padding: 0; font: inherit; font-weight: 650; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+/* 24 px is the smallest target that is easy to hit (WCAG 2.5.8). */
+.link-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; vertical-align: middle; background: none; border: 0; padding: 0; font: inherit; font-weight: 650; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- Cards, badges, pills ---------- */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
@@ -416,7 +422,6 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .data-table tbody tr + tr > td { border-top: 1px solid var(--border); }
 .data-table td.num, .data-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .data-table tr.total > td { border-top: 2px solid var(--border-strong); font-weight: 650; }
-.data-table.zebra tbody tr:nth-child(even) > td { background: var(--surface-2); }
 .data-table .q { max-width: 380px; min-width: 200px; }
 .data-table small { display: block; font-size: var(--t-xs); margin-top: 2px; }
 .table-card { overflow-x: auto; }
@@ -457,12 +462,14 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .composer-dock { background: var(--bg); border-top: 1px solid var(--border); box-shadow: var(--shadow-up); padding-top: var(--s-2); }
   .composer-box { box-shadow: none; border-radius: var(--r-md); padding: 6px; }
   /* Range and Confidence give way so Verdict sits next to Score; the rest scrolls. */
-  .hub-table { min-width: 620px; }
-  .hub-table .rank-col { width: 34px; } .hub-table .score-col { width: 52px; } .hub-table .verdict-col { width: 142px; } .hub-table .added-col { width: 92px; }
-  .hub-table th { white-space: normal; }
+  .hub-table { min-width: 540px; }
+  /* #, Airport, Score and Verdict together (300 px) fit a 375 px phone; added boardings and flags scroll. */
+  .hub-table .rank-col { width: 32px; } .hub-table .airport-col { width: 88px; } .hub-table .score-col { width: 44px; } .hub-table .verdict-col { width: 136px; } .hub-table .added-col { width: 118px; }
+  .hub-table th { font-size: 11px; letter-spacing: 0; }
+  .hub-table .name { display: block; }
   .hub-table .opt { display: none; }
   .score .bar { display: none; }
-  .hub-table td, .hub-table th { padding: 6px var(--s-2); }
+  .hub-table td, .hub-table th { padding: 6px; }
   .contrib .bar { width: 48px; }
 }
 

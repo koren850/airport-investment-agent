@@ -1,4 +1,4 @@
-import { HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_MESSAGE_CHARS } from "../../src/limits.js";
+import { HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import type { Turn } from "./types.js";
 
 /** The terminal line for a question. Single quotes: the shell expands nothing inside them; a quote becomes '\'' (close, escaped quote, reopen). */
@@ -20,3 +20,17 @@ export function askError(status: number, message: string, serverMessage?: string
 
 /** The text cut to the server's cap, on code points: maxLength counts UTF-16 units and would cut an emoji short. */
 export const clampChars = (s: string, max = MAX_MESSAGE_CHARS) => (charCount(s) > max ? Array.from(s).slice(0, max).join("") : s);
+
+/** How long the page waits for /api/ask: the server's own limit plus room for the network. */
+export const CLIENT_TIMEOUT_MS = REQUEST_TIMEOUT_MS + 10_000;
+
+/** The text for a request that threw. fetch throws a TimeoutError when the signal's time is up and a TypeError when the network is down; anything else carries its own message. */
+export function requestError(e: unknown): string {
+  const name = e instanceof Error ? e.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return `No answer after ${CLIENT_TIMEOUT_MS / 1000} seconds. Try again.`;
+  if (e instanceof TypeError) return "Could not reach the server. Check your connection and try again.";
+  return e instanceof Error && e.message ? e.message : "Something went wrong";
+}
+
+/** Enter sends; Shift+Enter makes a new line. While an input method is composing (Hebrew or CJK candidates) Enter confirms the candidate: Safari reports that only as keyCode 229. */
+export const isSendKey = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) => e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;

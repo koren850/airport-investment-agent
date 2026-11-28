@@ -15,7 +15,8 @@ export function speechText(reply: string, max = 300, lang: SpeechLang = "en-US")
   const w = WORDS[lang];
   const body = reply.replace(/^(?:\s*#{1,6}[^\n]*(?:\n|$))+/, ""); // leading heading lines are not read
   // Markdown links first (keep their text, drop the address), then any bare URL left.
-  const noLinks = body.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/https?:\/\/\S+/g, "");
+  // The label and the address are length-bounded, so a run of "[" cannot make the search quadratic.
+  const noLinks = body.replace(/\[([^\]]{0,600})\]\([^)]{0,2000}\)/g, "$1").replace(/https?:\/\/\S+/g, "");
   const spoken = noLinks.replaceAll("+", w.plus).replaceAll(">", w.gt).replaceAll("<", w.lt);
   return spokenSummary(spoken, max).replace(/[~^{}[\]\\/=]|[-•]{2,}/g, " ").replace(/\s+/g, " ").trim();
 }

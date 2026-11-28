@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BASE } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
-import { askError, charCount, clampChars, clientHistory, cliLine, COUNTER_FROM } from "./ask";
+import { askError, charCount, clampChars, clientHistory, CLIENT_TIMEOUT_MS, cliLine, COUNTER_FROM, isSendKey, requestError } from "./ask";
 import { CliChip } from "./CliChip";
 import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, SpeakerIcon, StopIcon } from "./icons";
 import { dirFor, labelsFor } from "./labels";
@@ -9,6 +9,7 @@ import { createLock } from "./lock";
 import { Markdown } from "./markdown";
 import { Ranking } from "./Ranking";
 import type { Answer, Turn } from "./types";
+import { viewOf } from "./view";
 import { useSpeechInput } from "./voice/useSpeechInput";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
@@ -26,27 +27,43 @@ const EXAMPLES: { tag: string; q: string }[] = [
 const rankingOf = (a: Answer) => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full;
 type Item = { question: string; answer: Answer };
 
-const scrollTo = (el: Element | null) => el?.scrollIntoView({ block: "start", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const scrollTo = (el: Element | null) => el?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
 
-export function App() {
+/** Scroll just far enough that `el` is in view. The composer is stuck over the bottom of the page, so "in view" ends at its top edge, which scrollIntoView does not know. */
+function reveal(el: Element | null, dock: Element | null) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const floor = (dock?.getBoundingClientRect().top ?? window.innerHeight) - 12;
+  const by = r.bottom > floor ? r.bottom - floor : r.top < 0 ? r.top - 76 : 0; // 76: room for the header, like the scroll-margin of an exchange
+  if (by) window.scrollBy({ top: by, behavior: calm() ? "auto" : "smooth" });
+}
+
+/** `active` is false while another view (evals, admin) is on screen; this page stays mounted but hidden. */
+export function App({ active }: { active: boolean }) {
   const [input, setInput] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string>(); // the question being answered: shown as a bubble while the agent works
   const [error, setError] = useState("");
-  const [failed, setFailed] = useState<string>(); // the question of the last failed request, for "Try again"
+  const [failed, setFailed] = useState<string>(); // the question of the last failed request: its bubble stays, with "Try again"
   const [hebrew, setHebrew] = useState(true);
   const lock = useRef(createLock()); // set in the same tick as the click; `busy` is only new on the next render
   const voice = useSpeechOutput();
+  const voiceNow = useRef(voice); // read when the answer arrives, or from a memoised answer card: by then this render's `voice` is old
+  useEffect(() => { voiceNow.current = voice; });
   const spoken = useRef(false); // the question in the box came from the microphone
   const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(clampChars(t)); });
   const box = useRef<HTMLTextAreaElement>(null);
   const latest = useRef<HTMLElement>(null); // the newest exchange, or the one in progress
+  const errorCard = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   // The server gets only the plain text of the last few turns, each cut to the cap the server enforces too, so follow-ups work and the body stays small.
   const history = clientHistory(items.flatMap((i): Turn[] => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]));
 
   async function send(message: string) {
     if (!message.trim() || !lock.current.acquire()) return;
+    mic.abort(); // a late result from the microphone must not refill the box; `spoken` is left as it is
     setBusy(true);
     setError("");
     setFailed(undefined);
@@ -54,16 +71,17 @@ export function App() {
     const typed = message === input; // from the box, not from an example card
     if (typed) setInput("");
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }) });
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }), signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS) });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
-      const body: Answer & { message?: string } = await res.json().catch(() => null);
+      const body: Answer & { message?: string } = await res.json().catch((e: unknown) => { if (e instanceof Error && e.name === "TimeoutError") throw e; return null; });
       if (!res.ok) throw new Error(askError(res.status, message, body?.message));
       if (!body || typeof body.reply !== "string") throw new Error("Unexpected answer from the server. Reload the page and try again.");
       setItems([...items, { question: message, answer: body }]);
-      if (voice.voiceMode && spoken.current) voice.speak(body.reply, body.lang, `answer-${items.length}`);
+      // Read aloud only while the ask page is on screen: nothing should start talking behind the evals or admin page.
+      if (voiceNow.current.voiceMode && spoken.current && viewOf(location.hash) === "ask") voiceNow.current.speak(body.reply, body.lang, `answer-${items.length}`);
       spoken.current = false;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      setError(requestError(e));
       setFailed(message);
       if (typed) setInput((now) => now || message); // the question goes back into the box, unless something new was typed meanwhile
     } finally {
@@ -73,45 +91,67 @@ export function App() {
     }
   }
 
-  // The box grows with the text, up to the max-height in the stylesheet. While the page is hidden (another tab of the app) there is nothing to measure.
+  // The box grows with the text, up to the max-height in the stylesheet. A hidden page measures 0, so measure again when the page comes back.
   useLayoutEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || !active) return;
     el.style.height = "auto";
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
-  }, [input]);
+  }, [input, active]);
 
-  // Bring the question in progress, then its answer, to the top of the screen.
-  useEffect(() => { if (pending !== undefined || items.length > 0) scrollTo(latest.current); }, [pending, items.length]);
+  // Bring the question in progress, then its answer, to the top of the screen; an error card only as far as needed to be seen.
+  useEffect(() => {
+    if (error) reveal(errorCard.current, dock.current);
+    else if (pending !== undefined || items.length > 0) scrollTo(latest.current);
+  }, [pending, items.length, error]);
+
+  // When a request ends, the keyboard goes back to the question box - unless the reader has moved to something else on the page.
+  // Not on touch screens: focus there opens the on-screen keyboard over the answer.
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    const ended = wasBusy.current && !busy;
+    wasBusy.current = busy;
+    if (!ended || !active || window.matchMedia?.("(pointer: coarse)").matches) return;
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest(".composer")) box.current?.focus({ preventScroll: true });
+  }, [busy, active]);
+
+  const toggleRead = useCallback((key: string, reply: string, lang: Answer["lang"]) => {
+    const v = voiceNow.current;
+    if (v.playing === key) v.stop(); else v.speak(reply, lang, key);
+  }, []);
 
   const count = charCount(input);
-  const empty = items.length === 0 && pending === undefined;
+  const empty = items.length === 0 && pending === undefined && failed === undefined;
+  const open = pending ?? failed; // the question without an answer yet: in progress, or failed
   return (
     <main className="page ask">
       <h1 className="sr-only">Airport Investment Agent</h1>
       <div className="conversation">
         {empty && <Welcome busy={busy} onAsk={send} />}
-        {items.map((it, i) => <Exchange key={i} id={`answer-${i}`} {...it} voice={voice.supported ? voice : undefined} anchor={pending === undefined && i === items.length - 1 ? latest : undefined} />)}
-        {pending !== undefined && (
+        {items.map((it, i) => (
+          <Exchange key={i} id={`answer-${i}`} question={it.question} answer={it.answer} canRead={voice.supported} reading={voice.playing === `answer-${i}`} onToggleRead={toggleRead}
+            anchor={open === undefined && i === items.length - 1 ? latest : undefined} />
+        ))}
+        {open !== undefined && (
           <article className="exchange" ref={latest}>
-            <div className="q-row"><h2 className="bubble-q" dir="auto">{pending}</h2></div>
-            <Thinking />
+            <div className="q-row"><h2 className="bubble-q" dir="auto">{open}</h2></div>
+            {pending !== undefined ? <Thinking /> : (
+              <div ref={errorCard} role="alert" className="callout callout-error error-card">
+                <AlertIcon />
+                <div>
+                  <p className="error-title">The question could not be answered</p>
+                  <p>{error}</p>
+                  <button type="button" className="btn" disabled={busy} onClick={() => send(open)}>Try again</button>
+                </div>
+              </div>
+            )}
           </article>
-        )}
-        {error && (
-          <div role="alert" className="callout callout-error error-card">
-            <AlertIcon />
-            <div>
-              <p className="error-title">The question could not be answered</p>
-              <p>{error}</p>
-              {failed !== undefined && <button type="button" className="btn" disabled={busy} onClick={() => send(failed)}>Try again</button>}
-            </div>
-          </div>
         )}
         <footer className="page-foot">Public data only. Access is restricted and questions are logged (see the design doc, section 7). Voice audio goes to Chrome's speech service.</footer>
       </div>
 
-      <div className="composer-dock">
+      <div className="composer-dock" ref={dock}>
         <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
           {!empty && (
             <div className="suggest" role="group" aria-label="Example questions">
@@ -122,15 +162,16 @@ export function App() {
             <textarea
               ref={box} id="question" name="question" aria-label="Your question" rows={1} dir="auto" value={input} placeholder="Ask about US airports"
               onChange={(e) => { spoken.current = false; setInput(clampChars(e.target.value)); }}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(input); } }}
+              onKeyDown={(e) => { if (isSendKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) { e.preventDefault(); send(input); } }}
             />
             <div className="composer-actions">
               {mic.supported && (
                 <>
                   <button type="button" className="btn btn-ghost icon-btn" onClick={() => setHebrew(!hebrew)} title="Speech language" aria-label={`${hebrew ? "עב" : "EN"}, speech language: ${hebrew ? "Hebrew" : "English"}`}>{hebrew ? "עב" : "EN"}</button>
+                  {/* Hold to speak, with the pointer or with Space/Enter. Any way the hold can end (lift, leave, cancel, focus lost) stops listening. */}
                   <button
-                    type="button" className={`btn mic-btn${mic.listening ? " is-listening" : ""}`} aria-label="Hold to speak" title="Hold to speak" aria-pressed={mic.listening}
-                    onPointerDown={mic.start} onPointerUp={mic.stop} onPointerLeave={mic.stop}
+                    type="button" className={`btn mic-btn${mic.listening ? " is-listening" : ""}`} aria-label="Hold to speak" title="Hold to speak"
+                    onPointerDown={mic.start} onPointerUp={mic.stop} onPointerLeave={mic.stop} onPointerCancel={mic.stop} onBlur={mic.stop}
                     onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) mic.start(); }} onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") mic.stop(); }}
                   >
                     <MicIcon /><span className="wide-only">{mic.listening ? "Listening..." : "Hold to speak"}</span>
@@ -203,12 +244,20 @@ function Thinking() {
   );
 }
 
-function Exchange({ question, answer: a, voice, id: key, anchor }: Item & { id: string; voice?: ReturnType<typeof useSpeechOutput>; anchor?: React.Ref<HTMLElement> }) {
+interface ExchangeProps extends Item {
+  id: string;
+  canRead: boolean;
+  reading: boolean;
+  onToggleRead: (key: string, reply: string, lang: Answer["lang"]) => void;
+  anchor?: React.Ref<HTMLElement>;
+}
+
+/** One question and its answer. Memoised with stable props, so typing in the question box does not parse and draw every earlier answer again. */
+const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead, reading, onToggleRead, anchor }: ExchangeProps) {
   const full = rankingOf(a);
   const rows = full?.rows ?? [];
   const t = labelsFor(a.lang);
   const dir = dirFor(a.lang);
-  const reading = voice?.playing === key;
   const tokens = a.usage.inputTokens + a.usage.outputTokens;
   return (
     <article className="exchange" ref={anchor}>
@@ -218,8 +267,8 @@ function Exchange({ question, answer: a, voice, id: key, anchor }: Item & { id: 
         <div className="answer-head" dir={dir}>
           <span className="agent-mark"><PlaneIcon /></span>
           <span className="answer-who">{t.agent}</span>
-          {voice && (
-            <button type="button" className="btn btn-sm" aria-pressed={reading} onClick={() => (reading ? voice.stop() : voice.speak(a.reply, a.lang, key))}>
+          {canRead && (
+            <button type="button" className="btn btn-sm" aria-pressed={reading} onClick={() => onToggleRead(key, a.reply, a.lang)}>
               {reading ? <StopIcon /> : <SpeakerIcon />}{reading ? t.stopReading : t.readAloud}
             </button>
           )}
@@ -229,15 +278,15 @@ function Exchange({ question, answer: a, voice, id: key, anchor }: Item & { id: 
         {a.assumptions.length > 0 && (
           <div className="callout" dir={dir}>
             <h3>{t.assumptions}</h3>
-            <ul dir="auto">{a.assumptions.map((s) => <li key={s}>{s}</li>)}</ul>
+            <ul dir="auto">{a.assumptions.map((s, i) => <li key={`${i}-${s}`}>{s}</li>)}</ul>
           </div>
         )}
         {a.sources.length > 0 && (
           <div className="sources-block" dir={dir}>
             <h3>{t.sources}</h3>
             <ul className="sources">
-              {a.sources.map((s) => (
-                <li key={s.url ?? s.source} dir="auto">
+              {a.sources.map((s, i) => (
+                <li key={`${i}-${s.url ?? s.source}`} dir="auto">
                   {s.url?.startsWith("https://") ? <a href={s.url} target="_blank" rel="noreferrer">{s.source}</a> : s.source}
                   {s.dataThrough && <>, {t.dataThrough} {s.dataThrough}</>}
                 </li>
@@ -286,4 +335,4 @@ function Exchange({ question, answer: a, voice, id: key, anchor }: Item & { id: 
       </section>
     </article>
   );
-}
+});

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
-import { MAX_MESSAGE_CHARS } from "../../src/limits.js";
-import { askError, charCount, clampChars } from "../../web/src/ask.js";
+import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
+import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError } from "../../web/src/ask.js";
+import { viewOf } from "../../web/src/view.js";
 import { dirFor, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
 import { hasSummary, weightNote } from "../../web/src/rerank.js";
@@ -81,5 +82,34 @@ describe("summary tiles", () => {
     expect(hasSummary([row(50), row(40)])).toBe(false);
     expect(hasSummary([row(50), row(40), row(null)])).toBe(false);
     expect(hasSummary([row(50), row(40), row(30)])).toBe(true);
+  });
+});
+
+describe("send key", () => {
+  it("Enter sends, Shift+Enter does not", () => {
+    expect(isSendKey({ key: "Enter", shiftKey: false })).toBe(true);
+    expect(isSendKey({ key: "Enter", shiftKey: true })).toBe(false);
+    expect(isSendKey({ key: "a", shiftKey: false })).toBe(false);
+  });
+  it("Enter that confirms an input-method candidate does not send (Safari reports it only as keyCode 229)", () => {
+    expect(isSendKey({ key: "Enter", shiftKey: false, isComposing: true, keyCode: 13 })).toBe(false);
+    expect(isSendKey({ key: "Enter", shiftKey: false, isComposing: false, keyCode: 229 })).toBe(false);
+    expect(isSendKey({ key: "Enter", shiftKey: false, isComposing: false, keyCode: 13 })).toBe(true);
+  });
+});
+
+describe("request errors", () => {
+  it("a timeout and an offline network get plain words; our own errors keep theirs", () => {
+    expect(requestError(new DOMException("signal timed out", "TimeoutError"))).toBe(`No answer after ${CLIENT_TIMEOUT_MS / 1000} seconds. Try again.`);
+    expect(requestError(new TypeError("Failed to fetch"))).toMatch(/Could not reach the server/);
+    expect(requestError(new Error("Message is too long (max 1000 characters)"))).toBe("Message is too long (max 1000 characters)");
+    expect(requestError("boom")).toBe("Something went wrong");
+  });
+  it("the page waits longer than the server's own limit", () => expect(CLIENT_TIMEOUT_MS).toBeGreaterThan(REQUEST_TIMEOUT_MS));
+});
+
+describe("view from the hash", () => {
+  it("only #/evals and #/admin leave the ask page", () => {
+    expect([viewOf(""), viewOf("#/"), viewOf("#question"), viewOf("#/evals"), viewOf("#/admin?x=1")]).toEqual(["ask", "ask", "ask", "evals", "admin"]);
   });
 });
