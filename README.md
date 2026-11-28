@@ -12,15 +12,17 @@ Five decisions:
 2. **The ranking is a deterministic score.** Percentiles within the FAA hub class, weights in one config file, a
    multiplier only from verified constraints, a confidence and a range. 402 airports, 398 scored.
    ([DESIGN 4](DESIGN.md#4-scoring-methodology))
-3. **The model reaches data only through 6 typed, read-only tools.** Fixed SQL, schema-checked arguments, sources and
-   assumptions in every result.
-4. **A number guard checks the final text.** Any figure not in this turn's tool results or the user's message blocks the
-   answer: one rewrite, then the next model, then a code-only data reply. A wrong number never reaches the analyst.
+3. **The model reaches data only through 6 typed, read-only tools.** Five run fixed SQL, the sixth is `calculate`;
+   schema-checked arguments, assumptions and sources in every result.
+4. **A number guard checks the final text.** Any figure not in this turn's tool results, the user's message or a short
+   reference list blocks the answer: one rewrite, then the next model, then a code-only data reply. It fails closed, but
+   it checks values, not units or meaning.
    ([docs/number-guard.md](docs/number-guard.md))
-5. **The model was picked by evals, with the rule written before the run.** Three candidates, a cross-family judge,
+5. **The model was picked by evals, with the rule written before the run.** Three candidates (the third, Qwen on Groq, failed the guard gate and ran only 5 of 8 cases), a cross-family judge,
    hand-label calibration. ([DESIGN 6](DESIGN.md#6-model-selection-and-evaluation))
 
-Results (all in [evals/results/final](evals/results/final), shown on the live "How it was tested" page):
+Results (all in [evals/results/final](evals/results/final); all but the core set are also on the live "How it was
+tested" page):
 
 | | |
 |---|---|
@@ -30,7 +32,7 @@ Results (all in [evals/results/final](evals/results/final), shown on the live "H
 | Judge vs hand labels | 5 of 6 |
 | Tests | about 770 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
 
-Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs), a single-vendor live chain (a full Gemini
+Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs for two models; core and red-team run once), a single-vendor live chain (a full Gemini
 outage gives the data reply), and judgement weights that are not backtested. ([DESIGN 8](DESIGN.md#8-known-limits-and-next-steps))
 
 ## What this is

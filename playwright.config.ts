@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Browser tests of the production build (`npm run e2e`): three engines at eight widths, plus three device presets.
+// Browser tests of the production build (`npm run e2e`): three engines at nine widths, plus three device presets.
 // They are not part of `npm run check`: they need the browsers (`npx playwright install`) and, on their first run, fetch the map tiles from OpenFreeMap (kept in e2e/.tiles and reused after that).
 const PORT = Number(process.env.E2E_PORT ?? 4173);
 
