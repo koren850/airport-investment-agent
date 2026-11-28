@@ -29,15 +29,28 @@ const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.lat, a.lon, a.hub
   a.runway_count AS runways, a.longest_runway_ft
 FROM airport a`;
 
-// Names people use that the LIKE search would get wrong.
-const ALIASES = new Map([
-  ["la", "LAX"],
-  ["l.a.", "LAX"],
-  ["santa ana", "SNA"],
-  ["anchorage", "ANC"],
-]);
-/** The airport an alias stands for, or undefined. */
-export const aliasOf = (text: string): string | undefined => ALIASES.get(text.toLowerCase());
+// City names that mean one airport, checked by hand: names the LIKE search would get wrong, and the ones every data tool takes in place of a code.
+// Only these: a city with two airports to choose from (Portland, Springfield) is never guessed.
+const ALIASES: [name: string, iata: string][] = [
+  ["LA", "LAX"],
+  ["L.A.", "LAX"],
+  ["Los Angeles", "LAX"],
+  ["Santa Ana", "SNA"],
+  ["Orange County", "SNA"],
+  ["Anchorage", "ANC"],
+];
+const ALIAS_CODES = new Map(ALIASES.map(([name, iata]) => [name.toLowerCase(), iata]));
+/** The names above as the tool descriptions list them: "'LA', 'L.A.', 'Los Angeles', ...". */
+export const ALIAS_NAMES = ALIASES.map(([name]) => `'${name}'`).join(", ");
+/** The airport an alias stands for ("Santa Ana", "santa ana airport" -> SNA), or undefined. */
+export const aliasOf = (text: string): string | undefined =>
+  ALIAS_CODES.get(
+    text
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/ (international )?airport$/, ""),
+  );
 
 // Metro areas with more than one commercial airport: the airports people mean, said out loud in `assumed`. Any other metro is not guessed.
 const BAY_AREA = ["SFO", "OAK", "SJC"];
@@ -134,7 +147,7 @@ async function sourceMeta(data: DataStore, source: string) {
 export const lookupAirport = defineTool({
   name: "lookup_airport",
   description:
-    "Find a US airport by IATA code ('SFO'), name, city or 'city state' ('Portland Maine'); it resolves names like 'Santa Ana' to codes. " +
+    "Find a US airport by IATA code ('SFO'), name, city or 'city state' ('Portland Maine'). " +
     "Returns state, region, FAA hub class, boardings (FAA enplanements) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, an estimate: " +
     "use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. " +
     "A metro area (Bay Area, New York, Washington DC, Chicago) returns all its airports.",

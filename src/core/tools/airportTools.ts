@@ -7,13 +7,13 @@ import { isInformalRegion, REGIONS, regionKey, statesOf } from "../data/regions.
 import type { DataStore } from "../data/store.js";
 import { DATA_YEAR, OTP_WINDOW_LABEL } from "../data/period.js";
 import { DELAY_TIE_POINTS, LONG_HAUL_MI, WEIGHTS, type Flag } from "../scoring/config.js";
-import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
+import { congestion, delayPairs, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { classRanks, normaliseWeights, rankAirports, scoreAirport, SORTS, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE, NOTES } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
-import { aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
+import { ALIAS_NAMES, aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
 
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
@@ -98,19 +98,42 @@ async function sources(data: DataStore, ...tables: [string, string?][]): Promise
 }
 
 // ---- inputs -----------------------------------------------------------------------------------------
-const code = z.string().trim().min(2).max(4).describe("IATA code ('SFO'), or a name that means one airport ('LA')");
-const codes = (max: number) => z.array(code).min(1).max(max);
+const code = z
+  .string()
+  .trim()
+  .min(2)
+  .max(40)
+  .describe(`IATA code ('SFO'), or one of the city names taken as one airport: ${ALIAS_NAMES}. Any other name: lookup_airport first`);
+const MAX_AIRPORTS = 10; // airports in one call
+const airportList = z.array(code).min(1).max(MAX_AIRPORTS);
 
-/** "LA" -> LAX (said out loud); anything that is not 3 letters/digits is refused before it gets near SQL. */
+/**
+ * A code, or a city name from the alias table ("Santa Ana" -> SNA, said out loud). Nothing else is guessed: any other text is refused
+ * before it gets near SQL, and the model is sent to lookup_airport, which shows every match ("Portland" has two).
+ */
 function resolveCode(raw: string, notes: string[]): string {
   const alias = aliasOf(raw);
   if (alias) notes.push(`I took ${raw} as ${alias}.`);
   const c = (alias ?? raw).toUpperCase();
   if (!/^[A-Z0-9]{3}$/.test(c))
-    throw new ToolError(`"${raw}" is not an airport code. Use a 3-letter IATA code (find one with lookup_airport).`);
+    throw new ToolError(
+      metroOf(raw)
+        ? `"${raw}" is a metro area with several airports (${metroOf(raw)!.join(", ")}). Give one of them.`
+        : `"${raw}" is not an airport code, and not a city name taken as one airport (${ALIAS_NAMES}). Find the code with lookup_airport.`,
+    );
   return c;
 }
-const resolveCodes = (list: string[], notes: string[]): string[] => list.map((raw) => resolveCode(raw, notes));
+/** A list of airports: each one resolved, a metro area ("Bay Area") opened into its airports (said out loud), and nothing twice. */
+function resolveCodes(list: string[], notes: string[]): string[] {
+  const out = list.flatMap((raw) => {
+    const metro = metroOf(raw);
+    if (metro) notes.push(`${raw} taken as its commercial airports ${metro.join(", ")}.`);
+    return metro ?? [resolveCode(raw, notes)];
+  });
+  const unique = [...new Set(out)];
+  if (unique.length > MAX_AIRPORTS) throw new ToolError(`that is ${unique.length} airports; give at most ${MAX_AIRPORTS}`);
+  return unique;
+}
 const find = (rows: MetricsRow[], c: string) => {
   const a = rows.find((r) => r.iata === c);
   if (!a) throw new ToolError(`${c} is not one of the ${rows.length} hub airports with metrics (FAA hub class L, M, S or N).`);
@@ -230,7 +253,7 @@ export const scoreAirports = defineTool({
     "Rank US hub airports as terminal-investment candidates: each row has a score 0-100 with a range, a confidence, a verdict, flags and added boardings to 2035. " +
     "A score compares an airport with its own hub class only (classRank of classSize); mixed results carry topByClass (the best of each class) and prizeNote (the leader's added boardings next to the largest in the list). " +
     "Rows also have growth (boardings 2019-2025, compound, per year), load factor (2025) and the share of departures delayed (15+ minutes, last 12 months): filter or compare the rows on these yourself. " +
-    "Filter by region, state (2 letters) or airports[] (max 10). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), " +
+    `Filter by region, state (2 letters) or airports[] (max ${MAX_AIRPORTS}). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), ` +
     "'southeast', 'west coast', 'pacific northwest', or a metro area ('Bay Area', 'New York', 'Washington DC', 'Chicago'); the result says which states or airports were used, " +
     "and `scope` how many airports are shown out of how many. " +
     "With a filter it returns every airport (up to 30). With no filter it ranks the nation, small hubs and larger: the top 5 of each hub class " +
@@ -245,7 +268,7 @@ export const scoreAirports = defineTool({
     .object({
       region: z.string().trim().max(40).optional(),
       state: z.string().trim().length(2).optional(),
-      airports: codes(10).optional(),
+      airports: airportList.optional(),
       minHub: z.enum(["L", "M", "S", "N"]).optional().describe("smallest FAA hub class to include"),
       weights: weightsInput.optional(),
       sortBy: z.enum(SORT_NAMES).default("score"),
@@ -389,13 +412,16 @@ export const scoreAirports = defineTool({
 });
 
 // ---- get_delay_stats --------------------------------------------------------------------------------
+const PAIRS_MAX_AIRPORTS = 5; // 10 pairs; a longer list would spend more tokens on pairs than on the airports themselves
 export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
-    `Delay and congestion for 1-10 airports over the last 12 months (${OTP_WINDOW_LABEL}; not for one month): flights 15+ min late, cancellations, taxi-out, ` +
+    `Delay and congestion for 1-${MAX_AIRPORTS} airports (a metro area such as 'Bay Area' counts as its airports) over the last 12 months (${OTP_WINDOW_LABEL}; not for one month): flights 15+ min late, cancellations, taxi-out, ` +
     "NAS delay minutes per arrival, a congestion index (indexOutOf100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale), " +
-    "`context` notes (caps, curfews, slots, projects; each verified or reported), `ties` (delay rates too close to rank) and `temporaryEvent` (a known one-off event, like a runway closure, inflates the window).",
-  schema: z.object({ airports: codes(10) }).strict(),
+    "`context` notes (caps, curfews, slots, projects; each verified or reported), `ties` (delay rates too close to rank) and `temporaryEvent` (a known one-off event, like a runway closure, inflates the window). " +
+    `With 2-${PAIRS_MAX_AIRPORTS} airports, \`pairs\` has the gap between every two of them, already subtracted: departures late and arrivals late in percentage points, ` +
+    "the congestion index in points, each with `tie` and `higher` (the airport with the higher value; null on a tie). Quote these gaps: no calculate call is needed.",
+  schema: z.object({ airports: airportList }).strict(),
   async run({ airports }, { data }) {
     const notes: string[] = [];
     const list = resolveCodes(airports, notes);
@@ -407,15 +433,17 @@ export const getDelayStats = defineTool({
       }),
     );
     const ties = delayTies(full, DELAY_TIE_POINTS);
+    const pairs = full.length <= PAIRS_MAX_AIRPORTS ? delayPairs(full, DELAY_TIE_POINTS) : [];
     // tiePoints is data, not only a sentence in the assumptions: the answer may then say "under 0.5 percentage points" and pass the number guard.
+    // The gaps in `pairs` are data for the same reason: "0.02 points apart" is a number the tool returned, so no calculate step is needed for it.
     // The model's copy names the index by its scale: "index 78" next to "peerCount 65" was read as "78 out of 65 hubs".
     const forModel = full.map(({ congestion: { index, peerCount, ...rest }, ...a }) => ({
       ...a,
       congestion: { indexOutOf100: index, peerHubs: peerCount, ...rest },
     }));
     return result(
-      { airports: round(forModel), ties, tiePoints: DELAY_TIE_POINTS },
-      { airports: full, ties },
+      { airports: round(forModel), ties, pairs, tiePoints: DELAY_TIE_POINTS },
+      { airports: full, ties, pairs },
       [...BASE, NOTES.delayTie, NOTES.delayRate, NOTES.congestionIndex, ...notes],
       await sources(data, ["delay_12m"], ["airport_metrics"]),
     );

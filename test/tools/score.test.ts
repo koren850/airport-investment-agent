@@ -526,6 +526,86 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(((await run(getDelayStats, { airports: ["LAX"] })) as unknown as { ties: string[] }).ties).toEqual([]);
   });
 
+  it("delay stats: two or more airports come with the gap between every two, a tie flag and the higher one; no gap for a missing index", async () => {
+    type Gap = { pointsApart: number; tie: boolean; higher: string | null };
+    type Pairs = { pairs: { airports: string[]; departuresLate?: Gap; arrivalsLate?: Gap; congestionIndex?: Gap }[] };
+    const two = (await run(getDelayStats, { airports: ["LAX", "SNA"] })) as unknown as Pairs & { full: Pairs };
+    expect(two.pairs).toEqual([
+      {
+        airports: ["LAX", "SNA"],
+        departuresLate: { pointsApart: 0.02, tie: true, higher: null }, // 20.99 and 21.01: under 0.5, so neither is "higher"
+        arrivalsLate: { pointsApart: 1.68, tie: false, higher: "LAX" },
+        congestionIndex: { pointsApart: 14, tie: false, higher: "LAX" },
+      },
+    ]);
+    expect(two.full.pairs).toEqual(two.pairs);
+    const three = (await run(getDelayStats, { airports: ["LAX", "SNA", "SFO"] })) as unknown as Pairs;
+    expect(three.pairs.map((p) => p.airports)).toEqual([
+      ["LAX", "SNA"],
+      ["LAX", "SFO"],
+      ["SNA", "SFO"],
+    ]);
+    // BGR is a non-hub: it has no congestion index, so that gap is left out and the delay gaps stay
+    const small = ((await run(getDelayStats, { airports: ["LAX", "BGR"] })) as unknown as Pairs).pairs[0]!;
+    expect(small.congestionIndex).toBeUndefined();
+    expect(small.departuresLate).toBeDefined();
+    // one airport has no pair; more than 5 would be more pairs than airports, so none are sent
+    expect(((await run(getDelayStats, { airports: ["LAX"] })) as unknown as Pairs).pairs).toEqual([]);
+    const six = { airports: ["LAX", "SNA", "SFO", "BOS", "DEN", "SEA"] };
+    expect(((await run(getDelayStats, six)) as unknown as Pairs).pairs).toEqual([]);
+    expect(((await run(getDelayStats, { airports: six.airports.slice(0, 5) })) as unknown as Pairs).pairs).toHaveLength(10);
+  });
+
+  it("the number guard takes the gaps as tool data: no calculate call is needed to quote them", async () => {
+    const { full: _full, ...forModel } = (await run(getDelayStats, { airports: ["LAX", "SNA"] })) as Record<string, unknown>;
+    const answer =
+      "Departures: 0.02 percentage points apart, a tie. Arrivals: LAX is 1.68 points higher. Index: 64 of 100 against 50, 14 points apart.";
+    expect(checkAnswer(answer, collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
+    // the same answer without `pairs`: only the tied gap is known (the `ties` sentence has it); the other two are numbers no tool returned
+    const { pairs: _pairs, ...without } = forModel;
+    expect(checkAnswer(answer, collectNumbers(dataOnly(without))).unverified).toEqual(["1.68", "14"]);
+    // a gap the tool did not return is still blocked
+    expect(checkAnswer("Arrivals are 3.4 points apart.", collectNumbers(dataOnly(forModel))).unverified).toEqual(["3.4"]);
+  });
+
+  it("a city name taken as one airport works in every data tool, and the result says what it was taken as", async () => {
+    type Delay = { airports: { airport: string }[]; assumptions: string[] };
+    const o = (await run(getDelayStats, { airports: ["LA", "Santa Ana"] })) as unknown as Delay;
+    expect(o.airports.map((a) => a.airport)).toEqual(["LAX", "SNA"]);
+    expect(o.assumptions).toEqual(expect.arrayContaining(["I took LA as LAX.", "I took Santa Ana as SNA."]));
+    const codesOf = async (airports: string[]) =>
+      ((await run(getDelayStats, { airports })) as unknown as Delay).airports.map((a) => a.airport);
+    expect(await codesOf(["Los Angeles", "Orange County"])).toEqual(["LAX", "SNA"]);
+    expect(await codesOf(["los angeles international airport", " santa  ana airport "])).toEqual(["LAX", "SNA"]);
+    expect(await codesOf(["LA", "LAX", "lax"])).toEqual(["LAX"]); // one airport named three ways is one airport
+    expect(((await run(getRouteMix, { airport: "Anchorage" })) as unknown as { airport: string }).airport).toBe("ANC");
+    expect(((await run(getUnmetDemandProxies, { airport: "Santa Ana" })) as unknown as { airport: string }).airport).toBe("SNA");
+    const ranked = (await run(scoreAirports, { airports: ["Los Angeles", "SNA"] })) as Out;
+    expect(ranked.full.rows!.map((r) => r.iata).sort()).toEqual(["LAX", "SNA"]);
+  });
+
+  it("any other name is refused, never guessed: a city with more than one airport, a name, a part of a name", async () => {
+    // Portland is PDX or PWM, Springfield is in Missouri or Illinois, and "Washington" is a state and a city
+    for (const name of ["Portland", "Springfield", "Washington", "Santa", "Los Angeles County", "John Wayne", "Boston"]) {
+      await expect(run(getDelayStats, { airports: ["LAX", name] }), name).rejects.toThrow(/is not an airport code.*lookup_airport/);
+      await expect(run(getRouteMix, { airport: name }), name).rejects.toThrow(/is not an airport code.*lookup_airport/);
+    }
+    await expect(run(getUnmetDemandProxies, { airport: "x".repeat(41) })).rejects.toThrow(); // the schema: 40 characters at most
+  });
+
+  it("a metro area: the list tool opens it into its airports and says so; a tool for one airport asks which one", async () => {
+    const o = (await run(getDelayStats, { airports: ["Bay Area", "SFO"] })) as unknown as {
+      airports: { airport: string }[];
+      assumptions: string[];
+    };
+    expect(o.airports.map((a) => a.airport)).toEqual(["SFO", "OAK", "SJC"]);
+    expect(o.assumptions).toContain("Bay Area taken as its commercial airports SFO, OAK, SJC.");
+    await expect(run(getRouteMix, { airport: "Chicago" })).rejects.toThrow('"Chicago" is a metro area with several airports (ORD, MDW)');
+    // four metro areas are 11 airports: over the limit after opening them
+    const all = { airports: ["Bay Area", "New York", "Washington DC", "Chicago"] };
+    await expect(run(getDelayStats, all)).rejects.toThrow("that is 11 airports; give at most 10");
+  });
+
   it("delay stats: SFO carries the temporary runway-closure caveat with both arrival figures; LAX has none", async () => {
     const o = (await run(getDelayStats, { airports: ["SFO", "LAX"] })) as unknown as {
       airports: { temporaryEvent?: { arrDelayPctFullWindow: number; arrDelayPctOutsideEvent: number } }[];

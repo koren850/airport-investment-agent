@@ -32,6 +32,22 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
     expect(r.assumed).toBe("LA taken as LAX");
   });
 
+  it('"Los Angeles" and "Orange County" are taken as LAX and SNA and say so', async () => {
+    const la = await lookup("Los Angeles");
+    expect(codes(la)).toEqual(["LAX"]);
+    expect(la.assumed).toBe("Los Angeles taken as LAX");
+    expect(codes(await lookup("Orange County"))).toEqual(["SNA"]);
+  });
+
+  it("a city with more than one airport is not narrowed to one: Portland and Springfield return every match", async () => {
+    const portland = await lookup("Portland");
+    expect(codes(portland)).toEqual(expect.arrayContaining(["PDX", "PWM"]));
+    expect(portland.assumed).toBeUndefined();
+    const springfield = await lookup("Springfield");
+    expect(codes(springfield).length).toBeGreaterThan(1);
+    expect(springfield.assumed).toBeUndefined();
+  });
+
   it("any other two-letter query is an error, never a LIKE", async () => {
     await expect(lookup("ZZ")).rejects.toThrow(/two-letter/);
   });
@@ -78,6 +94,14 @@ describe("alias and region lookups ignore prototype keys", () => {
     expect(metroOf("the Washington area")).toBeUndefined(); // the state or the city: not guessed
     expect(metroOf("the Bay Area")).toEqual(["SFO", "OAK", "SJC"]);
     expect(aliasOf("LA")).toBe("LAX");
+    // the hand-checked city names, in any case, with or without "airport"
+    for (const name of ["L.A.", "Los Angeles", "los angeles", "Los Angeles airport", "LOS ANGELES INTERNATIONAL AIRPORT"])
+      expect(aliasOf(name), name).toBe("LAX");
+    for (const name of ["Santa Ana", "Orange County", "orange county airport", "  santa   ana "]) expect(aliasOf(name), name).toBe("SNA");
+    expect(aliasOf("Anchorage")).toBe("ANC");
+    // nothing else: a city with more than one airport, a part of a name, a longer name
+    for (const name of ["Portland", "Springfield", "Washington", "Orange", "Santa", "Los", "Angeles", "Santa Ana County", "airport", "LAX"])
+      expect(aliasOf(name), name).toBeUndefined();
     expect(statesOf("New England")).toContain("MA");
   });
 

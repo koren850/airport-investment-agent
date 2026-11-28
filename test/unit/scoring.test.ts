@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CUTOFFS } from "../../src/core/scoring/config.js";
+import { delayPairs } from "../../src/core/scoring/congestion.js";
 import {
   classRanks,
   passesAirside,
@@ -235,5 +236,39 @@ describe("constraints and verdict text (DESIGN 4.3, 4.5)", () => {
     expect(r.get("A")).toEqual({ classRank: 4, classSize: 4 });
     expect(r.get("L1")).toEqual({ classRank: 1, classSize: 1 });
     expect(r.has("X")).toBe(false);
+  });
+});
+
+describe("delayPairs: the gap between two airports, with the tie rule", () => {
+  const stat = (airport: string, dep: number | undefined, arr: number | undefined, index: number | null) => {
+    const side = (del15Pct?: number) =>
+      del15Pct === undefined
+        ? undefined
+        : { flights: 1000, cancelPct: 1, del15Pct, avgDelayMin: null, avgTaxiMin: null, nasMinPerFlight: null };
+    return { airport, window: "w", months: 12, dep: side(dep), arr: side(arr), congestion: { index } };
+  };
+
+  it("under the threshold is a tie with no higher airport; at the threshold it is a gap, and the higher airport is named", () => {
+    const [pair] = delayPairs([stat("AAA", 20.0, 25.5, 60), stat("BBB", 20.49, 25.0, 60)], 0.5);
+    expect(pair).toEqual({
+      airports: ["AAA", "BBB"],
+      departuresLate: { pointsApart: 0.49, tie: true, higher: null },
+      arrivalsLate: { pointsApart: 0.5, tie: false, higher: "AAA" },
+      congestionIndex: { pointsApart: 0, tie: true, higher: null },
+    });
+  });
+
+  it("the gap is rounded to 2 decimals, never a float tail; the second airport can be the higher one", () => {
+    const [pair] = delayPairs([stat("AAA", 20.1, 0.1, 49), stat("BBB", 20.4, 0.3, 50)], 0.5);
+    expect(pair!.departuresLate).toEqual({ pointsApart: 0.3, tie: true, higher: null });
+    expect(pair!.arrivalsLate!.pointsApart).toBe(0.2);
+    expect(pair!.congestionIndex).toEqual({ pointsApart: 1, tie: false, higher: "BBB" });
+  });
+
+  it("a measure one airport lacks has no gap; every two airports are one pair, and an airport is never paired with itself", () => {
+    const [pair] = delayPairs([stat("AAA", 20, undefined, null), stat("BBB", 21, 30, 50)], 0.5);
+    expect(pair).toEqual({ airports: ["AAA", "BBB"], departuresLate: { pointsApart: 1, tie: false, higher: "BBB" } });
+    const four = [stat("AAA", 1, 1, 1), stat("BBB", 2, 2, 2), stat("AAA", 1, 1, 1), stat("CCC", 3, 3, 3)];
+    expect(delayPairs(four, 0.5).map((p) => p.airports.join("-"))).toEqual(["AAA-BBB", "AAA-CCC", "BBB-AAA", "BBB-CCC", "AAA-CCC"]);
   });
 });

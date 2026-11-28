@@ -175,6 +175,9 @@ describe("fallback: no model answered, the code picks the tool by keyword", () =
     expect(a.reply).toMatch(/Looked up without a model:\n- LAX: [\d.]+% of departures 15\+ minutes late.*\n- SNA: /);
     expect(a.events.filter((e) => e.type === "tool")).toMatchObject([{ name: "get_delay_stats", outcome: "ok" }]);
     expect((await noModel("Boston delays?")).calls).toEqual([["get_delay_stats", { airports: ["BOS"] }]]);
+    expect((await noModel("Compare Los Angeles and Orange County delays")).calls).toEqual([
+      ["get_delay_stats", { airports: ["LAX", "SNA"] }],
+    ]);
   });
 
   it("a capitalised first word is not part of the name: 'Compare Boston' and 'Is Boston' are Boston", async () => {

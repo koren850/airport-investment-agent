@@ -122,27 +122,69 @@ export async function eventCaveat(
   };
 }
 
-/** Pairs of airports whose 12-month delay rates are within DELAY_TIE_POINTS: said out loud so 20.99% vs 21.01% is not called a difference. */
+/** How far apart two airports are on one measure, in points. `higher` is null on a tie: a tie is never ranked. */
+export interface Gap {
+  pointsApart: number;
+  tie: boolean;
+  higher: string | null;
+}
+/** Two airports side by side. A measure one of them lacks (a small hub has no congestion index) is left out. */
+export interface DelayPair {
+  airports: [string, string];
+  departuresLate?: Gap;
+  arrivalsLate?: Gap;
+  congestionIndex?: Gap;
+}
+
+/** The gap between two values, rounded to 2 decimals as the values are; under `tiePoints` it is a tie. */
+function gapOf(a: string, x: number | null | undefined, b: string, y: number | null | undefined, tiePoints: number): Gap | undefined {
+  if (x === null || x === undefined || y === null || y === undefined) return undefined;
+  const pointsApart = Math.round(Math.abs(x - y) * 100) / 100;
+  const tie = pointsApart < tiePoints;
+  return { pointsApart, tie, higher: tie ? null : x > y ? a : b };
+}
+
+/** Every two different airports of a list, in list order. */
+function pairsOf<T extends { airport: string }>(stats: T[]): [T, T][] {
+  const out: [T, T][] = [];
+  for (let i = 0; i < stats.length; i++)
+    for (let j = i + 1; j < stats.length; j++) if (stats[i]!.airport !== stats[j]!.airport) out.push([stats[i]!, stats[j]!]);
+  return out;
+}
+
+/** Pairs of airports whose 12-month delay rates are within `tiePoints`: said out loud so 20.99% vs 21.01% is not called a difference. */
 export function delayTies(stats: DelayStats[], tiePoints: number): string[] {
   const out: string[] = [];
   for (const [dir, label] of [
     ["dep", "departure"],
     ["arr", "arrival"],
   ] as const)
-    for (let i = 0; i < stats.length; i++)
-      for (let j = i + 1; j < stats.length; j++) {
-        const a = stats[i]!,
-          b = stats[j]!;
-        const x = a[dir]?.del15Pct,
-          y = b[dir]?.del15Pct;
-        if (x === undefined || y === undefined || a.airport === b.airport) continue;
-        const gap = Math.round(Math.abs(x - y) * 100) / 100;
-        if (gap < tiePoints)
-          out.push(
-            `${a.airport} and ${b.airport} ${label} delay rates (${x}% and ${y}%) are ${gap} points apart, under ${tiePoints}: a tie. Do not call either airport better or worse on this measure.`,
-          );
-      }
+    for (const [a, b] of pairsOf(stats)) {
+      const x = a[dir]?.del15Pct,
+        y = b[dir]?.del15Pct;
+      const gap = gapOf(a.airport, x, b.airport, y, tiePoints);
+      if (gap?.tie)
+        out.push(
+          `${a.airport} and ${b.airport} ${label} delay rates (${x}% and ${y}%) are ${gap.pointsApart} points apart, under ${tiePoints}: a tie. Do not call either airport better or worse on this measure.`,
+        );
+    }
   return out;
+}
+
+/**
+ * For every two airports: the gap in the share of departures and of arrivals 15+ minutes late (percentage points) and in the congestion
+ * index (points of 100), each with the same tie rule as delayTies. The subtraction is done here, so the model never does it.
+ */
+export function delayPairs(stats: (DelayStats & { congestion: { index: number | null } })[], tiePoints: number): DelayPair[] {
+  return pairsOf(stats).map(([a, b]) => {
+    const gap = (x?: number | null, y?: number | null) => gapOf(a.airport, x, b.airport, y, tiePoints);
+    return {
+      airports: [a.airport, b.airport],
+      departuresLate: gap(a.dep?.del15Pct, b.dep?.del15Pct),
+      arrivalsLate: gap(a.arr?.del15Pct, b.arr?.del15Pct),
+      congestionIndex: gap(a.congestion.index, b.congestion.index),
+    };
+  });
 }
 
 export interface CongestionResult {
