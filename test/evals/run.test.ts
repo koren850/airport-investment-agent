@@ -47,6 +47,22 @@ describe("eval runner", () => {
 });
 
 describe("repeat and results files", () => {
+  it("a dropped reply is written down with the reason, so a data-mode row can be read afterwards", async () => {
+    const text = "SFO handled 99,999,999 boardings."; // not in any tool result: the guard drops it
+    const provider: LlmProvider = {
+      name: "fake", model: "fake-1",
+      async complete() {
+        return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 1, outputTokens: 1 } };
+      },
+    };
+    const env: Env = { model: "fake", waitMs: 0, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) } };
+    const [row] = await runCases(env, [CASES.find((c) => c.id === "sm-5")!]);
+    expect(row).toMatchObject({ answeredBy: "none", pass: false, rejectedReply: text });
+    expect(row!.modelFailures).toEqual(["unverified: numbers not in the tool results: 99,999,999"]);
+    const [ok] = await runCases({ ...env, deps: { ...env.deps, providers: [{ ...provider, complete: async () => ({ message: { role: "assistant", content: "hello" }, text: "hello", toolCalls: [], finish: "stop", usage: { inputTokens: 1, outputTokens: 1 } }) }] } }, [CASES.find((c) => c.id === "sm-5")!]);
+    expect(ok).not.toHaveProperty("rejectedReply");
+  });
+
   it("validates --repeat", () => {
     expect(parseRepeat("3")).toBe(3);
     expect(parseRepeat(undefined)).toBe(1);

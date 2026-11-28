@@ -36,6 +36,9 @@ export interface EvalRow {
   judge?: JudgeVerdict; // set by compare.ts when the judge has read the reply
   runs?: number; // how many times the case was run (--repeat)
   consistent?: boolean; // with --repeat: same tools, arguments and headline number every time
+  modelFailures?: string[]; // when the model did not answer: how each attempt ended ("unverified: ...", "step_limit: ...")
+  replies?: string[]; // a follow-up case: every turn's reply, in order (the earlier ones are the history the last turn was given)
+  rejectedReply?: string; // when the model did not answer: its last text, the one the agent dropped. For reading only, never published.
 }
 export interface Env {
   model: string;
@@ -70,23 +73,35 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
   };
 }
 
-interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean }
+interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean; failures: string[]; lastText: string }
 
 /** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
 export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
-  const tools: ToolRun[] = [], unverified: string[] = [];
-  let limited = false;
-  const r = await ask({ ...env.deps, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
+  const tools: ToolRun[] = [], unverified: string[] = [], failures: string[] = [];
+  let limited = false, lastText = "";
+  // The model's text is written down as it arrives: when the agent drops a reply (the guard, the step limit), this is the only place it can be read.
+  const providers = env.deps.providers.map((p): LlmProvider => ({
+    name: p.name,
+    model: p.model,
+    complete: async (req) => {
+      const turn = await p.complete(req);
+      if (turn.text.trim()) lastText = turn.text.trim();
+      return turn;
+    },
+  }));
+  const r = await ask({ ...env.deps, providers, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
     if (e.type === "guard") unverified.push(...e.unverified);
     if (e.type === "attempt" && e.outcome === "rate_limit") limited = true;
+    if (e.type === "attempt" && e.outcome !== "ok") failures.push(e.detail ?? e.outcome);
   });
-  return { r, tools, unverified, limited };
+  return { r, tools, unverified, limited, failures, lastText };
 }
 
 async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: string }> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
   let answeredBy = "none", steps = 0, tokens = 0, latencyMs = 0;
+  let dropped: { modelFailures?: string[]; rejectedReply?: string } = {};
   try {
     for (const message of c.turns) {
       let got!: Asked;
@@ -108,6 +123,7 @@ async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: st
       obs.push({ reply: r.reply, tools, unverified });
       steps += r.steps;
       answeredBy = r.provider === "none" ? "none" : `${r.provider}:${env.deps.providers[0]!.model}`;
+      dropped = r.provider === "none" ? { modelFailures: got.failures, rejectedReply: got.lastText } : {};
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -115,7 +131,7 @@ async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: st
     const g = gradeCase(c, obs);
     return row(env, c, obs, { ...g, failures: [`crashed: ${msg}`, ...g.failures] }, { answeredBy, steps, tokens, latencyMs });
   }
-  return row(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs });
+  return { ...row(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }), ...dropped };
 }
 
 function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCase>, m: { answeredBy: string; steps: number; tokens: number; latencyMs: number }) {
@@ -123,7 +139,7 @@ function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCa
   const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
   return {
     id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, ...(g.refusalHint === undefined ? {} : { refusalHint: g.refusalHint }), turns: c.turns,
-    reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply,
+    reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply, ...(obs.length > 1 ? { replies: obs.map((t) => t.reply) } : {}),
     toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })), steps: m.steps, tokens: m.tokens, latencyMs: m.latencyMs,
     signature: JSON.stringify([obs.map((t) => t.tools.map((x) => [x.name, x.input])), headlineNumber(reply)]),
   };
