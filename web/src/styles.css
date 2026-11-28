@@ -365,6 +365,28 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 
 .map { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
 .us-map { width: 100%; height: auto; max-height: 520px; background: var(--map-water); border: 1px solid var(--border); border-radius: var(--r-md); display: block; }
+/* The live map (MapLibre) lies over the SVG map, in the SVG's own box: nothing on the page moves when it fades in. */
+.map-frame { position: relative; container-type: inline-size; }
+.map-cover { position: absolute; inset: 0; direction: ltr; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--map-land); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+.map-cover.is-shown { opacity: 1; pointer-events: auto; }
+.map-host, .map-host > .map-live { position: absolute; inset: 0; } /* two classes: MapLibre's own sheet arrives later and says position: relative */
+.map.is-covered .map-svg-only { visibility: hidden; } /* the SVG's zoom switch keeps its place, so nothing under the map moves */
+.map-chips { position: absolute; left: var(--s-2); bottom: var(--s-2); display: flex; gap: var(--s-1); }
+.map-chips .btn { background: var(--surface); }
+@container (max-width: 419px) {
+  .map-chips { bottom: 22px; } /* a narrow map: the credit line takes the bottom row */
+}
+.map-live .maplibregl-ctrl.maplibregl-ctrl-attrib { font-size: 10px; line-height: 1.4; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--text-2); }
+.map-live .maplibregl-ctrl-attrib a { color: var(--text-2); }
+.map-live .maplibregl-ctrl-group { background: var(--surface); }
+.map-pop { font: 400 var(--t-sm)/1.4 var(--font); pointer-events: none; }
+.map-pop .maplibregl-popup-content { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow-2); padding: var(--s-2) var(--s-3); }
+.map-pop .maplibregl-popup-tip { display: none; }
+.map-pop-soft { color: var(--text-2); }
+.map-pop-small { color: var(--text-2); font-size: var(--t-xs); }
+@media (prefers-color-scheme: dark) {
+  .map-live .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: invert(1); }
+}
 .map-land { fill: var(--map-land); stroke: var(--map-line); }
 .map-dot .dot { fill-opacity: 0.88; stroke: var(--dot-stroke); }
 .map-dot-open { cursor: pointer; }

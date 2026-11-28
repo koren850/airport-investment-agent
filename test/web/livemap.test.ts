@@ -1,0 +1,341 @@
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { labelsFor } from "../../web/src/labels.js";
+import { createHost, type Engine, KEEP_MS, type MapClient, type MapView } from "../../web/src/mapHost.js";
+import { DOTS, GLYPHS, type Palette, styleFor, TILES } from "../../web/src/mapStyle.js";
+import {
+  ALASKA,
+  boxOf,
+  canGoLive,
+  collection,
+  dotRadius,
+  HAWAII,
+  LOAD_TIMEOUT_MS,
+  loadOutcome,
+  LOWER_48,
+  mapMode,
+  MAX_ZOOM,
+  paddingFor,
+  PUERTO_RICO,
+  radiusAt,
+  radiusExpression,
+  radiusScale,
+  type Spot,
+  spotsOf,
+  viewsOf,
+} from "../../web/src/mapView.js";
+import { overviewRows } from "../../web/src/national.js";
+import type { RankedRow } from "../../web/src/types.js";
+
+const row = (iata: string, lat?: number, lon?: number, added = 0): RankedRow =>
+  ({ iata, hub: "L", lat, lon, addedBoardingsTo2035: added, score: 50, rule: "watch" }) as RankedRow;
+const spots = (...at: [string, number, number, number?][]): Spot[] =>
+  spotsOf(at.map(([iata, lat, lon, added]) => row(iata, lat, lon, added)));
+const national = spotsOf(overviewRows(JSON.parse(readFileSync(join(import.meta.dirname, "../../web/public/overview.json"), "utf8"))));
+const newEngland = spots(["BOS", 42.36, -71.01, 900], ["PVD", 41.72, -71.43, 100], ["BTV", 44.47, -73.15, 50]);
+
+describe("live map: the view", () => {
+  it("rows without coordinates have no dot", () => {
+    expect(spotsOf([row("AAA"), row("BOS", 42.36, -71.01)]).map((s) => s.row.iata)).toEqual(["BOS"]);
+  });
+  it("the landing set opens on the lower 48, with Alaska, Hawaii and Puerto Rico one button away", () => {
+    expect(viewsOf(national)).toEqual({ home: LOWER_48, national: true, alaska: true, hawaii: true, puertoRico: true });
+    // every airport outside the lower 48 that a button promises is inside that button's box
+    for (const [iata, box] of [
+      ["ANC", ALASKA],
+      ["HNL", HAWAII],
+      ["SJU", PUERTO_RICO],
+      ["STT", PUERTO_RICO],
+    ] as const) {
+      const s = national.find((n) => n.row.iata === iata)!;
+      expect(s.lon >= box[0] && s.lon <= box[2] && s.lat >= box[1] && s.lat <= box[3], iata).toBe(true);
+    }
+  });
+  it("an answer opens on its own airports, and has no state buttons", () => {
+    const v = viewsOf(newEngland);
+    expect(v).toMatchObject({ national: false, alaska: false, hawaii: false, puertoRico: false });
+    expect(v.home).toEqual([-73.15, 41.72, -71.01, 44.47]);
+  });
+  it("an answer across Alaska and the lower 48 fits them all; twenty lower-48 airports alone are not a national set", () => {
+    expect(viewsOf(spots(["ANC", 61.17, -149.99], ["SEA", 47.45, -122.31])).home).toEqual([-149.99, 47.45, -122.31, 61.17]);
+    const lower = national.filter((s) => s.lon > -124 && s.lon < -67 && s.lat > 25 && s.lat < 49).slice(0, 25);
+    expect(viewsOf(lower).national).toBe(false);
+  });
+  it("one airport is a box of no size (the fit stops at a state's zoom), no airport is no box", () => {
+    expect(boxOf(spots(["HNL", 21.32, -157.92]))).toEqual([-157.92, 21.32, -157.92, 21.32]);
+    expect(boxOf([])).toBeUndefined();
+    expect(viewsOf([]).home).toBeUndefined();
+  });
+  it("Guam counts as far west, so a box with it spans the Pacific and not the globe", () => {
+    const box = boxOf(spots(["GUM", 13.48, 144.8], ["HNL", 21.32, -157.92]))!;
+    expect(box[0]).toBeCloseTo(-215.2);
+    expect(box[2] - box[0]).toBeLessThan(180);
+  });
+  it("a narrow map keeps two rows free at the bottom: the view buttons and the credit line", () => {
+    expect(paddingFor(324).bottom).toBeGreaterThan(paddingFor(480).bottom);
+    expect(paddingFor(1000)).toEqual(paddingFor(480));
+  });
+});
+
+describe("live map: the dots", () => {
+  it("the radius follows the square root of the added boardings, as on the SVG map", () => {
+    expect(dotRadius(0, 100)).toBe(3);
+    expect(dotRadius(undefined, 100)).toBe(3);
+    expect(dotRadius(100, 100)).toBe(14);
+    expect(dotRadius(25, 100)).toBe(8.5);
+    expect(dotRadius(-5, 100)).toBe(3);
+  });
+  it("dots shrink with the width of the map, between two limits", () => {
+    expect(radiusScale(960)).toBe(1);
+    expect(radiusScale(2000)).toBe(1);
+    expect(radiusScale(480)).toBe(0.5);
+    expect(radiusScale(324)).toBe(0.42);
+    expect(radiusScale(0)).toBe(0.42);
+  });
+  it("dots grow with the zoom, far less than the map: 16 times the map is twice the dot", () => {
+    expect(radiusAt(10, 7.3, 960) / radiusAt(10, 3.3, 960)).toBeCloseTo(2);
+    expect(radiusAt(14, 3.3, 480)).toBeCloseTo(7); // the lower 48 on half a desktop: what the SVG map draws
+    expect(radiusAt(3, 1.9, 324)).toBe(1.5); // a phone: the smallest dot stays visible
+    expect(radiusAt(14, 1.9, 324)).toBeLessThan(5); // and the largest does not crowd the map
+  });
+  it("the expression MapLibre gets says the same as radiusAt", () => {
+    const e = radiusExpression(480) as [string, [string, number], [string], number, unknown[], number, unknown[]];
+    expect(e.slice(0, 3)).toEqual(["interpolate", ["exponential", 2 ** 0.25], ["zoom"]]);
+    for (const [zoom, stop] of [
+      [e[3], e[4]],
+      [e[5], e[6]],
+    ] as [number, [string, number, [string, unknown, number]]][]) {
+      expect(stop[0]).toBe("max");
+      expect(Math.max(stop[1], 10 * stop[2][2])).toBeCloseTo(radiusAt(10, zoom, 480));
+    }
+    expect(e[5]).toBe(MAX_ZOOM);
+  });
+  it("big dots come first, so small ones are drawn on top; each carries its group", () => {
+    const fc = collection(newEngland);
+    expect(fc.features.map((f) => f.properties!.iata)).toEqual(["BOS", "PVD", "BTV"]);
+    expect(fc.features[0]!.properties).toEqual({ iata: "BOS", group: "watch", r: 14 });
+    expect(fc.features[0]!.geometry).toEqual({ type: "Point", coordinates: [-71.01, 42.36] });
+  });
+});
+
+describe("live map: when the SVG map stays", () => {
+  it("?map=svg keeps the SVG map; anything else tries the live map", () => {
+    expect(mapMode("?map=svg")).toBe("svg");
+    expect(mapMode("?x=1&map=svg")).toBe("svg");
+    expect(mapMode("")).toBe("live");
+    expect(mapMode("?map=libre")).toBe("live");
+    expect(mapMode("?map=SVG")).toBe("live");
+  });
+  it("no WebGL, no live map", () => {
+    expect(canGoLive({ mode: "live", webgl: true })).toBe(true);
+    expect(canGoLive({ mode: "live", webgl: false })).toBe(false);
+    expect(canGoLive({ mode: "svg", webgl: true })).toBe(false);
+  });
+  it("the live map is shown at its first idle, and given up on an error or after the time limit", () => {
+    expect(loadOutcome({ idle: false, error: false, elapsedMs: 100 })).toBe("wait");
+    expect(loadOutcome({ idle: true, error: false, elapsedMs: 100 })).toBe("show");
+    expect(loadOutcome({ idle: true, error: false, elapsedMs: LOAD_TIMEOUT_MS + 1 })).toBe("show");
+    expect(loadOutcome({ idle: false, error: false, elapsedMs: LOAD_TIMEOUT_MS })).toBe("fallback");
+    expect(loadOutcome({ idle: true, error: true, elapsedMs: 100 })).toBe("fallback");
+    expect(LOAD_TIMEOUT_MS).toBe(4000);
+  });
+});
+
+describe("live map: the style", () => {
+  const palette: Palette = {
+    land: "#dfe4ea",
+    water: "#f1f4f8",
+    line: "#b4bcc7",
+    text: "#111111",
+    textSoft: "#555555",
+    dotStroke: "#ffffff",
+    groups: { strong: "#1a7f37", watch: "#c98600", low: "#7b8594", airside: "#7b3fa0", law: "#d1242f", other: "#aab2bd" },
+  };
+  const style = styleFor(palette, collection(newEngland), "BOS", 480);
+  it("is a valid MapLibre style", () => {
+    expect(validateStyleMin(style).map((e) => e.message)).toEqual([]);
+  });
+  it("asks OpenFreeMap for the tile index, tiles and one font only: no sprite, no second font, no name in another script", () => {
+    expect(style.sprite).toBeUndefined();
+    expect(style.glyphs).toBe(GLYPHS);
+    expect(Object.values(style.sources).flatMap((s) => ("url" in s ? [s.url] : []))).toEqual([TILES]);
+    const text = style.layers.flatMap((l) => (l.type === "symbol" ? [l.layout!] : []));
+    expect(text.length).toBeGreaterThan(3);
+    for (const layout of text) {
+      expect(layout["text-font"]).toEqual(["Noto Sans Regular"]);
+      expect(layout["text-field"]).toEqual(["coalesce", ["get", "name:en"], ["get", "name:latin"]]);
+      expect(layout["icon-image"]).toBeUndefined();
+    }
+    expect(JSON.stringify(style)).not.toMatch(/https?:\/\/(?!tiles\.openfreemap\.org\/)/);
+  });
+  it("draws the airports under the place names, in the verdict colours, with the selected one ringed", () => {
+    const ids = style.layers.map((l) => l.id);
+    expect(ids.indexOf(DOTS)).toBeGreaterThan(ids.indexOf("states"));
+    expect(ids.indexOf(DOTS)).toBeLessThan(ids.indexOf("cities-large"));
+    const dots = style.layers.find((l) => l.id === DOTS) as { paint: Record<string, unknown> };
+    expect(dots.paint["circle-color"]).toEqual(expect.arrayContaining(["strong", "#1a7f37", "law", "#d1242f"]));
+    expect(style.layers.find((l) => l.id === "airport-chosen")).toMatchObject({ filter: ["==", ["get", "iata"], "BOS"] });
+  });
+  it("the page's CSP lets the map reach OpenFreeMap, and nothing else", () => {
+    const headers = readFileSync(join(import.meta.dirname, "../../web/public/_headers"), "utf8");
+    expect(headers).toMatch(/connect-src 'self' https:\/\/tiles\.openfreemap\.org;/);
+    expect(headers).toMatch(/\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/);
+  });
+});
+
+describe("live map: one map, lent to the map on screen", () => {
+  const view = (): MapView => ({ spots: newEngland, views: viewsOf(newEngland), t: labelsFor("en") });
+  function setup(o: { usable?: boolean; show?: () => Promise<boolean>; load?: () => Promise<Engine> } = {}) {
+    const calls: string[] = [];
+    const engine: Engine = {
+      show: vi.fn(async (host) => (calls.push(`show ${(host as unknown as { id: string }).id}`), o.show ? o.show() : true)),
+      update: vi.fn(() => calls.push("update")),
+      go: vi.fn(),
+      release: vi.fn(() => calls.push("release")),
+      dispose: vi.fn(() => calls.push("dispose")),
+    };
+    const timers: { run: () => void; ms: number; off: boolean }[] = [];
+    const load = vi.fn(o.load ?? (async () => engine));
+    const host = createHost({
+      load,
+      usable: () => o.usable ?? true,
+      whenIdle: () => {},
+      later: (run, ms) => {
+        const timer = { run, ms, off: false };
+        timers.push(timer);
+        return () => (timer.off = true);
+      },
+    });
+    const client = (id: string): MapClient & { on: boolean[] } => {
+      const on: boolean[] = [];
+      return { host: { id } as unknown as HTMLElement, view: view(), shown: (now) => on.push(now), on };
+    };
+    return { host, engine, load, calls, timers, client };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("the engine is fetched once, and the map on screen gets it", async () => {
+    const { host, load, client, calls } = setup();
+    const a = client("a");
+    host.add(a);
+    void host.start();
+    void host.start();
+    host.visible(a, true);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["show a"]);
+    expect(a.on).toEqual([true]);
+  });
+  it("a newer map on screen takes the live map over; when it leaves, the one before gets it back", async () => {
+    const { host, client, calls } = setup();
+    const [a, b] = [client("a"), client("b")];
+    host.add(a);
+    host.add(b);
+    host.visible(a, true);
+    await settle();
+    host.visible(b, true);
+    await settle();
+    expect(a.on).toEqual([true, false]);
+    expect(b.on).toEqual([true]);
+    host.visible(b, false);
+    await settle();
+    expect(calls).toEqual(["show a", "show b", "show a"]);
+    expect(a.on).toEqual([true, false, true]);
+    host.visible(a, false); // nothing on screen: the last owner keeps the map
+    await settle();
+    expect(host.owner()).toBe(a);
+  });
+  it("only the owner's changes reach the engine", async () => {
+    const { host, client, engine } = setup();
+    const [a, b] = [client("a"), client("b")];
+    host.add(a);
+    host.add(b);
+    host.visible(a, true);
+    await settle();
+    host.changed(b);
+    host.go(b, LOWER_48);
+    expect(engine.update).not.toHaveBeenCalled();
+    expect(engine.go).not.toHaveBeenCalled();
+    host.changed(a);
+    host.go(a, LOWER_48);
+    expect(engine.update).toHaveBeenCalledWith(a.view);
+    expect(engine.go).toHaveBeenCalledWith(LOWER_48);
+  });
+  it("?map=svg or no WebGL: the engine is never fetched", async () => {
+    const { host, load, client } = setup({ usable: false });
+    const a = client("a");
+    host.add(a);
+    host.visible(a, true);
+    await settle();
+    expect(load).not.toHaveBeenCalled();
+    expect(a.on).toEqual([]);
+  });
+  it("a chunk that does not arrive, or a map that does not draw in time, leaves the SVG map for good", async () => {
+    const lost = setup({ load: () => Promise.reject(new Error("offline")) });
+    const a = lost.client("a");
+    lost.host.add(a);
+    lost.host.visible(a, true);
+    await settle();
+    expect(a.on.includes(true)).toBe(false);
+    void lost.host.start();
+    expect(lost.load).toHaveBeenCalledTimes(1);
+
+    const slow = setup({ show: async () => false });
+    const [b, c] = [slow.client("b"), slow.client("c")];
+    slow.host.add(b);
+    slow.host.visible(b, true);
+    await settle();
+    expect(b.on.includes(true)).toBe(false);
+    expect(slow.calls).toEqual(["show b", "dispose"]);
+    slow.host.add(c);
+    slow.host.visible(c, true);
+    await settle();
+    expect(slow.calls).toEqual(["show b", "dispose"]);
+    expect(c.on.includes(true)).toBe(false);
+  });
+  it("a map lent on while it was still drawing is not shown on the first one", async () => {
+    let done!: (ok: boolean) => void;
+    const first = new Promise<boolean>((r) => (done = r));
+    let n = 0;
+    const { host, client } = setup({ show: () => (n++ ? Promise.resolve(true) : first) });
+    const [a, b] = [client("a"), client("b")];
+    host.add(a);
+    host.add(b);
+    host.visible(a, true);
+    await settle();
+    host.visible(b, true);
+    await settle();
+    done(false); // the first show ends late, as a failure: it no longer counts
+    await settle();
+    expect(a.on.includes(true)).toBe(false);
+    expect(b.on).toEqual([true]);
+  });
+  it("the last map gone: the live map waits for the next answer, then is disposed", async () => {
+    const { host, client, calls, timers, load } = setup();
+    const a = client("a");
+    host.add(a);
+    host.visible(a, true);
+    await settle();
+    host.remove(a);
+    await settle();
+    expect(calls).toEqual(["show a", "release"]);
+    expect(timers.map((t) => t.ms)).toEqual([KEEP_MS]);
+    const b = client("b"); // the answer arrived in time: the same map
+    host.add(b);
+    expect(timers[0]!.off).toBe(true);
+    host.visible(b, true);
+    await settle();
+    expect(calls).toEqual(["show a", "release", "show b"]);
+    expect(load).toHaveBeenCalledTimes(1);
+    host.remove(b);
+    timers.at(-1)!.run();
+    expect(calls.at(-1)).toBe("dispose");
+    const c = client("c"); // a later map builds a new one
+    host.add(c);
+    host.visible(c, true);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});

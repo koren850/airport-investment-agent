@@ -1,13 +1,13 @@
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import type { AirportMetrics } from "../../src/core/scoring/score";
+import { AirportMap } from "./AirportMap";
 import { Breakdown } from "./Breakdown";
 import { dirFor, flagText, type Labels, type Lang, labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
 import { HUB_ORDER, nationalData, nationalNow, placeInTable } from "./national";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
-import { UsMap } from "./UsMap";
 import { WeightSliders } from "./WeightSliders";
 
 const num = (n: number | undefined, na: string) => (n === undefined ? na : n.toLocaleString("en-US"));
@@ -152,7 +152,7 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
         />
       )}
       {summary && <Dashboard rows={rows} t={t} />}
-      <UsMap
+      <AirportMap
         rows={rows}
         selected={selected}
         onSelect={canRerank ? (iata) => setSelected(iata === selected ? undefined : iata) : undefined}

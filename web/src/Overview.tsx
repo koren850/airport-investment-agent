@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { AirportMap } from "./AirportMap";
 import { labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
 import { nationalData, overviewRows, topPerClass } from "./national";
 import type { RankedRow } from "./types";
-import { UsMap } from "./UsMap";
 
 const TOP = 5; // candidates listed per hub class
 const t = labelsFor("en"); // the landing page is in English: no question has set a language yet
@@ -56,7 +56,7 @@ export function Overview({ onAsk }: { onAsk: (row: RankedRow) => void }) {
         </p>
       </div>
       <div className="overview-body">
-        <UsMap
+        <AirportMap
           rows={rows}
           onSelect={(iata) => onAsk(byIata.get(iata)!)}
           t={t}
