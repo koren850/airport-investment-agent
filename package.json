@@ -1,0 +1,34 @@
+{
+  "name": "airport-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Airport Investment Intelligence Agent (home assignment)",
+  "scripts": {
+    "chat": "tsx --env-file-if-exists=.env src/cli.ts",
+    "serve": "tsx --env-file-if-exists=.env src/server.ts",
+    "eval": "tsx --env-file-if-exists=.env src/evals/run.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "data:small": "tsx scripts/fetch/airports.ts && tsx scripts/fetch/enplanements.ts && tsx scripts/fetch/taf.ts && tsx scripts/fetch/socrata.ts",
+    "data:t100": "tsx scripts/fetch/t100.ts",
+    "data:otp": "tsx scripts/fetch/otp.ts",
+    "data:all": "npm run data:small && npm run data:t100 && npm run data:otp",
+    "data:check": "tsx scripts/fetch/check.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "openai": "^7.65.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.10",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

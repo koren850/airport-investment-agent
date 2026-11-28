@@ -1,0 +1,15 @@
+node_modules
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+data/snapshot.sqlite*
+data/*.sqlite-shm
+data/*.sqlite-wal
+data/raw/
+data/*.sql
+web/dist
+.wrangler
+*.part
