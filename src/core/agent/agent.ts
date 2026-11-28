@@ -15,13 +15,14 @@ import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ModelTurn, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
 import { groupDigits } from "../format.js";
-import { detectLang, fixedReply, noModelReply, type Lang } from "../lang.js";
+import { detectLang, fixedReply, noModelReply, notFoundReply, type Lang } from "../lang.js";
 import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
+import { declinedPart } from "./declined.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
 import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
 import { answerFromCode } from "./router.js";
-import { toSpec, ToolError, type ToolDef } from "./tools.js";
+import { AirportNotFound, toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
 // Two things get one more call on the same model: a 5xx (or a stalled first call when no other model is left), and an answer the number guard blocked
@@ -73,6 +74,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     usage: { inputTokens: 0, outputTokens: 0 },
     toolCalls: [],
     allToolResults: [],
+    notFound: new Set(),
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
     minCallMs: Math.min(MIN_CALL_MS, (deps.timeoutMs ?? REQUEST_TIMEOUT_MS) / 10), // 3 s of the 45 s; a test with a short deadline keeps the proportion
     lang,
@@ -141,15 +143,25 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 
   // Every model failed: show the data the tools already returned, never an unverified text.
   // With no data to show, say what really happened: numbers I could not verify, a loop I had to stop, or no model at all.
+  // Two things the code can still say by itself come first: what the agent never answers (contact details, who runs an airport),
+  // and an airport that lookup_airport did not find.
+  const declined = declinedPart(input.message);
   let reply: string;
-  if (run.allToolResults.length) reply = `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`;
-  else if (failures.has("unverified")) reply = fixedReply("unverified", lang);
-  else if (failures.has("step_limit")) reply = fixedReply("stepLimit", lang);
+  if (declined?.whole && !run.allToolResults.length) reply = fixedReply(declined.reply, lang);
   else {
-    reply = noModelReply(lang, tried);
-    const more = await answerFromCode(input.message, (name, toolInput, keep) => runByCode(run, name, toolInput, keep));
-    if (run.allToolResults.length) reply += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
-    if (more) reply += `\n${fixedReply("noModelMore", lang)}`;
+    let body: string;
+    if (run.allToolResults.length) body = `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`;
+    else if (failures.has("unverified")) body = fixedReply("unverified", lang);
+    else if (failures.has("step_limit")) body = fixedReply("stepLimit", lang);
+    else {
+      body = noModelReply(lang, tried);
+      const more = await answerFromCode(input.message, (name, toolInput, keep) => runByCode(run, name, toolInput, keep));
+      if (run.allToolResults.length) body += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
+      if (more) body += `\n${fixedReply("noModelMore", lang)}`;
+    }
+    // Only names the user typed are repeated: a query a model made up is not.
+    const missing = [...run.notFound].filter((q) => input.message.toLowerCase().includes(q.toLowerCase())).slice(0, NOT_FOUND_MAX);
+    reply = [declined && fixedReply(declined.reply, lang), missing.length && notFoundReply(lang, missing), body].filter(Boolean).join("\n");
   }
   return {
     reply,
@@ -165,6 +177,8 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   };
 }
 
+const NOT_FOUND_MAX = 3; // airports named as not found in a data-mode reply
+
 interface Run {
   tools: Map<string, ToolDef>;
   data: DataStore;
@@ -172,6 +186,7 @@ interface Run {
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
   allToolResults: ToolResult[]; // every attempt's results: data mode shows these when no model answers
+  notFound: Set<string>; // what lookup_airport was asked for and did not find, in any attempt: data mode says so
   deadline: number; // the whole question must be done by then
   minCallMs: number; // with less time left, no new model, retry or rewrite is started
   lang: Lang;
@@ -181,7 +196,7 @@ interface Run {
 
 /**
  * A tool run by the code itself when no model answered: the input is checked against the schema like a model's, and a result that is kept
- * is recorded for data mode. The model calls may have used the whole deadline, so these database reads get a short fixed grace past it
+ * is recorded for data mode, and so is a 3-letter code that is not an airport. The model calls may have used the whole deadline, so these database reads get a short fixed grace past it
  * (LOOKUP_GRACE_MS) and stop there. Undefined when the tool is missing, refuses the input, fails or runs out of time.
  */
 async function runByCode(run: Run, name: string, input: unknown, keep: boolean): Promise<Record<string, unknown> | undefined> {
@@ -198,7 +213,9 @@ async function runByCode(run: Run, name: string, input: unknown, keep: boolean):
       run.allToolResults.push({ name, input, result });
     }
     return result;
-  } catch {
+  } catch (err) {
+    // The code tries every capitalised word as a name ("Tell"), so only a 3-letter code that is not an airport is worth telling the user.
+    if (err instanceof AirportNotFound && /^[A-Z]{3}$/.test(err.query)) run.notFound.add(err.query);
     return undefined; // not an airport, out of time, or the database failed: nothing to add
   }
 }
@@ -355,6 +372,7 @@ async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: bo
     const { full: _full, ...forModel } = out;
     return done("ok", JSON.stringify(forModel), { out });
   } catch (err) {
+    if (err instanceof AirportNotFound) run.notFound.add(err.query);
     if (!(err instanceof ToolError)) console.error("tool failed", call.name, errorMessage(err)); // a bug: the log has it, the model and the client do not
     return done("error", `Error: ${err instanceof ToolError ? err.message : "internal error"}`);
   }

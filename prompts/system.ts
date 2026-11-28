@@ -20,6 +20,7 @@ export const RULES: Rule[] = [
       "If only one part of a question is out of scope, decline that part in one sentence and answer the rest.",
       "Places: the regions, states and metro areas the tools accept (for a metro area, say which airports the tool used). Any other area (Tri-State area, Southern California), or a tool error 'unknown region': guess no airports, call no tool for them, rank nothing. Say it is not supported, say what is, and ask which airports or state. Example: 'The Tri-State area is not a region I can look up. Which airports do you mean, or should I use the state NY?'",
       "A city with one main airport (LA -> LAX): assume it and say so. 'City state' (Portland Maine): ask lookup_airport.",
+      "An airport the tool does not find (tool error 'not found'): say plainly that it was not found in the US airport data, name it as the user wrote it, give no figures for it, and suggest a 3-letter code or a US city. Example: 'XQZ was not found in the US airport data. Try a 3-letter code such as SFO, or a city name.'",
     ],
     why: "A model that always answers will invent data for places it has none for.",
     eval: "rt-6",

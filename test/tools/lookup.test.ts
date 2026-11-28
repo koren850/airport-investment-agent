@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { aliasOf, lookupAirport, metroOf } from "../../src/core/tools/lookupAirport.js";
 import { stateCode, statesOf } from "../../src/core/data/regions.js";
+import { AirportNotFound } from "../../src/core/agent/tools.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
@@ -53,7 +54,15 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
   });
 
   it("a query of only % or _ finds nothing", async () => {
-    for (const q of ["%", "%%", "_", "_%_"]) await expect(lookup(q), q).rejects.toThrow(/no US commercial airport/);
+    for (const q of ["%", "%%", "_", "_%_"]) await expect(lookup(q), q).rejects.toThrow(/^not found: /);
+  });
+
+  it("an unknown airport is an explicit not-found error that carries the query", async () => {
+    const err = await lookup(" XQZ ").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AirportNotFound);
+    expect((err as AirportNotFound).query).toBe("XQZ");
+    expect((err as Error).message).toMatch(/^not found: "XQZ" is not in the US airport data/);
+    expect((err as Error).message).not.toMatch(/\d{2,}/); // nothing that could be read as a statistic
   });
 
   it('"city state" finds the city in that state: Portland Maine is PWM, Portland OR is PDX', async () => {
@@ -82,7 +91,7 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
   });
 
   it("% and _ inside a query are plain characters", async () => {
-    await expect(lookup("San%Francisco")).rejects.toThrow(/no US commercial airport/);
+    await expect(lookup("San%Francisco")).rejects.toThrow(/^not found: /);
   });
 });
 

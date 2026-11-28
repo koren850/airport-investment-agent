@@ -7,6 +7,7 @@
 //  - REFERENCE_NUMBERS (years, scale and definitions) as plain numbers, and bare whole numbers up to SMALL_COUNT.
 // A number matches a known one when it equals it rounded the way the answer rounds ("21%" for 20.99, "5.6M" for 5,612,088);
 // "43%" also matches a fraction 0.43. Links the tools gave are skipped; any other link is checked digit by digit.
+// A runway name in the answer ("28R", "10L/28R", "Runway 4") is a name, not a number: see RUNWAY.
 //
 // Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the tool
@@ -53,6 +54,20 @@ const SPACE_B_NAME = /\b(?:gate|concourse|terminal|pier)\s+$/i; // "Gate 9 B": a
 const SPACED_SHORT = new RegExp(`^${GAP}(?:[kK]|MM?|B|[mM][nN]|[bB][nN])(?![A-Za-z])`);
 const CODE_PREFIX = /\b([A-Z]{1,3})-?$/;
 
+// A runway name in an answer: the number 1-36 with L, C or R glued to it ("28R", "1R"), a pair where at least one end has its letter
+// ("10L/28R", "4L-22R"), or the word Runway and then a number or a pair ("Runway 28", "Runways 10/28"). The letters are capitals.
+// A bare "28" is not one, and neither is anything with a %, a decimal, a thousands group or a scale word behind it ("Runway 28%",
+// "Runway 28 million", "28R%"): those are read as numbers and checked like any other.
+const RWY = "(?:0?[1-9]|[12]\\d|3[0-6])";
+const RWY_END = "(?![\\p{L}\\p{N}%]|[.,]\\d)";
+const RUNWAY = new RegExp(
+  `(?<![\\p{L}\\p{N}.,/$€£₪-])(?:${RWY}[LCR](?:[/-]${RWY}[LCR]?)?|${RWY}[/-]${RWY}[LCR])${RWY_END}` +
+    `|(?<![\\p{L}\\p{N}])(?:[Rr]unways?|RUNWAYS?|RWY|מסלול)[^\\S\\n]+${RWY}[LCR]?(?:[/-]${RWY}[LCR]?)?${RWY_END}`,
+  "gu",
+);
+/** Where the runway names of a text are: [start, end) of each. */
+const runwaySpans = (text: string): [number, number][] => [...text.matchAll(RUNWAY)].map((m) => [m.index, m.index + m[0].length]);
+
 interface Found {
   shown: string; // as written in the answer: "5,612,088", "21 %", "5.6M"
   written: string; // "5,612,088"
@@ -60,9 +75,10 @@ interface Found {
   suffix: string; // "%", "M", "million", "ft", or ""
 }
 
-/** Every number in the text, with its suffix. */
-function numbersIn(text: string): Found[] {
+/** Every number in the text, with its suffix. With `skipRunways` (an answer), the numbers inside a runway name are left out. */
+function numbersIn(text: string, skipRunways = false): Found[] {
   const out: Found[] = [];
+  const runways = skipRunways ? runwaySpans(text) : [];
   for (const m of text.matchAll(DIGITS)) {
     const written = m[0];
     const after = text.slice(m.index! + written.length);
@@ -82,6 +98,9 @@ function numbersIn(text: string): Found[] {
       scaleOf(suffix) === 1
     )
       continue;
+    // "28R", "Runway 28": a name. Only a plain number counts as one: "Runway 28 %" and "Runway 28 million" are checked.
+    const inRunway = runways.some(([from, to]) => m.index! >= from && m.index! + written.length <= to);
+    if (inRunway && /^\d{1,2}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
     const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
     const unit = isEnding ? "" : suffix;
@@ -146,7 +165,7 @@ export function checkAnswer(answer: string, known: Set<number>, knownUrls: Reado
     .replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " ") // list numbering: "1. SFO", "13. **WST**"
     .replace(URL, (link) => (knownUrls.has(bare(link)) ? " " : link)); // a quoted source link is not a claim; an invented one stays, so "https://x.com/43%" is still checked
   const unverified: string[] = [];
-  for (const n of numbersIn(text)) {
+  for (const n of numbersIn(text, true)) {
     const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
     const isReference = n.suffix !== "%" && REFERENCE.has(n.value);
     if (!isSmall && !isReference && !isDerivable(n, known)) unverified.push(n.shown.trim());

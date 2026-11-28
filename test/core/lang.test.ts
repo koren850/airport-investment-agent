@@ -25,7 +25,17 @@ describe("detectLang", () => {
 
 describe("fixedReply", () => {
   it("has the same replies in both languages, and the Hebrew one is Hebrew", () => {
-    for (const kind of ["dataMode", "outOfScope", "error", "noModel", "noModelData", "stepLimit", "unverified"] as const) {
+    for (const kind of [
+      "dataMode",
+      "outOfScope",
+      "noPeople",
+      "notFound",
+      "error",
+      "noModel",
+      "noModelData",
+      "stepLimit",
+      "unverified",
+    ] as const) {
       expect(detectLang(fixedReply(kind, "he"))).toBe("he");
       expect(detectLang(fixedReply(kind, "en"))).toBe("en");
     }

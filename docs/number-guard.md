@@ -33,6 +33,10 @@ sees the tool data as plain lines. It fails closed.
 - A spaced short scale is read ("8 M", "2 bn", "12 k", "3 MM"). A spaced "B" is billions unless the word before is gate,
   concourse, terminal or pier ("Gate 9 B"); a bare spaced "m" is metres.
 - Links the tools gave are skipped; any other link is checked digit by digit. List numbering ("1. SFO") is not a claim.
+- A runway name in the answer is a name, not a number: 1 to 36 with a capital L, C or R glued to it ("28R", "1R"), a pair
+  where at least one end has its letter ("10L/28R", "4L-22R"), or the word Runway and then a number or a pair ("Runway
+  28", "Runways 10/28"). A bare "28" is still checked, and so is anything with a %, a decimal, a thousands group or a
+  scale word behind it ("28%", "Runway 28%", "Runway 28 million"). The tool data is read as before.
 - Data dates reach the model by month only ("2026-11"), so no day of a download date has to pass as a number.
 
 ## Known limits

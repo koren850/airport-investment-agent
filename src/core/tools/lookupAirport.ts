@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, toMonth, ToolError, type SourceRef } from "../agent/tools.js";
+import { AirportNotFound, defineTool, toMonth, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
 import { cachedAll } from "../data/cache.js";
 import { divisionOf, stateCode } from "../data/regions.js";
@@ -158,11 +158,12 @@ export const lookupAirport = defineTool({
     "Find a US airport by IATA code ('SFO'), name, city or 'city state' ('Portland Maine'). " +
     "Returns state, region, FAA hub class, boardings (FAA enplanements) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, an estimate: " +
     "use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. " +
-    `A metro area (${METRO_NAMES}) returns all its airports.`,
+    `A metro area (${METRO_NAMES}) returns all its airports. ` +
+    "An airport that is not in the US data gives the error 'not found'.",
   schema: z.object({ query: z.string().min(2).max(80) }).strict(),
   async run({ query }, { data }) {
     const { matches, assumed } = await findAirports(data, query);
-    if (!matches.length) throw new ToolError(`no US commercial airport matches "${query}"`);
+    if (!matches.length) throw new AirportNotFound(query.trim());
     const enpl = await sourceMeta(data, "faa_enplanements_cy2025");
     const sources: SourceRef[] = [
       {

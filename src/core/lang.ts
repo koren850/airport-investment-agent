@@ -18,6 +18,8 @@ const REPLIES = {
     dataMode: "I could not produce a verified explanation; here is the data.",
     outOfScope:
       "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
+    noPeople: "The data does not show who runs, owns or operates an airport or an airline, and it has no names of people such as a CEO.",
+    notFound: "Not found in the US airport data: {names}. Try a 3-letter airport code (for example SFO) or a US city name.",
     error: "Something went wrong on my side. Please try again in a minute.",
     noModel:
       "None of the models answered ({tried}), so I have no explanation to give. I cover US airports: the expansion ranking by region or state, delays and congestion, long-haul share and unmet-demand signals. The basic facts of an airport do not need a model: name it by its 3-letter code (for example SFO) and I show them.",
@@ -31,6 +33,8 @@ const REPLIES = {
     dataMode: "לא הצלחתי להפיק הסבר מאומת. הנה הנתונים עצמם.",
     outOfScope:
       "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
+    noPeople: "הנתונים לא מראים מי מנהל, מפעיל או מחזיק בשדה תעופה או בחברת תעופה, ואין בהם שמות של אנשים, למשל מנכ״ל.",
+    notFound: "לא נמצא בנתוני שדות התעופה של ארה״ב: {names}. נסו קוד בן 3 אותיות (למשל SFO) או שם של עיר בארה״ב.",
     error: "משהו השתבש אצלי. נסו שוב בעוד דקה.",
     noModel:
       "אף מודל לא ענה ({tried}), ולכן אין לי הסבר לתת. אני עונה על שדות תעופה בארה״ב: דירוג להרחבה לפי אזור או מדינה, עיכובים ועומס, שיעור הטיסות הארוכות וסימנים לביקוש שלא נענה. נתוני הבסיס של שדה תעופה לא דורשים מודל: כתבו את הקוד שלו בן 3 האותיות (למשל SFO) ואציג אותם.",
@@ -45,6 +49,9 @@ export const fixedReply = (kind: keyof (typeof REPLIES)["en"], lang: Lang): stri
 
 /** The reply when no model answered: which models were tried and how each ended ("gemini-3.8-flash: rate limit"), and what still works. */
 export const noModelReply = (lang: Lang, tried: string[]): string => fixedReply("noModel", lang).replace("{tried}", tried.join("; "));
+
+/** The data-mode line for airports lookup_airport did not find, named as the user wrote them. */
+export const notFoundReply = (lang: Lang, names: string[]): string => fixedReply("notFound", lang).replace("{names}", names.join(", "));
 
 /** The first paragraph as plain text, at most `max` characters, cut at a sentence end when possible. For reading aloud or a one-line preview. */
 export function spokenSummary(answer: string, max = 280): string {

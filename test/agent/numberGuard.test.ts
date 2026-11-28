@@ -357,3 +357,51 @@ describe("the tie threshold in any unit wording (simulation Q7)", () => {
     expect(checkAnswer("They are within 0.7 percentage points.", known).unverified).toEqual(["0.7 percent"]);
   });
 });
+
+describe("number guard: runway names", () => {
+  it("a runway name is not a number: 28R, 1R, a pair, and the word Runway before it", () => {
+    for (const a of [
+      "Departures use 28R most of the day.",
+      "Runway 1R is the short one.",
+      "The parallel pair 10L/28R takes the arrivals.",
+      "Runway 4L-22R was closed.",
+      "Runways 01L/19R and 28L are in use.",
+      "Runway 28 is the long one.",
+      "runway 10/28 is the crosswind runway.",
+      "RWY 36C is closed; so is **28R**.",
+      "מסלול 28R סגור.",
+    ])
+      expect(unverified(a), a).toEqual([]);
+  });
+
+  it("no hole: the same digits as a plain number are still checked", () => {
+    expect(unverified("Delays were 28.")).toEqual(["28"]);
+    expect(unverified("Delays were 28%.")).toEqual(["28%"]);
+    expect(unverified("About 28 flights were late.")).toEqual(["28"]);
+    expect(unverified("The pair 10/28 was used.")).toEqual(["28"]); // no letter and no "Runway": two numbers (10 is a small count)
+  });
+
+  it("no hole: a runway shape with a %, a scale, a decimal or more digits is a number", () => {
+    expect(unverified("Runway 28% of the time.")).toEqual(["28%"]);
+    expect(unverified("Runway 28 % of the time.")).toEqual(["28 %"]);
+    expect(unverified("Runway 28 million boardings.")).toEqual(["28 million"]);
+    expect(unverified("Runway 28.5 is odd.")).toEqual(["28.5"]);
+    expect(unverified("Runway 28,500 is odd.")).toEqual(["28,500"]);
+    expect(unverified("28R% is odd.")).toEqual(["28R"]);
+    expect(unverified("A share of 128R.")).toEqual(["128R"]);
+    expect(unverified("It cost $28R.")).toEqual(["28R"]);
+  });
+
+  it("only 1 to 36 with a capital L, C or R is a runway", () => {
+    expect(unverified("Runway 37R does not exist.")).toEqual(["37R"]);
+    expect(unverified("Runway 99 does not exist.")).toEqual(["99"]);
+    expect(unverified("It took 28r.")).toEqual(["28r"]);
+    expect(unverified("It took 28X.")).toEqual(["28X"]);
+    expect(unverified("It took 28Rs.")).toEqual(["28Rs"]);
+  });
+
+  it("needs no tool data to pass, and the data side is read as before", () => {
+    expect(checkAnswer("Runway 28R was closed.", new Set()).ok).toBe(true);
+    expect(checkAnswer("Delays were 28%.", collectNumbers(["closed: 10L/28R"])).unverified).toEqual([]); // known limit, unchanged: a 28 in the data is a 28
+  });
+});
