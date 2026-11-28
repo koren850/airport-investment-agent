@@ -151,6 +151,11 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("15% were cancelled")).toEqual(["15%"]);
   });
 
+  it("digits inside a link in a note are not data", () => {
+    const seen = collectNumbers(["11,369,865 passengers (https://example.org/news/2026/01/22/statistics-100-years) against 12.2M"]);
+    expect([seen.has(11_369_865), seen.has(12.2), seen.has(22), seen.has(100), seen.has(1)]).toEqual([true, true, false, false, false]);
+  });
+
   // The four wrong claims from the review, after a get_delay_stats call on LAX and SNA (real data).
   const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
   it("catches invented delay numbers after get_delay_stats LAX/SNA", async () => {

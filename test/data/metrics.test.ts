@@ -48,26 +48,26 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(u.peerGap.classMedianRatio).toBeCloseTo(1.04, 3);
   });
 
-  it("G12 SNA live: 96.4% of the 2025 cap binds; 0.5 x 0.9 x 0.85 = 0.3825, score 19, constrained by law (never airside)", () => {
+  it("G12 SNA live: 93.2% of the 2026-2030 cap is cap_near; 0.75 x 0.9 x 0.85 = 0.574, score 29, constrained by law (never airside)", () => {
     const r = scoreAirport(get(live, "SNA"));
-    expect(get(live, "SNA").facts).toMatchObject({ capUtil: 0.964, curfew: true });
-    expect(r.flags).toEqual(["cap_binds", "short_runway", "curfew"]);
+    expect(get(live, "SNA").facts).toMatchObject({ capUtil: 0.932, curfew: true });
+    expect(r.flags).toEqual(["cap_near", "short_runway", "curfew"]);
     expect(r.reported).toEqual([]);
-    expect(r.multiplier).toBeCloseTo(0.3825, 6);
-    expect(r).toMatchObject({ score: 19, opportunityType: "constrained-by-law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" });
+    expect(r.multiplier).toBeCloseTo(0.57375, 6);
+    expect(r).toMatchObject({ score: 29, opportunityType: "constrained-by-law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" });
   });
 
-  it("the SNA cap ratio is 2025 passengers over the 2025 cap (11.8M); against the 2026-2030 caps it would be cap_near", () => {
+  it("the SNA cap ratio is 2025 passengers over the cap in force now (12.2M, 2026-2030); 0.91 against the conditional 12.5M, 0.96 against the 2025 cap", () => {
     const passengers2025 = 11_369_865;
-    expect(Math.round((1000 * passengers2025) / 11_800_000) / 1000).toBe(0.964);
-    expect((passengers2025 / 12_200_000).toFixed(2)).toBe("0.93");
+    expect(Math.round((1000 * passengers2025) / 12_200_000) / 1000).toBe(0.932);
     expect((passengers2025 / 12_500_000).toFixed(2)).toBe("0.91");
+    expect((passengers2025 / 11_800_000).toFixed(2)).toBe("0.96");
   });
 
   it("SNA with the same rows unverified: cap and curfew are only reported, so only the short runway counts (0.85, score 43)", () => {
     const r = scoreAirport(get(asReported, "SNA"));
     expect(r.multiplier).toBe(0.85);
-    expect(r.reported).toEqual(expect.arrayContaining(["cap_binds", "curfew"]));
+    expect(r.reported).toEqual(expect.arrayContaining(["cap_near", "curfew"]));
     expect(r).toMatchObject({ score: 43, opportunityType: "terminal" });
   });
 

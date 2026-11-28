@@ -81,11 +81,13 @@ export function dataOnly(result: unknown): string[] {
   return values;
 }
 
+const URL = /https?:\/\/\S+/g;
+
 /** All numbers in the given texts (tool values, the user's question), as positive values. "12.5M" in a note counts as 12.5 and as 12,500,000. */
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
   for (const t of texts)
-    for (const n of numbersIn(t)) {
+    for (const n of numbersIn(t.replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
       found.add(Number(n.written.replace(/,/g, "")));
       found.add(n.value);
     }

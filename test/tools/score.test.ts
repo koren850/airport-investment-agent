@@ -194,7 +194,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const live = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT)));
     const changed = Object.keys(live).filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c])).sort();
     expect(changed).toEqual(["BOS", "DCA", "JFK", "LGA", "SNA"]);
-    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([[44, 31], [24, 18], [62, 46], [36, 27], [43, 19]]);
+    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([[44, 31], [24, 18], [62, 46], [36, 27], [43, 29]]);
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {

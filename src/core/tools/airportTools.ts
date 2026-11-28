@@ -186,7 +186,7 @@ export const getDelayStats = defineTool({
     const ties = delayTies(full, DELAY_TIE_POINTS);
     return result({ airports: round(full), ties }, { airports: full, ties }, [
       ...BASE,
-      `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference.`,
+      `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference. Ties are pairwise: A tied with B and B tied with C does not make A tied with C.`,
       "Delay rate = flights that departed or arrived 15+ minutes late / flights not cancelled. Reporting carriers only; the delay cause cannot separate runway from weather exactly.",
       "The congestion index is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
       ...notes,

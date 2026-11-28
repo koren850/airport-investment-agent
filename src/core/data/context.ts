@@ -4,6 +4,7 @@ import type { Facts } from "../scoring/score.js";
 // A row with verified: false is shown as "reported" and never changes a score. Set true only after
 // reading the primary source (sourceUrl). An airport that is not on this list may still have such a fact.
 // These facts live in code, not in the database: changing a row needs a deploy, not a data migration.
+// Notes are data for the number guard, and a lone "1" would make "100%" look verified (1 is read as a fraction): keep bare 1s out of note text.
 
 export interface ContextRow {
   iata: string;
@@ -23,17 +24,17 @@ const SFO_REPAVING = "https://www.flysfo.com/about/media/press-releases/sfo-runw
 export const SEED_CONTEXT: ContextRow[] = [
   {
     // The cap is in total passengers (MAP = million annual passengers), so the ratio uses total passengers, not boardings.
-    // 2025 passengers: https://www.ocair.com/news/2026/01/22/statistics-december-2025 (sourceUrl is the cap table).
-    // Year-consistent: 2025 traffic against the cap that applied in 2025. Against the 2026-2030 cap it would be 0.93 (12.2M) or 0.91 (12.5M).
-    iata: "SNA", field: "capUtil", value: 0.964, asOf: "2025",
+    // A forward-looking screen uses the cap in force now: 12.2M for 2026-2030, the level that applies whether or not the
+    // conditions for 12.5M are met. Numerator: the latest full year (2025). Against 12.5M it is 0.91; against the 2025 cap (11.8M) it was 0.96.
+    iata: "SNA", field: "capUtil", value: 0.932, asOf: "2026",
     sourceUrl: "https://www.ocair.com/about/administration/settlement-agreement/key-provisions-settlement-agreement", quality: "primary", verified: true,
-    note: "11,369,865 total passengers in 2025 against the 11.8M cap in force through 31 Dec 2025 = 96.4% of the cap. " +
-      "For 2026-2030 the cap is 12.2M, or 12.5M only if 11.21M was served in 2021-2025 and mitigation conditions are met: the same traffic would be 93% or 91% of it.",
+    note: "11,369,865 total passengers in 2025 (https://www.ocair.com/news/2026/01/22/statistics-december-2025) against the 12.2M cap in force for 2026-2030 = 93.2% of the cap. " +
+      "The cap is 12.5M instead only if 11.21M was served in 2021-2025 and mitigation conditions are met (then 91%). The cap in force through 2025 was 11.8M (96%).",
   },
   {
     iata: "SNA", field: "curfew", value: true, asOf: "2026",
     sourceUrl: "https://www.ocair.com/about/administration/access-noise/reports-resources/", quality: "primary", verified: true,
-    note: "commercial departures prohibited 22:00-07:00 and arrivals 23:00-07:00 (until 08:00 on Sundays)",
+    note: "commercial departures prohibited 22:00-07:00 and commercial arrivals 23:00-07:00; on Sundays both run until 08:00",
   },
   {
     iata: "BOS", field: "projectYear", value: 2023, asOf: "2023",
@@ -45,21 +46,22 @@ export const SEED_CONTEXT: ContextRow[] = [
     sourceUrl: "https://www.flysfo.com/about/airport-operations/policies-regulations/runway-constraints", quality: "primary", verified: true,
   },
   {
-    iata: "SFO", field: "note", value: "temporary: Runway 1 Right was closed for repaving from 30 Mar 2026 and expected to reopen by 29 Sep 2026; with a new FAA arrival procedure this cut arrivals from a maximum of 54 to 36 an hour, with 45-48 an hour expected after reopening", asOf: "2026-09",
+    iata: "SFO", field: "note", value: "temporary: a runway (One Right) was closed for repaving from 30 Mar 2026 and expected to reopen by 29 Sep 2026; with a new FAA arrival procedure this cut arrivals from a maximum of 54 to 36 an hour, with 45-48 an hour expected after reopening", asOf: "2026-09",
     sourceUrl: SFO_REPAVING, quality: "primary", verified: true,
   },
-  // Slot control: the FAA page names exactly these three US airports. ORD, LAX, EWR and SFO are schedule-reviewed (IATA Level 2), which is not a slot limit.
+  // Slot control: the FAA page names exactly these three US airports as the ones where it "uses runway slots to limit scheduled air traffic".
+  // ORD, LAX, EWR and SFO are named there only for "a formal schedule review and approval process" (schedule-facilitated), which is not a slot limit.
   {
     iata: "JFK", field: "slot", value: true, asOf: "2026", sourceUrl: FAA_SLOTS, quality: "primary", verified: true,
-    note: "FAA uses runway slots to limit scheduled flights (slot controlled, IATA Level 3)",
+    note: "FAA uses runway slots to limit scheduled air traffic (slot-controlled airport)",
   },
   {
     iata: "LGA", field: "slot", value: true, asOf: "2026", sourceUrl: FAA_SLOTS, quality: "primary", verified: true,
-    note: "FAA uses runway slots to limit scheduled flights (slot controlled, IATA Level 3)",
+    note: "FAA uses runway slots to limit scheduled air traffic (slot-controlled airport)",
   },
   {
     iata: "DCA", field: "slot", value: true, asOf: "2026", sourceUrl: FAA_SLOTS, quality: "primary", verified: true,
-    note: "FAA uses runway slots to limit scheduled flights (High Density Rule, 14 CFR 93.123: hourly limits on IFR operations)",
+    note: "FAA uses runway slots to limit scheduled air traffic (slot-controlled airport)",
   },
 ];
 
@@ -70,7 +72,7 @@ export const SEED_CONTEXT: ContextRow[] = [
 export interface DelayEvent { iata: string; from: number; to: number; what: string; sourceUrl: string } // from/to: yyyymm, inclusive
 export const DELAY_EVENTS: DelayEvent[] = [
   // closed 30 Mar 2026, so March (2 days affected) counts as a normal month
-  { iata: "SFO", from: 202604, to: 202609, what: "Runway 1 Right closed for repaving and a stricter FAA arrival procedure (arrivals cut from 54 to 36 an hour)", sourceUrl: SFO_REPAVING },
+  { iata: "SFO", from: 202604, to: 202609, what: "a runway closed for repaving and a stricter FAA arrival procedure (arrivals cut from 54 to 36 an hour)", sourceUrl: SFO_REPAVING },
 ];
 
 const ROW_TEXT = (r: ContextRow) => `${r.iata} ${r.field}: ${r.note ?? r.value} (${r.verified ? "verified" : "reported, not verified"}, ${r.sourceUrl})`;
