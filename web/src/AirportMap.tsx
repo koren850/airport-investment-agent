@@ -124,6 +124,11 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
       }),
     [],
   );
+  // The live map has just come in over the SVG map: an airport that is hovered in a list right now keeps its mark.
+  useEffect(() => {
+    const now = hover.get();
+    if (shown && now?.from === "list" && client.current) host.point(client.current, now.iata);
+  }, [shown]);
   useEffect(() => {
     if (shown || !refocus.current) return;
     refocus.current = false;

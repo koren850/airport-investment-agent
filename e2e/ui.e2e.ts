@@ -77,7 +77,9 @@ interface Run {
 async function check(page: Page, project: string, { width, scheme, screen, touch }: Run) {
   const seen = await watch(page);
   const issues: string[] = [];
-  await page.emulateMedia({ colorScheme: scheme });
+  // Reduced motion: the screens are measured at rest, and a flight of the live map on a software renderer, six browsers at a time,
+  // can hold a page for seconds. The motion itself is the workspace test's, further down.
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
   const mode = mapFor(screen, scheme);
   const tiles: string[] = [];
   page.on("request", (r) => r.url().includes("openfreemap") && tiles.push(r.url()));
@@ -243,24 +245,23 @@ for (const [width, height, scheme, mode] of [
   [1920, 1080, "dark", "live"],
 ] as const)
   test(`workspace: the map stays, views and the row-dot link at ${width} ${scheme} ${mode} @desktop`, async ({ page }, info) => {
+    test.setTimeout(120_000); // many steps, two of them flights of the live map
     const seen = await watch(page);
     const issues: string[] = [];
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(mode === "svg" ? "/?map=svg" : "/");
     await expect(page.locator(".overview .top-row").first()).toBeVisible();
-    const live =
-      mode === "live" &&
-      (await page
+    if (mode === "live")
+      await page
         .locator(".map-cover.is-shown")
         .waitFor({ timeout: 9000 })
-        .then(
-          () => true,
-          () => false,
-        ));
+        .catch(() => {});
+    // The live map may still come in later (a slow machine): each step asks which map is on screen now.
+    const live = async () => (await page.locator(".map-cover.is-shown").count()) > 0;
     const stageBox = () => page.locator(".stage").evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
-    const marked = async (code: string) =>
-      live ? expect(page.locator(".map-pop")).toContainText(code) : expect(page.locator(".map-tip")).toContainText(code);
+    /** The card of the marked airport: the live map's popup, or the SVG map's own. */
+    const marked = (code: string) => expect(page.locator(".map-pop, .map-tip")).toContainText(code);
 
     // Landing: a row of a top list marks its dot; a click flies there and offers the question, which is written, not sent.
     const first = page.locator(".top-row").first();
@@ -309,7 +310,7 @@ for (const [width, height, scheme, mode] of [
 
     // Row to dot, and dot to row, in the answer on show. The row is the first of a table with more rows under it.
     await chips.nth(0).click();
-    await page.waitForTimeout(live ? 1300 : 700); // the flight
+    await page.waitForTimeout(1300); // the flight
     const iata = await page.locator(".exchange.is-active .hub-table").evaluateAll((tables) =>
       tables
         .find((t) => t.querySelectorAll("tr.row").length > 2)!
@@ -320,7 +321,7 @@ for (const [width, height, scheme, mode] of [
     await row.scrollIntoViewIfNeeded();
     await row.hover();
     await marked(iata);
-    const dot = live ? page.locator(".map-pulse") : page.locator(`.us-map g[data-iata="${iata}"] .dot`);
+    const dot = (await live()) ? page.locator(".map-pulse") : page.locator(`.us-map g[data-iata="${iata}"] .dot`);
     const at = await dot.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

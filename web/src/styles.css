@@ -555,9 +555,9 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .chip:active:not(:disabled) { transform: scale(0.97); }
 .chip:disabled { opacity: 0.55; cursor: not-allowed; }
-.composer-box { display: flex; align-items: flex-end; gap: var(--s-2); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); padding: 6px; box-shadow: var(--shadow-2); transition: border-color var(--fast), box-shadow var(--med); }
+.composer-box { display: flex; align-items: flex-end; gap: var(--s-2); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--r-lg); padding: 6px; box-shadow: var(--shadow-2); transition: border-color var(--fast); }
 .composer-box:focus-within { border-color: var(--accent); box-shadow: var(--shadow-2), 0 0 0 3px var(--accent-tint); }
-.composer-box textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; padding: 8px var(--s-2); line-height: 1.45; font-size: 16px; /* 16px: iOS does not zoom the page on focus */ max-height: 168px; outline: none; }
+.composer-box textarea { flex: 1; min-width: 0; resize: none; border: 0; background: transparent; padding: 8px var(--s-2); line-height: 1.45; font-size: 16px; /* 16px: iOS does not zoom the page on focus */ max-height: min(168px, 28dvh); outline: none; } /* 28dvh: with the on-screen keyboard up the box and its button still fit */
 .composer-box textarea::placeholder { color: var(--text-3); }
 .composer-actions { display: flex; align-items: center; gap: var(--s-1); }
 .composer-actions .btn { min-height: 38px; border-radius: 11px; }
@@ -612,6 +612,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 
 /* Ranking tables: fixed layout so every hub table has the same columns; a table wider than its box scrolls sideways, with a fade on the edge that still has more. */
 .hub-block { min-width: 0; }
+/* A box that scrolls sideways takes the keyboard focus in Firefox: its ring is drawn inside, where the panel's edge cannot cut it. */
+.hub-scroll:focus-visible, .table-scroll:focus-visible, .table-card:focus-visible, pre:focus-visible { outline-offset: -3px; }
 .hub-scroll {
   overflow-x: auto;
   container-type: inline-size; /* the breakdown panel takes the width of this box, not of the (wider) table */
@@ -707,7 +709,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .map-pane { border-bottom: 1px solid var(--border); }
   /* The band gives way when the window is short (the on-screen keyboard is up): the question box always keeps its room. */
-  .map-stage { flex: none; height: clamp(0px, calc(100dvh - 420px), 42vh); animation: fade var(--med) ease both; }
+  .map-stage { flex: none; height: clamp(0px, calc(100dvh - 420px), 42vh); }
   .workspace[data-map="closed"] .map-stage { display: none; }
   .map-toggle {
     order: 2; display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 44px; padding: 0 var(--s-4); border: 0; border-top: 1px solid var(--border);
@@ -786,6 +788,12 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .composer-dock { padding-top: var(--s-2); }
   .composer-box { border-radius: var(--r-md); }
 }
+/* A very short window (a small phone with its keyboard up): only the question box is left of the composer, and the map's bar goes too. */
+@media (max-height: 420px) {
+  .composer-meta, .suggest { display: none; }
+  .composer-dock { padding-block: var(--s-2); }
+}
+
 @media (max-width: 360px) {
   .stage-nav { bottom: 38px; } /* a 320 px phone: the credit line is two rows */
 }

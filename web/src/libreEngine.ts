@@ -154,6 +154,7 @@ export function createEngine(): Engine {
     const wider = now !== width;
     width = now;
     height = high;
+    map.resize(); // only ever to a real size: a pane that is folded away or hidden (0 x 0) leaves the canvas as it was
     if (wider) radii();
     if (!moved) fit(view?.views.home, false);
   });
@@ -170,6 +171,7 @@ export function createEngine(): Engine {
       maxZoom: MAX_ZOOM,
       attributionControl: { compact: false }, // the OpenFreeMap / OpenMapTiles / OpenStreetMap credit stays open at every width
       // The map has a pane of its own and the page does not scroll past it: the wheel and one finger move the map.
+      trackResize: false, // the observer above resizes the map, and never to nothing: a 0 x 0 canvas can cost the WebGL context
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
