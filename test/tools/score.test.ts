@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SEED_CONTEXT } from "../../src/core/data/context.js";
+import { SEED_CONTEXT, seedCoverage } from "../../src/core/data/context.js";
 import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
@@ -275,7 +275,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.sensitivity.map((s) => s.sharePct)).toEqual([14.3, 10.1, 2.8]);
   });
 
-  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly twelve airports", async () => {
+  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly fifteen airports", async () => {
     const scores = (rs: ReturnType<typeof rankAirports>) =>
       Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
     const without = scores(rankAirports(await loadMetrics(data, [])));
@@ -290,14 +290,16 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(asReported).toEqual(without);
 
     expect(SEED_CONTEXT.every((r) => r.quality === "primary" && r.sourceUrl.split("/").length > 4)).toBe(true); // a page, not a home page
-    expect(SEED_CONTEXT.filter((r) => !r.verified).map((r) => r.iata)).toEqual(["BNA"]); // reported only: its page could not be read as text
+    expect(SEED_CONTEXT.filter((r) => !r.verified)).toEqual([]);
     const live = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT)));
     const changed = Object.keys(live)
       .filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c]))
       .sort();
-    expect(changed).toEqual(["BOS", "DCA", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SLC", "SNA"]);
+    expect(changed).toEqual(["BNA", "BOS", "CLT", "DCA", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SAN", "SLC", "SNA"]);
     expect(Object.fromEntries(changed.map((c) => [c, [without[c]![0], live[c]![0]]]))).toEqual({
+      BNA: [63, 44],
       BOS: [44, 31],
+      CLT: [45, 31],
       DCA: [24, 18],
       IAD: [64, 45],
       JFK: [62, 46],
@@ -307,6 +309,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
       ORF: [66, 47],
       PDX: [65, 45],
       PIT: [56, 39],
+      SAN: [43, 30],
       SLC: [52, 36],
       SNA: [43, 29],
     });
@@ -325,7 +328,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const row = (c: string) => o.rows.find((r) => r.iata === c)!;
     expect([row("BGR").classRank, row("BGR").classSize]).toEqual([2, 254]); // national place among non-hubs, not the place in New England
     expect([row("PWM").classRank, row("PWM").classSize]).toEqual([5, 79]);
-    expect([row("BOS").classRank, row("BOS").classSize]).toEqual([27, 30]);
+    expect([row("BOS").classRank, row("BOS").classSize]).toEqual([25, 30]);
     expect(o.rows.every((r) => typeof r.addedBoardingsTo2035 === "number")).toBe(true);
     expect(o.topByClass.map((t) => [t.hub, t.hubName, t.top.map((r) => r.iata)])).toEqual([
       ["L", "large", []], // BOS is airside: not a terminal opportunity
@@ -355,14 +358,33 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     );
     const one = (await run(scoreAirports, { airports: ["BGR"] })) as unknown as { prizeNote?: string };
     expect(one.prizeNote).toBeUndefined();
+
+    // a forecast can fall: the sign is written once ("-1,862", never "+-1,862"), and nobody "has the largest gain" when no one gains
+    const mixed = (await run(scoreAirports, { airports: ["FLG", "MHT"] })) as unknown as { prizeNote: string };
+    expect(mixed.prizeNote).toMatch(
+      /^FLG leads on score \(32\); its absolute prize is smaller: -1,862 boardings by 2035 vs MHT \+114,449, the largest in this list/,
+    );
+    const falling = (await run(scoreAirports, { airports: ["LBE", "PBG"] })) as unknown as { prizeNote: string };
+    expect(falling.prizeNote).toBe(
+      "PBG leads on score (37), but no airport in this list is forecast to add boardings by 2035 (PBG: -9,769).",
+    );
+    for (const o of [mixed, falling]) expect(o.prizeNote).not.toMatch(/\+-|largest forecast gain/);
   });
 
   it("score_airports says how far the hand-made list reaches: recent projects are known for a counted set of airports", async () => {
     const o = await run(scoreAirports, { region: "new-england" });
     const line = o.assumptions.find((a) => a.includes("hand-made list"))!;
-    expect(line).toContain("a hand-made list of 15 airports");
-    expect(line).toContain("17 of its 18 rows were checked against its primary source");
-    expect(line).toContain("Recent projects are known for 10 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO, IAD, ORF, BNA)");
+    expect(line).toContain("a hand-made list of 17 airports");
+    expect(line).toContain("each of its 20 rows was checked against its primary source");
+    expect(line).toContain("Recent projects are known for 12 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO, IAD, ORF, BNA, SAN, CLT)");
+    // the same counts as data in the model's copy, so the number guard lets an answer quote them (assumptions are prose: the guard does not read them)
+    const { full: _full, assumptions: _a, sources: _s, ...forModel } = o as unknown as Record<string, unknown>;
+    expect(forModel.seedCoverage).toEqual({ airports: 17, rows: 20, verified: 20, projectAirports: 12 });
+    expect(seedCoverage(SEED_CONTEXT)).toEqual(forModel.seedCoverage);
+    const guard = (text: string, src: object) => checkAnswer(text, collectNumbers(dataOnly(src))).unverified;
+    expect(guard("The hand-made list covers 17 airports in 20 rows, all 20 verified.", forModel)).toEqual([]);
+    const { seedCoverage: _c, ...without } = forModel;
+    expect(guard("The hand-made list covers 17 airports in 20 rows.", without)).not.toEqual([]);
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {

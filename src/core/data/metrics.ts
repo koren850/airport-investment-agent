@@ -16,25 +16,37 @@ export interface MetricsRow extends AirportMetrics {
   dep19?: number; dep25?: number; seats19?: number; seats25?: number;
 }
 
+/** Arrival figures on the months of a delay window that lie outside every known temporary event of one airport. Unrounded, like arrDelayPct and nasPerArr. */
+export interface OutsideEvents {
+  events: DelayEvent[]; // the airport's events that overlap the window, in date order
+  months: number; // months of the window outside all of them; 0 = the events cover the whole window
+  arrDelayPct?: number; // fraction; absent when months is 0
+  nasPerArr?: number;
+}
+
 /**
- * Arrival delay rate and NAS minutes per arrival on the months of the 12-month window that lie outside each known temporary event.
- * The scorer applies the airside flag only if its test also holds on these (score.ts). Unrounded, like arrDelayPct and nasPerArr.
+ * One query per airport: every event of that airport that overlaps the window [from, to] (yyyymm) is excluded together.
+ * Undefined when no event overlaps. Both the scorer's inputs (loadMetrics) and the caveat the tools show (congestion.ts) come from here.
  */
-async function outsideEvents(data: DataStore, events: DelayEvent[]) {
-  const out = new Map<string, { arrDelayPctOutsideEvent: number; nasPerArrOutsideEvent: number }>();
-  for (const e of events) {
-    const [r] = await cachedAll<{ pct: number | null; nas: number | null }>(
-      data,
-      "delay_outside_event",
-      `SELECT 1.0 * SUM(m.del15) / (SUM(m.flights) - SUM(m.cancelled)) pct, 1.0 * SUM(m.nas_min) / SUM(m.flights) nas
-       FROM otp_airport_month m JOIN delay_12m w ON w.airport = m.airport AND w.dir = m.dir
-       WHERE m.airport = ? AND m.dir = 'arr' AND m.year * 100 + m.month BETWEEN w.window_from AND w.window_to
-         AND m.year * 100 + m.month NOT BETWEEN ? AND ?`,
-      [e.iata, e.from, e.to],
-    );
-    if (r && r.pct !== null && r.nas !== null) out.set(e.iata, { arrDelayPctOutsideEvent: r.pct, nasPerArrOutsideEvent: r.nas });
-  }
-  return out;
+export async function delayOutsideEvents(
+  data: DataStore,
+  airport: string,
+  from: number,
+  to: number,
+  events: DelayEvent[] = DELAY_EVENTS,
+): Promise<OutsideEvents | undefined> {
+  const mine = events.filter((e) => e.iata === airport && e.from <= to && e.to >= from).sort((a, b) => a.from - b.from || a.to - b.to);
+  if (!mine.length) return undefined;
+  const [r] = await cachedAll<{ pct: number | null; nas: number | null; months: number }>(
+    data,
+    "delay_outside_events",
+    `SELECT 1.0 * SUM(del15) / (SUM(flights) - SUM(cancelled)) pct, 1.0 * SUM(nas_min) / SUM(flights) nas, COUNT(*) months
+     FROM otp_airport_month WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ? AND ?` +
+      mine.map(() => " AND year * 100 + month NOT BETWEEN ? AND ?").join(""),
+    [airport, from, to, ...mine.flatMap((e) => [e.from, e.to])],
+  );
+  const some = !!r && r.months > 0 && r.pct !== null && r.nas !== null;
+  return some ? { events: mine, months: r.months, arrDelayPct: r.pct!, nasPerArr: r.nas! } : { events: mine, months: 0 };
 }
 
 export async function loadMetrics(
@@ -43,7 +55,14 @@ export async function loadMetrics(
   events: DelayEvent[] = DELAY_EVENTS,
 ): Promise<MetricsRow[]> {
   const rows = await cachedAll<SqlRow>(data, "airport_metrics", "SELECT m.*, a.name AS name, a.state AS state, a.lat AS lat, a.lon AS lon FROM airport_metrics m JOIN airport a ON a.iata = m.iata ORDER BY m.iata");
-  const outside = await outsideEvents(data, events);
+  // The delay window is the one the 12-month figures were built on (delay_12m). Airports with an event get the outside-event figures the scorer reads.
+  const windows = await cachedAll<{ airport: string; window_from: number; window_to: number }>(data, "delay_windows", "SELECT airport, window_from, window_to FROM delay_12m WHERE dir = 'arr'");
+  const outside = new Map<string, Pick<AirportMetrics, "monthsOutsideEvent" | "arrDelayPctOutsideEvent" | "nasPerArrOutsideEvent">>();
+  for (const iata of new Set(events.map((e) => e.iata))) {
+    const w = windows.find((x) => x.airport === iata);
+    const o = w && (await delayOutsideEvents(data, iata, w.window_from, w.window_to, events));
+    if (o) outside.set(iata, { monthsOutsideEvent: o.months, arrDelayPctOutsideEvent: o.arrDelayPct, nasPerArrOutsideEvent: o.nasPerArr });
+  }
   const inputs = Object.values(PARTS).flat();
   return rows.map((r) => {
     const out: Record<string, unknown> = {};

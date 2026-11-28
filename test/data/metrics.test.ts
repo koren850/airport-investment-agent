@@ -4,10 +4,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SEED_CONTEXT } from "../../src/core/data/context.js";
+import { DELAY_EVENTS, SEED_CONTEXT, type DelayEvent } from "../../src/core/data/context.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
 import { statesOf } from "../../src/core/data/regions.js";
 import { normaliseWeights, rankAirports, scoreAirport } from "../../src/core/scoring/score.js";
+import { eventCaveat } from "../../src/core/scoring/congestion.js";
 import { unmetDemand } from "../../src/core/scoring/unmetDemand.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
@@ -97,18 +98,63 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     const noEvent = await loadMetrics(data, SEED_CONTEXT, []); // the same data read as if no event were known
     expect(scoreAirport(get(noEvent, "SFO"))).toMatchObject({ score: 42, flags: ["airside_delay"], opportunityType: "airside" });
     // only the airport with an event carries the outside-event figures
-    expect(live.filter((r) => r.arrDelayPctOutsideEvent !== undefined).map((r) => r.iata)).toEqual(["SFO"]);
+    expect(live.filter((r) => r.monthsOutsideEvent !== undefined).map((r) => [r.iata, r.monthsOutsideEvent])).toEqual([["SFO", 6]]);
     expect(get(live, "SFO").arrDelayPctOutsideEvent).toBeCloseTo(0.2464, 4);
     expect(get(live, "SFO").nasPerArrOutsideEvent).toBeCloseTo(7.14, 2);
   });
 
-  it("recent projects: a terminal opened in the last 3 years reads 'Capacity just added' (MCO 66 to 46); a reported one (BNA) and a note (DEN) change nothing", () => {
+  it("two events at one airport are excluded together, in either order; the caveat and the scorer read the same months", async () => {
+    const closure = DELAY_EVENTS.find((e) => e.iata === "SFO")!;
+    const winter: DelayEvent = { ...closure, from: 202512, to: 202601, what: "a second, made-up event" };
+    const sfoOf = async (events: DelayEvent[]) => get(await loadMetrics(data, SEED_CONTEXT, events), "SFO");
+    const [ab, ba] = [await sfoOf([closure, winter]), await sfoOf([winter, closure])];
+    // 12 months - 6 (Apr-Sep 2026) - 2 (Dec 2025, Jan 2026) = 4, whichever event is listed first
+    expect(ab.monthsOutsideEvent).toBe(4);
+    expect([ba.monthsOutsideEvent, ba.arrDelayPctOutsideEvent, ba.nasPerArrOutsideEvent]).toEqual([ab.monthsOutsideEvent, ab.arrDelayPctOutsideEvent, ab.nasPerArrOutsideEvent]);
+    expect(ab.arrDelayPctOutsideEvent).not.toBeCloseTo(get(live, "SFO").arrDelayPctOutsideEvent!, 4); // not the one-event figure
+    expect(scoreAirport(ba)).toEqual(scoreAirport(ab));
+    const c = (await eventCaveat(data, "SFO", 202510, 202609, [winter, closure]))!;
+    expect(c).toMatchObject({ monthsOutsideEvent: 4, eventMonths: "Dec 2025 - Jan 2026, Apr 2026 - Sep 2026" });
+    expect(c.arrDelayPctOutsideEvent).toBeCloseTo(ab.arrDelayPctOutsideEvent! * 100, 2);
+    expect(c.airsideThresholdsMetOutsideEvent).toBe(scoreAirport(ab).flags.includes("airside_delay"));
+  });
+
+  it("an event that covers the whole window leaves no evidence of a lasting limit: airside_event, with a caveat that says so", async () => {
+    const closure = DELAY_EVENTS.find((e) => e.iata === "SFO")!;
+    const always: DelayEvent = { ...closure, from: 202501, to: 202612 };
+    const sfo = get(await loadMetrics(data, SEED_CONTEXT, [always]), "SFO");
+    expect([sfo.monthsOutsideEvent, sfo.arrDelayPctOutsideEvent, sfo.nasPerArrOutsideEvent]).toEqual([0, undefined, undefined]);
+    expect(scoreAirport(sfo)).toMatchObject({ score: 60, flags: ["airside_event"], multiplier: 1 });
+    const c = (await eventCaveat(data, "SFO", 202510, 202609, [always]))!;
+    expect(c).toMatchObject({ monthsOutsideEvent: 0, arrDelayPctOutsideEvent: null, nasMinPerArrivalOutsideEvent: null, airsideThresholdsMetOutsideEvent: false, eventMonths: "Oct 2025 - Sep 2026" });
+    expect(c.note).toContain("The event covers the whole window, so there is no month outside it to compare with.");
+    expect(c.note).toContain("the score lists the flag as airside_event and does not apply it");
+  });
+
+  it("the caveat says what the flag does: applied, shown only, or not involved when the full window never passed the test", async () => {
+    const closure = DELAY_EVENTS.find((e) => e.iata === "SFO")!;
+    const sfo = (await eventCaveat(data, "SFO", 202510, 202609))!;
+    expect(sfo.note).toContain("On the months outside the event the airside_delay thresholds are not met, so the score lists the flag as airside_event and does not apply it.");
+    // ORD passes on the full window and without one made-up month: the flag applies
+    const ord = (await eventCaveat(data, "ORD", 202510, 202609, [{ ...closure, iata: "ORD", from: 202604, to: 202604 }]))!;
+    expect([ord.airsideThresholdsMetOutsideEvent, ord.monthsOutsideEvent]).toEqual([true, 11]);
+    expect(ord.note).toContain("still met, so the airside flag applies to the score");
+    // LAX never passes: no flag to talk about
+    const lax = (await eventCaveat(data, "LAX", 202510, 202609, [{ ...closure, iata: "LAX" }]))!;
+    expect(lax.note).toContain("not met on the full window either, so no airside flag is involved");
+    expect(lax.note).not.toContain("airside_event");
+    const laxRow = get(await loadMetrics(data, SEED_CONTEXT, [{ ...closure, iata: "LAX" }]), "LAX");
+    expect(scoreAirport(laxRow).flags).toEqual(scoreAirport(get(live, "LAX")).flags);
+  });
+
+  it("recent projects: a terminal opened in the last 3 years reads 'Capacity just added' (MCO 66 to 46); a note (DEN) changes nothing", () => {
     expect(scoreAirport(get(live, "MCO"))).toMatchObject({ score: 46, multiplier: 0.7, flags: ["recent_project"], rule: "recent_project", verdict: "Capacity just added" });
     expect(scoreAirport(get(asReported, "MCO"))).toMatchObject({ score: 66, verdict: "Strong candidate", reported: ["recent_project"] });
     // DEN's new security checkpoints are a note: processing capacity, not gates
     expect(scoreAirport(get(live, "DEN"))).toMatchObject({ score: 73, multiplier: 1, flags: [], verdict: "Strong candidate" });
     expect(get(live, "DEN").notes!.join(" ")).toContain("not counted as a recent project");
-    expect(scoreAirport(get(live, "BNA"))).toMatchObject({ score: 63, multiplier: 1, flags: ["recent_project"], reported: ["recent_project"] });
+    expect(scoreAirport(get(live, "BNA"))).toMatchObject({ score: 44, multiplier: 0.7, flags: ["recent_project"], reported: [] });
+    expect(scoreAirport(get(asReported, "BNA"))).toMatchObject({ score: 63, multiplier: 1, reported: ["recent_project"] });
   });
 
   it("small base: a tiny airport keeps a score but loses growth inputs, so confidence is below 1", () => {

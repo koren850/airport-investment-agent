@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CUTOFFS } from "../../src/core/scoring/config.js";
 import {
   classRanks,
+  passesAirside,
   percentile,
   rankAirports,
   scoreAirport,
@@ -134,19 +135,36 @@ describe("constraints and verdict text (C5, C6)", () => {
   it("T20 temporary event: the airside test must also hold outside it, or the flag is shown as airside_event with factor 1", () => {
     const sfo = (outside: Partial<AirportMetrics>): AirportMetrics => ({ ...C, hub: "L", nasPerArr: 11, arrDelayPct: 0.349, ...outside });
     // SFO: 24.64% late outside the closure, under 25%
-    expect(scoreAirport(sfo({ nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.2464 }))).toMatchObject({
+    expect(scoreAirport(sfo({ monthsOutsideEvent: 6, nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.2464 }))).toMatchObject({
       flags: ["airside_event"],
       multiplier: 1,
       opportunityType: "terminal",
     });
     // still met outside the event: the flag applies as usual
-    expect(scoreAirport(sfo({ nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.26 }))).toMatchObject({
+    expect(scoreAirport(sfo({ monthsOutsideEvent: 6, nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.26 }))).toMatchObject({
       flags: ["airside_delay"],
       multiplier: 0.7,
       rule: "airside",
     });
     // no delay problem in the full window: an event changes nothing
-    expect(scoreAirport({ ...sfo({ nasPerArrOutsideEvent: 1, arrDelayPctOutsideEvent: 0.1 }), nasPerArr: 2 }).flags).toEqual([]);
+    expect(
+      scoreAirport({ ...sfo({ monthsOutsideEvent: 6, nasPerArrOutsideEvent: 1, arrDelayPctOutsideEvent: 0.1 }), nasPerArr: 2 }).flags,
+    ).toEqual([]);
+    // the event covers the whole window: no month shows a lasting limit, so the flag is shown, not applied
+    expect(scoreAirport(sfo({ monthsOutsideEvent: 0 }))).toMatchObject({ flags: ["airside_event"], multiplier: 1 });
+    // one of the two outside figures missing: the test cannot pass on half the evidence
+    expect(scoreAirport(sfo({ monthsOutsideEvent: 6, arrDelayPctOutsideEvent: 0.4 })).flags).toEqual(["airside_event"]);
+    expect(scoreAirport(sfo({ monthsOutsideEvent: 6, nasPerArrOutsideEvent: 9 })).flags).toEqual(["airside_event"]);
+    // no event known: outside figures are not read at all
+    expect(scoreAirport(sfo({ nasPerArrOutsideEvent: 1, arrDelayPctOutsideEvent: 0.1 })).flags).toEqual(["airside_delay"]);
+    // the one test both the scorer and the tools' caveat use: both thresholds, missing fails
+    expect([
+      passesAirside(6, 0.25),
+      passesAirside(5.99, 0.25),
+      passesAirside(6, 0.2499),
+      passesAirside(undefined, 0.5),
+      passesAirside(9, undefined),
+    ]).toEqual([true, false, false, false, false]);
   });
   it("T21 carrier concentration is a flag only: the share is already in the base (carrier mix), so the multiplier stays 1", () => {
     const r = scoreAirport({ ...C, topShare: 0.7 });

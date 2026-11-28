@@ -184,25 +184,34 @@ export interface CutoffAnalysis {
  * base New England top 3 (all classes) leave the list or get another verdict, and how many large and medium hubs get another verdict.
  */
 export function analyseCutoffs(rows: MetricsRow[]): CutoffAnalysis {
-  const groups = [rows.filter(isBig), rows.filter(GROUPS[0]!.pick)];
-  const base = groups.map((g) => rank(g, WEIGHTS));
-  const tops = [base[0]!.slice(0, 10), base[1]!.slice(0, 3)];
+  const bigHubs = rows.filter(isBig);
+  const newEngland = rows.filter(GROUPS[0]!.pick);
+  const base = { big: rank(bigHubs, WEIGHTS), ne: rank(newEngland, WEIGHTS) };
+  const top = { big: base.big.slice(0, 10), ne: base.ne.slice(0, 3) };
+  /** Of `list` (base results): how many are missing from the first `list.length` places of `now`, and how many have another verdict in `now`. */
+  const compare = (list: ScoreResult[], now: ScoreResult[]) => {
+    const head = new Set(now.slice(0, list.length).map((r) => r.iata));
+    const verdictNow = new Map(now.map((r) => [r.iata, r.verdict]));
+    return {
+      replaced: list.filter((b) => !head.has(b.iata)).length,
+      newVerdict: list.filter((b) => verdictNow.get(b.iata) !== b.verdict).length,
+    };
+  };
   const out = CUTOFF_SETS.map((cs): CutoffRow => {
-    const now = groups.map((g) => rank(g, WEIGHTS, cs.cut));
-    const verdictOf = now.map((rk) => new Map(rk.map((r) => [r.iata, r.verdict])));
-    const replaced = (g: number) => tops[g]!.filter((b) => !now[g]!.slice(0, tops[g]!.length).some((r) => r.iata === b.iata)).length;
-    const newVerdict = (g: number, list: ScoreResult[]) => list.filter((b) => verdictOf[g]!.get(b.iata) !== b.verdict).length;
+    const now = { big: rank(bigHubs, WEIGHTS, cs.cut), ne: rank(newEngland, WEIGHTS, cs.cut) };
+    const top10 = compare(top.big, now.big);
+    const ne3 = compare(top.ne, now.ne);
     return {
       label: cs.label,
       value: cs.value,
-      top10Replaced: replaced(0),
-      top10Verdict: newVerdict(0, tops[0]!),
-      ne3Replaced: replaced(1),
-      ne3Verdict: newVerdict(1, tops[1]!),
-      bigVerdict: newVerdict(0, base[0]!),
+      top10Replaced: top10.replaced,
+      top10Verdict: top10.newVerdict,
+      ne3Replaced: ne3.replaced,
+      ne3Verdict: ne3.newVerdict,
+      bigVerdict: compare(base.big, now.big).newVerdict,
     };
   });
-  return { baseTop10: tops[0]!.map((r) => r.iata), baseNe3: tops[1]!.map((r) => r.iata), big: base[0]!.length, rows: out };
+  return { baseTop10: top.big.map((r) => r.iata), baseNe3: top.ne.map((r) => r.iata), big: base.big.length, rows: out };
 }
 
 export function cutoffMarkdown(a: CutoffAnalysis): string {

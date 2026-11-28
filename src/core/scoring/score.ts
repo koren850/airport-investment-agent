@@ -25,7 +25,9 @@ export interface RawMetrics extends Partial<Record<Input, number>> {
   addedEnplanements?: number; // TAF FY2035 - FY2025
   arrDelayPct?: number; // fraction, 12 months
   nasPerArr?: number; // NAS delay minutes per scheduled arrival
-  // Set only for an airport with a known temporary delay event (context.ts DELAY_EVENTS): the same two figures on the months outside it.
+  // Set only for an airport with a known temporary delay event in the window (context.ts DELAY_EVENTS):
+  // how many months of the window lie outside it (0 = none), and the same two figures on those months.
+  monthsOutsideEvent?: number;
   arrDelayPctOutsideEvent?: number;
   nasPerArrOutsideEvent?: number;
   maxRunwayFt?: number;
@@ -110,13 +112,20 @@ const FACT_OF: Partial<Record<Flag, keyof Facts>> = {
   curfew: "curfew",
 };
 
+/** C5 airside test: both thresholds must be met. A missing figure fails it. The one definition, used by the scorer and by the tools' event caveat. */
+export const passesAirside = (
+  nasPerArr: number | undefined,
+  arrDelayRate: number | undefined,
+  t: Cutoffs["airside"] = CUTOFFS.airside,
+): boolean => isNum(nasPerArr) && isNum(arrDelayRate) && nasPerArr >= t.nasMinPerArrival && arrDelayRate >= t.arrDelayRate;
+
 /** C5: which constraints apply. A flag from an unverified fact is listed but has factor 1. */
 function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
-  const airsideTest = (nas = 0, rate = 0) => nas >= cut.airside.nasMinPerArrival && rate >= cut.airside.arrDelayRate;
   const big = a.hub === "L" || a.hub === "M";
-  const airside = big && airsideTest(a.nasPerArr, a.arrDelayPct);
+  const airside = big && passesAirside(a.nasPerArr, a.arrDelayPct, cut.airside);
   // With a known temporary event in the window, the test must also hold on the months outside it; otherwise the flag is shown, not applied.
-  const lasting = a.arrDelayPctOutsideEvent === undefined || airsideTest(a.nasPerArrOutsideEvent, a.arrDelayPctOutsideEvent);
+  // No month outside the event (or a missing figure) is no evidence of a lasting limit, so the flag is not applied then either.
+  const lasting = a.monthsOutsideEvent === undefined || passesAirside(a.nasPerArrOutsideEvent, a.arrDelayPctOutsideEvent, cut.airside);
   const f = a.facts ?? {};
   const cap = f.capUtil ?? 0;
   const hits: Record<Flag, boolean> = {

@@ -43,10 +43,13 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "Terminal E modernization: four new gates (12 to 16), construction completed in summer 2023",
   },
   // Recent terminal projects. Each opening date below is stated on the airport's or authority's own page (sourceUrl), read on 2026-11-28.
-  // The year is the latest opening the source states; the flag applies for RECENT_PROJECT_YEARS after it (config.ts).
+  // What counts: new gates or a new terminal. Not a checkpoint, a lounge, a garage or a renovation.
+  // One rule for dates: projectYear is a year, so the source must give the opening year, either in a sentence or as the date stamp of a release
+  // that says the project is open. The flag applies for RECENT_PROJECT_YEARS after that year (config.ts), whatever the size of the project.
   {
+    // The Port Authority's release of 21 Oct 2025. Its .html page is drawn by script; .model.json is the same release from the same site as plain text.
     iata: "LGA", field: "projectYear", value: 2024, asOf: "2024",
-    sourceUrl: "https://www.panynj.gov/port-authority/en/press-room/press-release-archives/2025-press-releases/laguardia-airport-named-best-u-s--airport-for-the-second-consecu.html", quality: "primary", verified: true,
+    sourceUrl: "https://www.panynj.gov/port-authority/en/press-room/press-release-archives/2025-press-releases/laguardia-airport-named-best-u-s--airport-for-the-second-consecu.model.json", quality: "primary", verified: true,
     note: "new Terminal C opened in June 2022 and was completed in 2024 (the source gives the year only)",
   },
   {
@@ -70,7 +73,7 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "new main terminal started opening on 14 Aug 2024; the airport says it has double the capacity",
   },
   {
-    // A note, not a projectYear: a checkpoint is processing capacity, not gates, so it is not what recent_project means (BOS: new gates). Shown as context, factor 1.
+    // A note, not a projectYear: recent_project means new gates or a new terminal (BOS, MCI: gates; PIT, PDX: a new terminal). A security checkpoint is neither. Shown as context, factor 1.
     iata: "DEN", field: "note", value: "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; this is security processing capacity, not new gates, so it is not counted as a recent project", asOf: "2025-08",
     sourceUrl: "https://www.flydenver.com/press-release/den-celebrates-opening-of-east-security-checkpoint/", quality: "primary", verified: true,
   },
@@ -90,10 +93,21 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "a three-gate expansion of Concourse A opened (release of 17 Apr 2026)",
   },
   {
-    // Not verified: the airport's page could not be read as plain text here, and its opening date is the page's date stamp, not a sentence. Shown as "reported", factor 1.
+    // The opening date is the page's own date stamp ("Jul 8th, 2025") above "as of today, fully open": enough for a year (see the rule above).
+    // The site answers a plain curl with a bot check; the page was read through a browser-like fetch.
     iata: "BNA", field: "projectYear", value: 2025, asOf: "2025-07",
-    sourceUrl: "https://flynashville.com/news/concourse-d-extension-opens-to-passengers", quality: "primary", verified: false,
-    note: "Concourse D extension with five new gates, reported open in July 2025",
+    sourceUrl: "https://flynashville.com/news/concourse-d-extension-opens-to-passengers", quality: "primary", verified: true,
+    note: "Concourse D extension with five new gates opened in July 2025",
+  },
+  {
+    iata: "SAN", field: "projectYear", value: 2025, asOf: "2025-09",
+    sourceUrl: "https://www.san.org/news-articles/its-official-new-terminal-1-opens-at-san/", quality: "primary", verified: true,
+    note: "the first phase of the new Terminal 1 opened (release of 23 Sep 2025)",
+  },
+  {
+    iata: "CLT", field: "projectYear", value: 2024, asOf: "2024-09",
+    sourceUrl: "https://www.cltairport.com/news/stories/item/expanding-onwards-and-upwards/", quality: "primary", verified: true,
+    note: "Concourse A Expansion Phase II with 10 new gates opened on 17 Sep 2024",
   },
   {
     iata: "SFO", field: "note", value: "parallel runways are only 750 ft apart (4,300 ft is needed for side-by-side arrivals in low visibility), so arrivals drop from about 45 to about 36 an hour in poor weather", asOf: "2026",
@@ -121,7 +135,8 @@ export const SEED_CONTEXT: ContextRow[] = [
 
 /**
  * A temporary event that inflates part of the 12-month delay window. The tools show the arrival delay rate
- * with and without these months; the score itself still uses the full window.
+ * with and without these months, and the score applies the airside flag only if its test also holds without them (score.ts).
+ * An airport may have several events; all of them are excluded together.
  */
 export interface DelayEvent { iata: string; from: number; to: number; what: string; sourceUrl: string } // from/to: yyyymm, inclusive
 export const DELAY_EVENTS: DelayEvent[] = [
@@ -143,18 +158,31 @@ export function factsFor(rows: ContextRow[], iata: string): { facts: Facts; unve
   };
 }
 
+/** What the hand-made list covers, as numbers: returned as data by score_airports, so an answer may quote them. */
+export interface SeedCoverage {
+  airports: number; // airports with at least one row
+  rows: number;
+  verified: number; // rows read at their primary source
+  projectAirports: number; // airports with a recent-project row: the only ones where "no recent project" was checked
+}
+const projectAirports = (rows: ContextRow[]) => [...new Set(rows.filter((r) => r.field === "projectYear").map((r) => r.iata))];
+export const seedCoverage = (rows: ContextRow[] = SEED_CONTEXT): SeedCoverage => ({
+  airports: new Set(rows.map((r) => r.iata)).size,
+  rows: rows.length,
+  verified: rows.filter((r) => r.verified).length,
+  projectAirports: projectAirports(rows).length,
+});
+
 /**
- * One line for every ranking: what the hand-made list covers, so "no flag" is never read as "no such fact".
+ * One line for every ranking, so "no flag" is never read as "no such fact". Its numbers are the ones in seedCoverage().
  * Recent projects get their own count: the list knows them for a few airports only, and any other airport may have opened capacity too.
  */
-export function seedCoverage(rows: ContextRow[] = SEED_CONTEXT): string {
-  const airports = [...new Set(rows.map((r) => r.iata))];
-  const projects = [...new Set(rows.filter((r) => r.field === "projectYear").map((r) => r.iata))];
-  const unverified = rows.filter((r) => !r.verified).length;
+export function seedCoverageLine(rows: ContextRow[] = SEED_CONTEXT): string {
+  const c = seedCoverage(rows);
   return (
-    `Caps, curfews, slot control and recent projects come from a hand-made list of ${airports.length} airports (${airports.join(", ")}); ` +
-    (unverified ? `${rows.length - unverified} of its ${rows.length} rows were` : "each row was") +
+    `Caps, curfews, slot control and recent projects come from a hand-made list of ${c.airports} airports (${[...new Set(rows.map((r) => r.iata))].join(", ")}); ` +
+    (c.verified < c.rows ? `${c.verified} of its ${c.rows} rows were` : `each of its ${c.rows} rows was`) +
     ` checked against its primary source, and a row marked unverified is shown as "reported" and does not change a score. ` +
-    `Recent projects are known for ${projects.length} airports (${projects.join(", ")}): an airport not on the list may still have a new terminal, a cap or a curfew.`
+    `Recent projects are known for ${c.projectAirports} airports (${projectAirports(rows).join(", ")}): an airport not on the list may still have a new terminal, a cap or a curfew.`
   );
 }

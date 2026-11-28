@@ -133,14 +133,14 @@ The multiplier is the product of every flag that applies.
 
 **Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list. A row not
 marked `verified` still produces a flag and text ("reported, not verified"), but its factor is **1.0**: an unchecked
-claim can inform the reader; it cannot move a ranking. Today the list has 18 rows on 15 airports, 17 of them verified
-against a primary source, and they move 12 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
-31, LGA 36 to 19, DCA 24 to 18, and seven more through `recent_project` alone: MCO 66 to 46, IAD 64 to
+claim can inform the reader; it cannot move a ranking. Today the list has 20 rows on 17 airports, all verified
+against a primary source, and they move 15 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
+31, LGA 36 to 19, DCA 24 to 18, and ten more through `recent_project` alone: BNA 63 to 44, CLT 45 to 31, SAN 43 to 30, MCO 66 to 46, IAD 64 to
 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. The airside thresholds are judgement, set
 after looking at the data. Rows, sources and thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
 
-**Coverage is stated, not implied.** Recent projects are known for 10 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO,
-IAD, ORF, and BNA as "reported"): the large and medium hubs at the top of the national ranking were each checked on the
+**Coverage is stated, not implied.** Recent projects are known for 12 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO,
+IAD, ORF, BNA, SAN, CLT): the large and medium hubs at the top of the national ranking were each checked on the
 airport's own site. No flag on any other airport means "not checked", not "nothing opened", and every ranking says so
 in one line with these counts.
 
@@ -148,7 +148,8 @@ in one line with these counts.
 event in the window, the flag is shown as `airside_event` and its factor is 1. SFO is the live case: with the 2026
 runway closure 34.9% of arrivals are late; in the six months outside it 24.6%, under the 25% threshold. Its score is
 60 ("Watchlist"), where the full window alone gave 42 ("airside"). The margin is thin and the outside months are all
-winter, so the flag stays on the row and the tools state both figures.
+winter, so the flag stays on the row and the tools state both figures. An event that covers the whole window is
+treated the same way: with no month outside it, nothing shows a lasting limit.
 
 **Carrier concentration is counted once.** The top-airline share is already 15% of the base (carrier mix, inverted),
 so `carrier_concentration` is a label, not a multiplier. It was x0.90 before; removing it raised the 19 flagged hubs by 3
@@ -244,14 +245,14 @@ airside thresholds by a fifth either way, the verdict limits by 5 points. The ta
 | Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |
 |---|---|---|---|---|---|---|
 | x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 8/65 |
+| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 11/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 1/65 |
 | airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
 | airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 30% | 1/10 | 0/10 | 0/3 | 0/3 | 4/65 |
-| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 0/10 | 0/3 | 0/3 | 9/65 |
+| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 0/10 | 0/3 | 0/3 | 7/65 |
 | verdict limits (Strong / Watchlist) | 70 / 55 | 0/10 | 5/10 | 0/3 | 0/3 | 13/65 |
 
 Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arrivals late, verdict limits 65 / 50; production weights. Top 10 = the 65 large and medium hubs ranked together (RDU, SJU, DEN, DJT, CHS, RSW, IND, BOI, RIC, MIA); NE top 3 = New England, all hub classes (BGR, PWM, MVY). replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.
@@ -261,11 +262,11 @@ Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arriv
 members carries a flag. **Moves:** the airside thresholds decide single airports at the edge (at 4.8 NAS minutes DJT
 turns airside and leaves the top 10; at 30% late ORD is no longer airside and enters it), and the verdict limits move
 labels, not order: at 70 / 55 five of the top 10 read "Watchlist" in place of "Strong candidate". Relaxing x0.70 to
-x0.84 lifts eight flagged hubs out of "Capacity just added" or "airside". So a verdict within 5 points of a limit, or an
+x0.84 lifts eleven flagged hubs out of "Capacity just added" or "airside". So a verdict within 5 points of a limit, or an
 airside flag near a threshold, is a close call and should be read as one.
 
 **Why Bangor beats Boston.** Scores are percentiles within the hub class. BGR is second of the 254 non-hubs that have
-a score (four of the 258 in the class lack the data to be ranked); BOS is 27th of 30 large hubs, held back by airside
+a score (four of the 258 in the class lack the data to be ranked); BOS is 25th of 30 large hubs, held back by airside
 delay and a recent project (base 63.5, score 31). This is not a claim that Bangor is the bigger prize, and the tool
 result says so in data: every row carries `classRank` and `classSize` (the national place inside its hub class), a
 result that mixes classes carries `topByClass` (the best three terminal candidates of each class), and `prizeNote` sets
@@ -358,7 +359,9 @@ switch is the backstop.
   row shows its place inside its hub class and its added boardings, and `prizeNote` states the size gap.
 - **Judgement, no backtest.** Weights, the airside thresholds and the multipliers are stated as judgement; 4.8 shows
   which results depend on them.
-- **Seed list is short:** 15 airports; recent projects are known for 10. Others may have caps, curfews or recent
+- **Seed list is short:** 17 airports; recent projects are known for 12, the ones that were checked, and that is
+  the whole coverage: the other 390 airports are unchecked. The x0.70 is flat whatever the size of the project: three
+  new gates (ORF) cut a score as much as a new 40-gate terminal (MCI). Others may have caps, curfews or recent
   projects the agent does not know, and it says so with these counts. What counts as "capacity" is a judgement: new
   gates and new terminals are counted; DEN's new security checkpoints (processing capacity) and SEA's 2026 lounge and
   dining floors are not, and DEN's are shown as a note.

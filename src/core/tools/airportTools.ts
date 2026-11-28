@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineTool, toMonth, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
-import { seedCoverage } from "../data/context.js";
+import { seedCoverage, seedCoverageLine } from "../data/context.js";
 import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
@@ -48,7 +48,6 @@ const RANKING = [
   "classRank is the airport's place inside its hub class nationally under these weights (equal scores share a place), out of classSize airports with a score. Scores of different hub classes are not one scale: compare inside a class (topByClass), and use added boardings for size.",
   "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.",
 ];
-const seedLine = () => seedCoverage();
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
@@ -102,6 +101,7 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
   topShare: m.topShare,
   arrDelayPct: m.arrDelayPct,
   nasPerArr: m.nasPerArr,
+  monthsOutsideEvent: m.monthsOutsideEvent,
   arrDelayPctOutsideEvent: m.arrDelayPctOutsideEvent,
   nasPerArrOutsideEvent: m.nasPerArrOutsideEvent,
   maxRunwayFt: m.maxRunwayFt,
@@ -125,7 +125,7 @@ const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to
 const NATIONAL_ROWS = 15; // nationwide, not sorted by score: the first rows in that order
 const TOP_LIST = 3; // topByClass: terminal opportunities listed per hub class
 
-interface Pick {
+interface Candidate {
   iata: string;
   hub: string;
   score: number | null;
@@ -134,11 +134,11 @@ interface Pick {
   classRank?: number;
   addedBoardingsTo2035?: number;
 }
-const byScore = <R extends Pick>(rows: R[]) => [...rows].filter((r) => r.score !== null).sort((a, b) => b.score! - a.score!); // stable: ties keep their order
-const terminal = (r: Pick) => r.type === "terminal";
+const byScore = <R extends Candidate>(rows: R[]) => [...rows].filter((r) => r.score !== null).sort((a, b) => b.score! - a.score!); // stable: ties keep their order
+const terminal = (r: Candidate) => r.type === "terminal";
 
 /** When the result mixes hub classes: the best terminal opportunities of each class, since a score only compares inside a class. */
-function topByClass(rows: Pick[]) {
+function topByClass(rows: Candidate[]) {
   const hubs = [...new Set(rows.map((r) => r.hub))].sort((a, b) => hubRank(a) - hubRank(b));
   if (hubs.length < 2) return undefined;
   return hubs.map((hub) => ({
@@ -151,12 +151,15 @@ function topByClass(rows: Pick[]) {
 }
 
 /** One sentence on size: the score leader's forecast gain next to the largest gain in the list. A score is not a size. */
-function prizeNote(rows: Pick[]): string | undefined {
+function prizeNote(rows: Candidate[]): string | undefined {
   const leader = byScore(rows.filter(terminal))[0];
   const withGain = rows.filter((r) => r.addedBoardingsTo2035 !== undefined);
   if (!leader || leader.addedBoardingsTo2035 === undefined || withGain.length < 2) return undefined;
   const biggest = withGain.reduce((a, b) => (b.addedBoardingsTo2035! > a.addedBoardingsTo2035! ? b : a));
-  const n = (r: Pick) => `+${r.addedBoardingsTo2035!.toLocaleString("en-US")}`;
+  // signed: a forecast can fall, and "+-391" must never be written
+  const n = (r: Candidate) => `${r.addedBoardingsTo2035! > 0 ? "+" : ""}${r.addedBoardingsTo2035!.toLocaleString("en-US")}`;
+  if (biggest.addedBoardingsTo2035! <= 0)
+    return `${leader.iata} leads on score (${leader.score}), but no airport in this list is forecast to add boardings by 2035 (${leader.iata}: ${n(leader)}).`;
   if (biggest.iata === leader.iata)
     return `${leader.iata} leads on score (${leader.score}) and also has the largest forecast gain in this list: ${n(leader)} boardings by 2035.`;
   return (
@@ -290,6 +293,7 @@ export const scoreAirports = defineTool({
       rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })),
       topByClass: full.topByClass,
       prizeNote: full.prizeNote,
+      seedCoverage: seedCoverage(), // the counts in the hand-made-list line below, as data: the answer may quote them
       rowsShown: shown.length,
       rowsTotal: ranked.length,
       sortBy,
@@ -305,7 +309,7 @@ export const scoreAirports = defineTool({
     return result(
       forModel,
       full,
-      [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
+      [...BASE, ...RANKING, seedCoverageLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]),
     );
   },
