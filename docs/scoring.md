@@ -9,7 +9,7 @@ DESIGN.md; this file holds the detail behind them.
 `verified` field. An unverified row still produces a flag and text ("reported, not verified"), but its factor is
 **1.0**. An unchecked claim can inform the reader; it cannot move a ranking.
 
-**Today's state, plainly:** the list has 20 rows on 17 airports, and **all 20 are verified against a primary source** (each
+**Today's state, plainly:** the list has 24 rows on 19 airports, and **all 24 are verified against a primary source** (each
 was read at its `sourceUrl` on 28 Nov 2026):
 
 | Airport | Fact | Value | Primary source |
@@ -30,10 +30,14 @@ was read at its `sourceUrl` on 28 Nov 2026):
 | SAN | recent project | first phase of the new Terminal 1 opened (release of 23 Sep 2025) | San Diego County Regional Airport Authority, news |
 | CLT | recent project | Concourse A Expansion Phase II, 10 new gates, opened 17 Sep 2024 | Charlotte Douglas International Airport, news |
 | JFK, LGA, DCA | slot control | "The FAA uses runway slots to limit scheduled air traffic at certain capacity constrained airports", and names these three | FAA Slot Administration |
+| DAL | gate cap | federal law: gates for passenger service at Love Field "shall not exceed a maximum of 20 gates"; the airport has 20 today (city master plan briefing, 20 Aug 2025: "Limited to 20 gates with demand outpacing original forecasts"), so 20 of 20 = **100%**, `cap_binds` | Wright Amendment Reform Act of 2006, Public Law 109-352, section 5(a) (govinfo.gov); City of Dallas, Love Field Master Plan briefing |
+| LGB | slot control (city) | Municipal Code chapter 16.43: 58 air carrier flight slots a day, 41 permanent and 17 supplemental; no slot added for noise year 2024-2025, when carriers averaged 47 flights a day | City of Long Beach, memo of 9 Dec 2025, "Air Carrier Noise Budget - Noise Year 2024-2025" |
+| LGB | curfew | "All airline operations must be scheduled between 7am-10pm"; 22:00-23:00 excused for weather, air traffic or mechanical delays; fined after 23:00 | Long Beach Airport, noise abatement FAQ |
+| SAN | curfew | "a nighttime noise curfew that prohibits departures between 11:30 p.m. and 6:30 a.m." | San Diego County Regional Airport Authority, aircraft noise page |
 | SFO | note (no factor) | parallel runways 750 ft apart: about 45 arrivals an hour, about 36 in low visibility | SFO, runway constraints |
 | SFO | note (no factor) | Runway 1 Right closed from 30 Mar 2026, reopening expected by 29 Sep 2026; with a new FAA arrival procedure arrivals fell from a maximum of 54 to 36 an hour (45-48 expected after) | SFO press release, 16 Sep 2026 |
 
-So seed-list facts now move 15 scores: BNA 63 to 44, CLT 45 to 31, SAN 43 to 30, SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
+So seed-list facts now move 17 scores: DAL 35 to 17, LGB 31 to 21, BNA 63 to 44, CLT 45 to 31, SAN 43 to 27, SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
 exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
 (`src/core/data/context.ts`), not in the database.
 
@@ -62,9 +66,24 @@ note in the tool result states all three. When CY2026 passenger totals are publi
 review and approval process" (schedule-facilitated), so they get no flag.
 
 A single verified legal flag at 0.75 (`slot_controlled`, or `cap_near`) is enough for the verdict "constrained by law":
-the legal rule fires at a multiplier of 0.75 or under, the others only under 0.75 (DESIGN.md 4.5). JFK is the live case:
-`slot_controlled` alone takes it from 62 to 46 and it reads "Constrained by law", not "Low priority". A curfew alone
-(0.90) does not reach it.
+the legal rule fires when the legal flags alone multiply to 0.75 or under, the others only under 0.75 (DESIGN.md 4.5).
+JFK is the live case: `slot_controlled` alone takes it from 62 to 46 and it reads "Constrained by law", not "Low
+priority". A curfew alone (0.90) does not reach it, also next to a larger cut of another kind: SAN has a new terminal
+(x0.70) and a departure curfew (x0.90), score 27, and reads "Capacity just added", because the curfew is not what
+holds it back.
+
+**A gate cap is a cap (DAL).** `capUtil` is a ratio against a legal cap. For SNA the cap is on passengers; for Dallas
+Love Field it is on gates: federal law fixes the maximum at 20 and the airport has 20, so the ratio is 1.0 and
+`cap_binds` (x0.50) applies: 35 to 17, "Constrained by law". Passenger numbers at DAL are not capped, and the city is
+planning terminal work inside the 20 gates, so the flag says "no gate can be added", not "nothing can be built".
+
+**A local slot limit counts like an FAA one (LGB).** Long Beach's noise ordinance allocates a fixed number of daily
+air carrier flight slots (58 today, never under 41) and requires airline flights to be scheduled between 07:00 and
+22:00: `slot_controlled` and `curfew`, 0.75 x 0.90 = 0.675, 31 to 21.
+
+**Looked at and not added.** BUR's night curfew is voluntary, and SJC's (23:30-06:30) is noise-based: jets at or under
+a noise level may fly in those hours, so neither is a ban on scheduled flights. DCA's perimeter rule limits distance,
+not volume. None of them is a row.
 
 The airside thresholds were set after looking at the data: 6.0 minutes is twice the large-hub median (3.0) and 25% is
 just above the large-hub median (22.5%). That is a judgement and it is stated as one.
@@ -143,7 +162,7 @@ The table is in DESIGN.md 4.8 (`npm run sensitivity`, `scripts/sensitivity.ts`).
 `data/serving.sqlite` and fails if the table there differs, and another pins the base set to `WEIGHTS` in `config.ts`.
 
 What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top
-two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.73 and 1.00. In New England,
+two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 1.00. In New England,
 where hub classes are mixed, removing the size prior still leaves tau at 0.91, so the prior is not what drives the order
 there. (Inside one hub class the prior is a constant, so the small and medium results say almost nothing about it. The
 medium-hub 0.98 comes from the airports with a multiplier under 1: the multiplier scales the constant as well, so

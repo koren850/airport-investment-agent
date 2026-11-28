@@ -345,21 +345,41 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const changed = Object.keys(live)
       .filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c]))
       .sort();
-    expect(changed).toEqual(["BNA", "BOS", "CLT", "DCA", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SAN", "SLC", "SNA"]);
+    expect(changed).toEqual([
+      "BNA",
+      "BOS",
+      "CLT",
+      "DAL",
+      "DCA",
+      "IAD",
+      "JFK",
+      "LGA",
+      "LGB",
+      "MCI",
+      "MCO",
+      "ORF",
+      "PDX",
+      "PIT",
+      "SAN",
+      "SLC",
+      "SNA",
+    ]);
     expect(Object.fromEntries(changed.map((c) => [c, [without[c]![0], live[c]![0]]]))).toEqual({
       BNA: [63, 44],
       BOS: [44, 31],
       CLT: [45, 31],
+      DAL: [35, 17],
       DCA: [24, 18],
       IAD: [64, 45],
       JFK: [62, 46],
       LGA: [36, 19],
+      LGB: [31, 21],
       MCI: [44, 30],
       MCO: [66, 46],
       ORF: [66, 47],
       PDX: [65, 45],
       PIT: [56, 39],
-      SAN: [43, 30],
+      SAN: [43, 27],
       SLC: [52, 36],
       SNA: [43, 29],
     });
@@ -424,17 +444,20 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   it("score_airports says how far the hand-made list reaches: recent projects are known for a counted set of airports", async () => {
     const o = await run(scoreAirports, { region: "new-england" });
     const line = o.assumptions.find((a) => a.includes("hand-made list"))!;
-    expect(line).toContain("a hand-made list of 17 airports");
-    expect(line).toContain("each of its 20 rows was checked against its primary source");
+    expect(line).toContain("a hand-made list of 19 airports");
+    expect(line).toContain("each of its 24 rows was checked against its primary source");
     expect(line).toContain("Recent projects are known for 12 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO, IAD, ORF, BNA, SAN, CLT)");
     // the same counts as data in the model's copy, so the number guard lets an answer quote them (assumptions are prose: the guard does not read them)
     const { full: _full, assumptions: _a, sources: _s, ...forModel } = o as unknown as Record<string, unknown>;
-    expect(forModel.seedCoverage).toEqual({ airports: 17, rows: 20, verified: 20, projectAirports: 12 });
+    expect(forModel.seedCoverage).toEqual({ airports: 19, rows: 24, verified: 24, projectAirports: 12 });
     expect(seedCoverage(SEED_CONTEXT)).toEqual(forModel.seedCoverage);
     const guard = (text: string, src: object) => checkAnswer(text, collectNumbers(dataOnly(src))).unverified;
-    expect(guard("The hand-made list covers 17 airports in 20 rows, all 20 verified.", forModel)).toEqual([]);
-    const { seedCoverage: _c, ...without } = forModel;
-    expect(guard("The hand-made list covers 17 airports in 20 rows.", without)).not.toEqual([]);
+    expect(guard("The hand-made list covers 19 airports in 24 rows, all 24 verified.", forModel)).toEqual([]);
+    // without seedCoverage the counts are not data. One airport, so that no score or rank in the rows happens to equal a count.
+    const one = await run(scoreAirports, { airports: ["BGR"] });
+    const { full: _f1, assumptions: _a1, sources: _s1, seedCoverage: _c, ...without } = one as unknown as Record<string, unknown>;
+    expect(guard("The hand-made list covers 19 airports in 24 rows.", { ...without, seedCoverage: _c })).toEqual([]);
+    expect(guard("The hand-made list covers 19 airports in 24 rows.", without)).not.toEqual([]);
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {

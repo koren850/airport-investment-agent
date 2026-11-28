@@ -157,6 +157,18 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(scoreAirport(get(asReported, "BNA"))).toMatchObject({ score: 63, multiplier: 1, reported: ["recent_project"] });
   });
 
+  it("legal limits beyond the FAA slot list: DAL's 20-gate cap binds (35 to 17), LGB has city flight slots and night hours (31 to 21), SAN a departure curfew", () => {
+    expect(scoreAirport(get(live, "DAL"))).toMatchObject({ score: 17, multiplier: 0.5, flags: ["cap_binds", "carrier_concentration"], rule: "law" });
+    expect(scoreAirport(get(asReported, "DAL"))).toMatchObject({ score: 35, multiplier: 1, reported: ["cap_binds"], verdict: "Low priority" });
+    expect(get(live, "DAL").notes!.join(" ")).toContain("a gate cap, not a passenger cap");
+    expect(scoreAirport(get(live, "LGB"))).toMatchObject({ score: 21, flags: ["slot_controlled", "curfew", "carrier_concentration"], rule: "law" });
+    expect(scoreAirport(get(live, "LGB")).multiplier).toBeCloseTo(0.675, 3);
+    // SAN: the curfew (x0.9) is a legal flag, but the larger cut is the new terminal (x0.7). The legal flags alone do not reach 0.75, so the verdict stays "Capacity just added".
+    const san = scoreAirport(get(live, "SAN"));
+    expect(san).toMatchObject({ score: 27, flags: ["recent_project", "curfew"], rule: "recent_project", verdict: "Capacity just added" });
+    expect(san.multiplier).toBeCloseTo(0.63, 3);
+  });
+
   it("small base: a tiny airport keeps a score but loses growth inputs, so confidence is below 1", () => {
     const r = scoreAirport(get(live, "HYA"));
     expect(r.flags).toContain("small_base");

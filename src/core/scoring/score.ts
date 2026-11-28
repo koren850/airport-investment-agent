@@ -170,8 +170,10 @@ function verdict(
   // Airside comes first: an airport with both problems (LGA, DCA: delays and slots) reads "airside", the larger cut.
   if (dampened && applied.includes("airside_delay"))
     return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
-  // A legal limit decides at 0.75 or under, so ONE verified x0.75 flag (slots, or a cap at 85-95%) is enough. A curfew alone (0.9) is not.
-  if (mult <= VERDICT.notTerminalBelow && applied.some((f) => FLAGS[f].law))
+  // A legal limit decides when the legal flags alone come to 0.75 or under, so ONE verified x0.75 flag (slots, or a cap at 85-95%) is enough.
+  // A curfew alone (0.9) is not, also next to a larger cut of another kind: SAN (new terminal x0.7, curfew x0.9) reads "Capacity just added".
+  const legal = applied.filter((f) => FLAGS[f].law).reduce((m, f) => m * cut.x[f], 1);
+  if (legal < 1 && legal <= VERDICT.notTerminalBelow)
     return { text: "Constrained by law (cap, curfew or slots): not a terminal play", type: "constrained-by-law", rule: "law" };
   if (dampened) {
     if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };

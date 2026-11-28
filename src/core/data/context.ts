@@ -131,6 +131,34 @@ export const SEED_CONTEXT: ContextRow[] = [
     iata: "DCA", field: "slot", value: true, asOf: "2026", sourceUrl: FAA_SLOTS, quality: "primary", verified: true,
     note: "FAA uses runway slots to limit scheduled air traffic (slot-controlled airport)",
   },
+  // Legal limits set by a law or an ordinance for one airport (not the FAA slot programme above).
+  {
+    // A gate cap, not a passenger cap: the ratio is gates in use over gates allowed. The statute fixes the maximum at 20
+    // (Public Law 109-352, section 5(a)); the City of Dallas master plan briefing of 20 Aug 2025 shows the airport at 20 gates today
+    // and at 20 in every forecast year. 20 of 20 = 1.0, so the cap binds (cap_binds). Passenger numbers are not capped.
+    iata: "DAL", field: "capUtil", value: 1, asOf: "2025-08",
+    sourceUrl: "https://www.govinfo.gov/content/pkg/PLAW-109publ352/html/PLAW-109publ352.htm", quality: "primary", verified: true,
+    note: "a gate cap, not a passenger cap: federal law (Wright Amendment Reform Act of 2006, section 5) says the gates for passenger service at Love Field 'shall not exceed a maximum of 20 gates', " +
+      "and the airport has 20 gates today, so no gate can be added; the City of Dallas calls the airport 'limited to 20 gates with demand outpacing original forecasts' " +
+      "(master plan briefing of 20 Aug 2025, https://dallascityhall.com/government/citymanager/Documents/Council%20Materials/Dallas%20Love%20Field%20Master%20Plan.pdf)",
+  },
+  {
+    // A city slot limit, not an FAA one. The count can rise or fall with the yearly noise budget; 41 is the floor.
+    iata: "LGB", field: "slot", value: true, asOf: "2025-12",
+    sourceUrl: "https://www.longbeach.gov/globalassets/city-manager/media-library/documents/memos-to-the-mayor-tabbed-file-list-folders/2025/december-9--2025---long-beach-airport-air-carrier-noise-budget---noise-year-2024-2025", quality: "primary", verified: true,
+    note: "the City of Long Beach noise ordinance (Municipal Code chapter 16.43) limits airline flights to 58 flight slots a day: 41 permanent and 17 supplemental, reviewed each year against a noise budget; " +
+      "no slot was added for the 2024-2025 noise year, when airlines averaged 47 flights a day (city memo of 9 Dec 2025)",
+  },
+  {
+    iata: "LGB", field: "curfew", value: true, asOf: "2026",
+    sourceUrl: "https://www.longbeach.gov/lgb/community-information/noise-office/faq/", quality: "primary", verified: true,
+    note: "airline flights must be scheduled between 07:00 and 22:00; a flight delayed to 22:00-23:00 by weather, air traffic or a mechanical issue is excused, and one after 23:00 is fined",
+  },
+  {
+    iata: "SAN", field: "curfew", value: true, asOf: "2026",
+    sourceUrl: "https://www.san.org/aircraft-noise/", quality: "primary", verified: true,
+    note: "departures are prohibited between 23:30 and 06:30 (a nighttime noise curfew; the source names departures only)",
+  },
 ];
 
 /**

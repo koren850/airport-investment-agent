@@ -119,9 +119,9 @@ The multiplier is the product of every flag that applies.
 
 | Flag | Test | Factor | Source |
 |---|---|---|---|
-| `cap_binds` | traffic at 95% or more of a legal cap | 0.50 | Seed list |
+| `cap_binds` | at 95% or more of a legal cap, on passengers (SNA) or gates (DAL: 20 of 20) | 0.50 | Seed list |
 | `cap_near` | 85-95% of the cap | 0.75 | Seed list |
-| `slot_controlled` | slot-controlled flights | 0.75 | Seed list |
+| `slot_controlled` | slot-controlled flights: FAA runway slots, or a local flight-slot ordinance (LGB) | 0.75 | Seed list |
 | `airside_delay` | arrival delay is in the airfield: 6.0 or more NAS delay minutes per arrival **and** 25% or more arrivals late (large and medium hubs, last 12 months) | 0.70 | Data |
 | `airside_event` | the `airside_delay` test passes on the 12 months but **not** on the months outside a known temporary event (informational) | 1.00 | Data + seed list |
 | `recent_project` | capacity opened in the last 3 years | 0.70 | Seed list |
@@ -133,9 +133,10 @@ The multiplier is the product of every flag that applies.
 
 **Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list. A row not
 marked `verified` still produces a flag and text ("reported, not verified"), but its factor is **1.0**: an unchecked
-claim can inform the reader; it cannot move a ranking. Today the list has 20 rows on 17 airports, all verified
-against a primary source, and they move 15 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
-31, LGA 36 to 19, DCA 24 to 18, and ten more through `recent_project` alone: BNA 63 to 44, CLT 45 to 31, SAN 43 to 30, MCO 66 to 46, IAD 64 to
+claim can inform the reader; it cannot move a ranking. Today the list has 24 rows on 19 airports, all verified
+against a primary source, and they move 17 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
+31, LGA 36 to 19, DCA 24 to 18, DAL 35 to 17 (the 20-gate cap in federal law), LGB 31 to 21 (city flight slots and night hours),
+SAN 43 to 27 (new terminal and a departure curfew), and nine more through `recent_project` alone: BNA 63 to 44, CLT 45 to 31, MCO 66 to 46, IAD 64 to
 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. The airside thresholds are judgement, set
 after looking at the data. Rows, sources and thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
 
@@ -170,7 +171,7 @@ to 6 points (DFW 55 to 61, ATL 47 to 53, ANC 31 to 34).
 |---|---|---|---|
 | 1 | Confidence under 0.5 | Insufficient data, not ranked | insufficient |
 | 2 | Multiplier under 0.75 and `airside_delay` applies | Airfield-constrained: capacity play is airside, not terminal | airside |
-| 3 | Multiplier **0.75 or under** and a legal flag applies (`cap_binds`, `cap_near`, `slot_controlled`, `curfew`) | Constrained by law (cap, curfew or slots): not a terminal play | constrained-by-law |
+| 3 | The legal flags alone (`cap_binds`, `cap_near`, `slot_controlled`, `curfew`) multiply to **0.75 or under** | Constrained by law (cap, curfew or slots): not a terminal play | constrained-by-law |
 | 4 | Multiplier under 0.75 and `recent_project` | Capacity just added | terminal |
 | 5 | Multiplier under 0.75, other | "Not now" plus the plain-language reasons | terminal |
 | 6 | Score 65 or more and multiplier 0.85 or more | Strong candidate | terminal |
@@ -224,9 +225,9 @@ output; a test re-runs it and fails if the table here differs.
 | Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |
 |---|---|---|---|---|---|---|---|
 | base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BTV 56, HVN 56 | - | - | - | - | - | - |
-| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, HVN 63, MVY 60, ORH 54 | 0.88 | 4/5 | 0.84 | 3/5 | 0.89 | 4/5 |
+| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, HVN 63, MVY 60, ORH 54 | 0.88 | 4/5 | 0.84 | 3/5 | 0.90 | 4/5 |
 | pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, HVN 59, BTV 59, BDL 57 | 0.90 | 4/5 | 0.90 | 5/5 | 0.94 | 4/5 |
-| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.73 | 4/5 | 0.78 | 4/5 |
+| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.74 | 4/5 | 0.79 | 4/5 |
 | equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.83 | 4/5 | 0.78 | 5/5 | 0.90 | 5/5 |
 | no size prior (renormalised) | BGR 87, PWM 71, MVY 62, ORH 57, HVN 57 | 0.91 | 4/5 | 1.00 | 5/5 | 0.98 | 5/5 |
 
@@ -234,7 +235,7 @@ Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall ta
 <!-- sensitivity:end -->
 
 **Stable:** BGR is first and PWM second in New England under every set, RDU and SJU are the top two medium hubs in all
-six, and rank correlation with the base stays between 0.73 and 1.00. **Moves:** places 3 to 5 in New England, which sit
+six, and rank correlation with the base stays between 0.74 and 1.00. **Moves:** places 3 to 5 in New England, which sit
 within about 5 points of each other, and the small-hub leader. So read the top of a list as a tier, not a strict order;
 the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
 
@@ -247,7 +248,7 @@ airside thresholds by a fifth either way, the verdict limits by 5 points. The ta
 | x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
 | x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 11/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 1/65 |
+| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
 | airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
@@ -359,7 +360,7 @@ switch is the backstop.
   row shows its place inside its hub class and its added boardings, and `prizeNote` states the size gap.
 - **Judgement, no backtest.** Weights, the airside thresholds and the multipliers are stated as judgement; 4.8 shows
   which results depend on them.
-- **Seed list is short:** 17 airports; recent projects are known for 12, the ones that were checked, and that is
+- **Seed list is short:** 19 airports; recent projects are known for 12, the ones that were checked, and that is
   the whole coverage: the other 390 airports are unchecked. The x0.70 is flat whatever the size of the project: three
   new gates (ORF) cut a score as much as a new 40-gate terminal (MCI). Others may have caps, curfews or recent
   projects the agent does not know, and it says so with these counts. What counts as "capacity" is a judgement: new
@@ -384,5 +385,5 @@ switch is the backstop.
    ones and vary them jointly.
 6. **Larger, repeated evals:** more cases, several runs per case, a regression gate on every prompt or scoring change.
 7. **Hardening:** a global daily cost cap, per-user quotas and a scheduled 30-day purge of the audit log.
-8. **Extend the seed list** (other noise curfews and caps, recent projects at small hubs and non-hubs), and re-date
+8. **Extend the seed list** (other noise curfews and caps: BUR, SJC and DCA were looked at and not added, see docs/scoring.md; recent projects at small hubs and non-hubs), and re-date
    the SNA cap row when CY2026 totals are published.
