@@ -1,3 +1,4 @@
+import { errorMessage } from "../src/core/errorMessage.js";
 // Risk check before any real work: can both models do a 2-step tool loop through their OpenAI-compatible endpoint?
 // Self-contained on purpose (plain fetch, no imports from src), so a failure here is the provider's, not ours.
 // Run: npx tsx --env-file=.env scripts/smoke-tools.ts      Needs GEMINI_API_KEY and GROQ_API_KEY.
@@ -61,7 +62,7 @@ async function smoke(m: Model) {
     row["hebrew"] = /[֐-׿]/.test(String(he.message.content)) ? "Y" : "N";
     row["hebrew sample"] = String(he.message.content).slice(0, 60);
   } catch (err) {
-    row["error"] = err instanceof Error ? err.message : String(err);
+    row["error"] = errorMessage(err);
   }
   return row;
 }
@@ -75,5 +76,5 @@ try {
   const j = await chat(JUDGE, [{ role: "user", content: 'Reply with only this JSON: {"ok": true}' }], { response_format: { type: "json_object" } });
   console.log(`judge ${JUDGE.model}: ${j.ms} ms, finish=${j.finish}, reply=${String(j.message.content).slice(0, 80)}`);
 } catch (err) {
-  console.log(`judge ${JUDGE.model}: ${err instanceof Error ? err.message : err}`);
+  console.log(`judge ${JUDGE.model}: ${errorMessage(err)}`);
 }

@@ -1,3 +1,4 @@
+import { errorMessage } from "../../src/core/errorMessage.js";
 // BTS On-Time Performance (Reporting Carrier) monthly PREZIP files.
 // Finds the latest published month by HEAD probing, takes the last N months (default 12),
 // aggregates each ~600k-row month to airport x month x direction, then deletes the zip.
@@ -109,7 +110,7 @@ await Promise.all(
       try {
         await ingest(...job);
       } catch (e) {
-        console.error(`FAILED otp ${job.join("-")}:`, e instanceof Error ? e.message : e);
+        console.error(`FAILED otp ${job.join("-")}:`, errorMessage(e));
         if (existsSync(join(RAW_DIR, `otp_${job[0]}_${job[1]}.zip.part`))) rmSync(join(RAW_DIR, `otp_${job[0]}_${job[1]}.zip.part`));
         process.exitCode = 1;
       }

@@ -28,6 +28,7 @@
     "data:fetch": "tsx etl/fetch/airports.ts && tsx etl/fetch/enplanements.ts && tsx etl/fetch/taf.ts && tsx etl/fetch/socrata.ts && tsx etl/fetch/t100.ts && tsx etl/fetch/otp.ts",
     "data:check": "tsx etl/fetch/check.ts"
   },
+  "engines": { "node": ">=24" },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

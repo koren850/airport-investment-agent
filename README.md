@@ -27,7 +27,7 @@ npm run eval -- --model mock                          # scenario table
 ```
 
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b`. `.env` is git-ignored.
-Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `unzip` (fetch scripts only).
+Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
 
 ## Run the chat UI locally
 

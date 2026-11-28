@@ -1,3 +1,4 @@
+import { errorMessage } from "../core/errorMessage.js";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { airportTools, makeProviders } from "../core/index.js";
@@ -39,6 +40,6 @@ try {
     process.exitCode = 2;
   }
 } catch (err) {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(errorMessage(err));
   process.exitCode = 1;
 }

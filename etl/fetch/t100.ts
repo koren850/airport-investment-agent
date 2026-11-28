@@ -1,3 +1,4 @@
+import { errorMessage } from "../../src/core/errorMessage.js";
 // BTS T-100 Segment (All Carriers) via the TranStats form POST.
 // GEE = domestic segment, FJE = international segment. Years: 2024, 2025, 2019 (pre-COVID baseline).
 // Raw CSV is streamed out of the zip and aggregated; the zip is deleted afterwards.
@@ -113,7 +114,7 @@ for (const year of YEARS) for (const t of ["GEE", "FJE"] as const) {
   try {
     await ingest(t, year);
   } catch (e) {
-    console.error(`FAILED t100 ${t} ${year}:`, e instanceof Error ? e.message : e);
+    console.error(`FAILED t100 ${t} ${year}:`, errorMessage(e));
     process.exitCode = 1;
   }
 }
