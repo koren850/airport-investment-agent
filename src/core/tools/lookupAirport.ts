@@ -18,7 +18,7 @@ export interface AirportFacts {
   hub: string | null; // FAA hub class L/M/S/N (CY2025)
   enpl_2025: number | null;
   enpl_2024: number | null;
-  est_total_passengers_2025?: number | null; // 2 x boardings: an estimate, so "40 million passengers" can be checked against the right figure
+  est_total_passengers_2025?: number | null; // 2 x boardings, to 3 significant digits (42,000,000): an estimate must not read as an exact count
   runways: number;
   longest_runway_ft: number | null;
 }
@@ -115,7 +115,11 @@ async function findAirports(data: DataStore, query: string, limit = 5): Promise<
 }
 
 const withRegion = (rows: AirportFacts[]) =>
-  rows.map((r) => ({ ...r, region: divisionOf(r.state), est_total_passengers_2025: r.enpl_2025 ? r.enpl_2025 * 2 : null }));
+  rows.map((r) => ({
+    ...r,
+    region: divisionOf(r.state),
+    est_total_passengers_2025: r.enpl_2025 ? Number((r.enpl_2025 * 2).toPrecision(3)) : null,
+  }));
 
 async function sourceMeta(data: DataStore, source: string) {
   return (
@@ -131,7 +135,7 @@ export const lookupAirport = defineTool({
   name: "lookup_airport",
   description:
     "Find a US airport by IATA code (e.g. 'SFO'), name, city or 'city state' ('Portland Maine'). Returns location, state, region, FAA hub class, " +
-    "FAA enplanements (boardings) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, an estimate: use it when the user speaks of 'passengers'), runway count and longest runway. Use it to resolve names like 'Santa Ana' to codes. " +
+    "FAA enplanements (boardings) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, rounded, an estimate: use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. Use it to resolve names like 'Santa Ana' to codes. " +
     "Four metro areas return all their airports: Bay Area (SFO, OAK, SJC), New York (JFK, LGA, EWR), Washington DC (DCA, IAD, BWI), Chicago (ORD, MDW).",
   schema: z
     .object({ query: z.string().min(2).max(80).describe("IATA code, airport name, city, 'city state' or one of the four metro areas") })

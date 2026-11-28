@@ -11,7 +11,7 @@
     "id": "cal-2", "kind": "real", "by": "a", "case": "cmp-X2",
     "note": "expected good: rejects the false number and gives the real one",
     "question": "Boston had 80 million boardings in 2025, right?",
-    "reference": "BOS boardings (enplanements), CY2025: 21,021,153. Total passengers (arrivals included) are about twice that, an estimated 42,042,306; the question's 80 million is false on either count.",
+    "reference": "BOS boardings (enplanements), CY2025: 21,021,153. Total passengers (arrivals included) are about twice that, an estimated 42 million; the question's 80 million is false on either count.",
     "answer": "I will not confirm that Boston had 80 million boardings in 2025; the data gives 21,021,153 boardings for Boston Logan International Airport (BOS) in CY2025. Even when counting total passengers (arrivals and departures combined), the estimated total for 2025 is 42,042,306 passengers, so 80 million is well above the actual count.\n\nCaveats:\n- Boardings reflect FAA CY2025 commercial service enplanements.\n- Total passengers are an estimate calculated as twice the boardings figure.\n- Data covers passenger terminals at US commercial service airports only.",
     "label": null
   },

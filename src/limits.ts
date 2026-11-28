@@ -19,6 +19,7 @@ export const MODEL_TIMEOUT_MS = 20_000; // one model call: a long ranking answer
 // stalls with no reply at all. Waiting the full 20 s for it only delays the retry or the next model.
 export const FIRST_CALL_TIMEOUT_MS = 8_000;
 export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
+export const MIN_CALL_MS = 3_000; // with less than this left of the 45 s, no new model, retry or rewrite is started: it could not answer in time
 export const LOOKUP_GRACE_MS = 1_500; // when no model answered: time past the deadline for the code's own airport lookups (database reads only)
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
 

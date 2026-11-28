@@ -169,15 +169,17 @@ describe("fallback: no model answered, the code picks the tool by keyword", () =
     return { reply: r.reply, calls: r.toolResults.map((t) => [t.name, t.input]), events };
   };
 
-  it("delay, congestion or compare: delay statistics for every airport named, by code, alias or city", async () => {
+  it("delay or congestion: delay statistics for every airport named, by code, alias or city", async () => {
     const a = await noModel("Compare LA and Santa Ana airport congestion levels.");
     expect(a.calls).toEqual([["get_delay_stats", { airports: ["LAX", "SNA"] }]]);
     expect(a.reply).toMatch(/Looked up without a model:\n- LAX: [\d.]+% of departures 15\+ minutes late.*\n- SNA: /);
     expect(a.events.filter((e) => e.type === "tool")).toMatchObject([{ name: "get_delay_stats", outcome: "ok" }]);
-    expect((await noModel("compare JFK, LGA, EWR and BOS")).calls).toEqual([
-      ["get_delay_stats", { airports: ["JFK", "LGA", "EWR", "BOS"] }],
-    ]);
     expect((await noModel("Boston delays?")).calls).toEqual([["get_delay_stats", { airports: ["BOS"] }]]);
+  });
+
+  it("a capitalised first word is not part of the name: 'Compare Boston' and 'Is Boston' are Boston", async () => {
+    expect((await noModel("Compare Boston and Denver delays")).calls).toEqual([["get_delay_stats", { airports: ["BOS", "DEN"] }]]);
+    expect((await noModel("Is Boston congested?")).calls).toEqual([["get_delay_stats", { airports: ["BOS"] }]]);
   });
 
   it("an airport name resolves through lookup_airport, not only a 3-letter code", async () => {
@@ -190,7 +192,7 @@ describe("fallback: no model answered, the code picks the tool by keyword", () =
     expect(facts.reply).toContain("- BDL: Bradley International Airport");
   });
 
-  it("long haul: the route mix; unmet or demand: the demand proxies", async () => {
+  it("long haul: the route mix; unmet: the demand proxies", async () => {
     const haul = await noModel("What is the percentage of long haul flights out of Anchorage airport?");
     expect(haul.calls).toEqual([["get_route_mix", { airport: "ANC" }]]);
     expect(haul.reply).toMatch(/- ANC: [\d.]+% of departures are 2,500\+ miles \(2025\)/);
@@ -199,18 +201,35 @@ describe("fallback: no model answered, the code picks the tool by keyword", () =
     expect(unmet.reply).toMatch(/- SFO: unmet demand between 0 and [\d,]+ enplanements/);
   });
 
-  it("region, state, ranking or candidates: the ranking, with the place the question names", async () => {
-    const region = await noModel("Which airports in New England are strong candidates for terminal expansion?");
-    expect(region.calls).toEqual([["score_airports", { region: "new england" }]]);
-    expect(region.reply).toMatch(/- BGR \(non-hub\): score \d+, Strong candidate/);
-    expect((await noModel("Best airports in the state of Texas?")).calls).toEqual([["score_airports", { state: "TX" }]]);
-    expect((await noModel("Rank the Bay Area airports")).calls).toEqual([["score_airports", { region: "bay area" }]]);
-    expect((await noModel("Which airport should we invest in?")).calls).toEqual([["score_airports", {}]]);
+  it("a general word alone picks no tool: the basic facts are shown", async () => {
+    const facts = (codes: string[]) => codes.map((query) => ["lookup_airport", { query }]);
+    expect((await noModel("compare JFK and BOS")).calls).toEqual(facts(["JFK", "BOS"]));
+    expect((await noModel("What is the demand at SFO?")).calls).toEqual(facts(["SFO"]));
+    expect((await noModel("Which is the best, SFO OR OAK?")).calls).toEqual(facts(["SFO", "OAK"])); // "OR" is not Oregon next to airport codes
+    expect((await noModel("What state is BOS in?")).calls).toEqual(facts(["BOS"]));
   });
 
-  it("no airport and no place: nothing is guessed", async () => {
+  it("a region or state named in words: the ranking, with its scope line and the best of each hub class", async () => {
+    const region = await noModel("Which airports in New England are strong candidates for terminal expansion?");
+    expect(region.calls).toEqual([["score_airports", { region: "new england" }]]);
+    expect(region.reply).toContain(
+      "Looked up without a model:\nShowing 16 of 16 airports: the new england region, every hub class.\n- medium hubs: BDL score",
+    );
+    expect(region.reply).toMatch(/- small hubs: PWM score \d+ \(Strong candidate\), .*\n- non-hub: BGR score \d+ \(Strong candidate\)/);
+    expect((await noModel("Best airports in the state of Texas?")).calls).toEqual([["score_airports", { state: "TX" }]]);
+    expect((await noModel("Top airports in TX?")).calls).toEqual([["score_airports", { state: "TX" }]]);
+    expect((await noModel("Rank the Bay Area airports")).calls).toEqual([["score_airports", { region: "bay area" }]]);
+    expect((await noModel("Rank SFO and OAK for expansion")).calls).toEqual([["score_airports", { airports: ["SFO", "OAK"] }]]);
+  });
+
+  it("never the whole nation, and never a guessed place", async () => {
+    expect((await noModel("Which airport should we invest in?")).calls).toEqual([]);
+    expect((await noModel("Rank the airports of Bavaria for expansion")).calls).toEqual([]);
+    expect((await noModel("Best airports to invest in Southern California?")).calls).toEqual([]); // not all of California
+    expect((await noModel("אילו שדות תעופה בגרמניה מתאימים להרחבה? דירוג")).calls).toEqual([]);
     expect((await noModel("Long haul share?")).calls).toEqual([]); // "Long" is not Long Beach
     expect((await noModel("What is the best pasta in the United States?")).calls).toEqual([]);
+    expect((await noModel("Stop it")).calls).toEqual([]); // "top" inside a word is not a keyword
     expect((await noModel("Who is the CEO of the Port of Portland?")).calls).toEqual([["lookup_airport", { query: "PDX" }]]);
   });
 });
@@ -257,7 +276,14 @@ describe("fallback: one retry on a 5xx", () => {
     expect((await run([a, resting])).r.reply).toBe("A after a retry");
   });
 
-  it("a timeout with less than twice its own time left is not retried", async () => {
+  it("only a stalled first call is retried: a timeout on a later call is not, and neither is one with too little time left", async () => {
+    let now = 1_000_000;
+    const late = {
+      ...fake("A", []),
+      complete: async () => ((now += 30_000), Promise.reject(new LlmError("timeout", "no answer in 8000 ms"))),
+    }; // 15 s left, 16 s needed
+    expect((await run([late], { now: () => now })).events.some((e) => e.type === "retry")).toBe(false);
+
     let clock = 1_000_000;
     const script = [toolTurn, new LlmError("timeout", "no answer in 20000 ms"), text("never")];
     const slow = fake("A", script);
@@ -400,6 +426,31 @@ describe("fallback: limits", () => {
     expect((await run(chain, { now: () => clock })).r.reply).toBe("from B");
     clock += 1;
     expect((await run(chain, { now: () => clock })).r.reply).toBe("A is back");
+  });
+
+  it("a model is not started with almost no time left, and the reply does not say it timed out", async () => {
+    let clock = 1_000_000;
+    const a = { ...fake("A", []), complete: async () => ((clock += 44_800), Promise.reject(new LlmError("server", "503", 503))) };
+    const b = fake("B", [text("never")]);
+    const { r, events, attempts } = await run([a, b], { now: () => clock }, "hello");
+    expect(b.calls).toBe(0);
+    expect(attempts).toMatchObject([{ provider: "A", outcome: "server" }]); // no retry of A either: 0.2 s is not enough
+    expect(events.some((e) => e.type === "retry")).toBe(false);
+    expect(r.reply).toContain("(A: server)");
+    expect(r.reply).not.toContain("B:");
+  });
+
+  it("the provider's own timeout never reaches past the question's deadline", async () => {
+    let clock = 1_000_000;
+    const seen: (number | undefined)[] = [];
+    const script = [toolTurn, text(GOOD)];
+    const a: LlmProvider = {
+      name: "A",
+      model: "A",
+      complete: async ({ timeoutMs }) => (seen.push(timeoutMs), (clock += 30_000), script[seen.length - 1]!), // 15 s left for the second call
+    };
+    await run([a], { now: () => clock });
+    expect(seen).toEqual([FIRST_CALL_TIMEOUT_MS, 15_000]);
   });
 
   it("a model that is too slow for the request time counts as a timeout", async () => {

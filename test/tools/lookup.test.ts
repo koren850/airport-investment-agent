@@ -86,7 +86,7 @@ describe("alias and region lookups ignore prototype keys", () => {
       matches: { enpl_2025: number; est_total_passengers_2025: number }[];
       assumptions: string[];
     };
-    expect(out.matches[0]).toMatchObject({ enpl_2025: 21_021_153, est_total_passengers_2025: 42_042_306 });
+    expect(out.matches[0]).toMatchObject({ enpl_2025: 21_021_153, est_total_passengers_2025: 42_000_000 }); // rounded: not an exact count
     expect(out.assumptions.join(" ")).toContain("about twice the boardings");
   });
 });

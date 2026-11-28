@@ -7,14 +7,30 @@ import { aliasOf, metroOf } from "../tools/lookupAirport.js";
 /** Runs a tool; `keep` puts the result into the reply. Undefined when the tool refused, failed or ran out of time. */
 type RunTool = (name: string, input: unknown, keep: boolean) => Promise<Record<string, unknown> | undefined>;
 
-// First match wins: "long haul demand" is a route question, "compare delays in the west" is a delay question.
+// First match wins: "long haul delays" is a route question. Each of these words names its tool; all need an airport the code could resolve.
 const ROUTES: [RegExp, string][] = [
   [/long[- ]?haul|טווח ארוך|ארוכות/i, "get_route_mix"],
-  [/unmet|demand|ביקוש/i, "get_unmet_demand_proxies"],
-  [/delay|congest|compar|on[- ]time|עיכוב|עומס|השוו/i, "get_delay_stats"],
-  [/rank|candidate|invest|expan|best|top\b|region|\bstate\b|דירוג|דרג|מועמד|אזור|מדינה/i, "score_airports"],
+  [/unmet|ביקוש/i, "get_unmet_demand_proxies"],
+  [/delay|congest|on[- ]time|עיכוב|עומס/i, "get_delay_stats"],
+  [/rank|candidate|invest|expan|דירוג|דרג|מועמד/i, "score_airports"],
 ];
-const NATIONWIDE = /rank|candidate|invest|expan|דירוג|דרג|מועמד/i; // these ask for a ranking even with no place named
+// Words too general to pick a tool for an airport ("best", "top", "state"): they only ask for the ranking when the question names a region or state.
+const RANKING_OF_A_PLACE = /rank|candidate|invest|expan|best|\btop\b|region|\bstate\b|דירוג|דרג|מועמד|אזור|מדינה/i;
+// "Southern California" is not California: a state or region with one of these words before it is not guessed.
+const PART_OF = new Set([
+  "southern",
+  "northern",
+  "eastern",
+  "western",
+  "central",
+  "upstate",
+  "downstate",
+  "greater",
+  "south",
+  "north",
+  "east",
+  "west",
+]);
 
 // Three capital letters that are words, not airports, in a question ("THE", "USA"); some are real IATA codes of small airports.
 const NOT_AIRPORTS = new Set([
@@ -37,7 +53,7 @@ const NOT_AIRPORTS = new Set([
 ]);
 const SMALL_WORDS = new Set(["the", "a", "an", "in", "at", "of", "to", "is", "and", "or", "us", "this", "that", "which", "international"]);
 const NAMED_MAX = 3; // airports whose basic facts are shown
-const NAMED_TRIED = 8; // lookups at most
+const NAMED_TRIED = 10; // name lookups at most
 
 interface Match {
   iata: string;
@@ -46,75 +62,95 @@ interface Match {
   hub: string | null;
 }
 
-/** What may be an airport, in the order the question says it: codes, capitalised names ("Bradley", "Santa Ana"), and the words before "airport". */
-function candidates(message: string): { text: string; at: number }[] {
+/**
+ * What may be an airport, in the order the question says it: codes, capitalised names ("Bradley", "Santa Ana") and the word before "airport".
+ * Each candidate is a list of texts to try: a capitalised run is tried whole and then without its first words ("Compare Boston" -> "Boston").
+ */
+function candidates(message: string): { tries: string[]; at: number }[] {
   const found = (re: RegExp) => [...message.matchAll(re)].map((m) => ({ text: (m[1] ?? m[0]).trim(), at: m.index }));
+  const one = (c: { text: string; at: number }) => ({ tries: [c.text], at: c.at });
   const codes = found(/\b[A-Z]{3}\b/g).filter((c) => !NOT_AIRPORTS.has(c.text));
   const aliases = found(/\b[A-Z]{2}\b/g).filter((c) => aliasOf(c.text)); // "LA"
-  const names = found(/\b[A-Z][a-z']+(?: [A-Z][a-z']+)*/g).filter((c) => c.text.length >= 4 && !stateCode(c.text));
+  const names = found(/\b[A-Z][a-z']+(?: [A-Z][a-z']+)*/g).map((c) => {
+    const words = c.text.split(" ");
+    return { tries: words.map((_, i) => words.slice(i).join(" ")).filter((t) => t.length >= 4 && !stateCode(t)), at: c.at };
+  });
   const beforeAirport = found(/\b([a-z'.]+)\s+(?:international\s+)?airport\b/g).filter((c) => !SMALL_WORDS.has(c.text)); // "bradley airport"
-  return [...codes, ...aliases, ...names, ...beforeAirport].sort((a, b) => a.at - b.at);
+  return [...codes.map(one), ...aliases.map(one), ...names, ...beforeAirport.map(one)].sort((a, b) => a.at - b.at);
 }
 
 const hasWord = (text: string | null, word: string) =>
   new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text ?? "");
 
 /**
- * The airports lookup_airport returns for one candidate, when the match is safe: an exact code, an alias or metro area the tool knows,
- * or a name whose first word is a whole word of the airport's name or city. The first word of the question must be the city itself
- * ("Boston ..."), so "Long haul ..." is not Long Beach. Only airports with an FAA hub class count.
+ * The airports lookup_airport returns for one text, when the match is safe: an exact code, an alias or metro area the tool knows,
+ * the airport's city ("Boston", "Portland Maine"), or a word of the airport's name ("Bradley"). A word that starts the question
+ * must be the city itself, so "Long haul ..." is not Long Beach. Only airports with an FAA hub class count.
  */
-async function resolve(c: { text: string; at: number }, run: RunTool): Promise<string[]> {
-  const result = (await run("lookup_airport", { query: c.text }, false)) as { matches?: Match[]; assumed?: string } | undefined;
+async function resolve(text: string, startsQuestion: boolean, run: RunTool): Promise<string[]> {
+  const result = (await run("lookup_airport", { query: text }, false)) as { matches?: Match[]; assumed?: string } | undefined;
   const matches = (result?.matches ?? []).filter((a) => a.hub);
   if (result?.assumed) return matches.map((a) => a.iata);
   const first = matches[0];
   if (!first) return [];
-  if (first.iata === c.text.toUpperCase()) return [first.iata];
-  if (/^[A-Z]{3}$/.test(c.text)) return []; // a code is never searched as a name
-  const word = c.text.split(" ")[0]!;
-  const safe =
-    c.at === 0
-      ? first.municipality?.toLowerCase() === c.text.toLowerCase()
-      : hasWord(first.name, word) || hasWord(first.municipality, word);
-  return safe ? [first.iata] : [];
+  if (first.iata === text.toUpperCase()) return [first.iata];
+  if (/^[A-Z]{3}$/.test(text)) return []; // a code is never searched as a name
+  const city = first.municipality?.toLowerCase() ?? "";
+  const isCity = city !== "" && (text.toLowerCase() === city || text.toLowerCase().startsWith(`${city} `)); // the rest is the state: lookup_airport checked it
+  return isCity || (!startsQuestion && hasWord(first.name, text.split(" ")[0]!)) ? [first.iata] : [];
 }
 
-/** The region, metro area or state the question names, as score_airports takes it. */
+/** The region, metro area or state the question names in words, as score_airports takes it. Never a part of one ("Southern California"). */
 function placeOf(message: string): { region: string } | { state: string } | undefined {
   const words = message
     .toLowerCase()
     .replace(/[^a-z\s-]/g, " ")
     .split(/\s+/)
     .filter(Boolean);
-  const phrases = [3, 2, 1].flatMap((n) => words.slice(0, words.length - n + 1).map((_, i) => words.slice(i, i + n).join(" "))); // longest first: "west virginia" before "west"
-  const metro = phrases.find((p) => metroOf(p) && p !== "dc");
-  if (metro) return { region: metro.replace(/^the /, "") };
-  for (const p of phrases) {
-    if (p.length >= 4 && stateCode(p)) return { state: stateCode(p)! };
-    if (Object.hasOwn(REGIONS, p.replaceAll(" ", "-")) && p !== "territories") return { region: p };
-  }
-  const code = (message.match(/\b[A-Z]{2}\b/g) ?? []).find((c) => stateCode(c) && !aliasOf(c)); // "TX"; "LA" is taken as Los Angeles
-  return code ? { state: code } : undefined;
+  // longest first: "west virginia" before "west"
+  for (const n of [3, 2, 1])
+    for (let i = 0; i + n <= words.length; i++) {
+      const p = words.slice(i, i + n).join(" ");
+      const place = metroOf(p) && p !== "dc" ? { region: p.replace(/^the /, "") } : placeNamed(p);
+      if (place) return PART_OF.has(words[i - 1] ?? "") ? undefined : place;
+    }
+  return undefined;
 }
+const placeNamed = (p: string): { region: string } | { state: string } | undefined =>
+  p.length >= 4 && stateCode(p)
+    ? { state: stateCode(p)! }
+    : Object.hasOwn(REGIONS, p.replaceAll(" ", "-")) && p !== "territories"
+      ? { region: p }
+      : undefined;
 
 /**
  * Answers from code. Returns true when the question named more airports than the reply shows.
- * The routed tool's result is shown when there is one; otherwise the basic facts of the first 3 airports named.
+ * Conservative on purpose, it is the last resort: a tool runs only for airports or a place the code resolved, never for the whole nation,
+ * and a place it does not know is not guessed. The routed tool's result is shown when there is one; otherwise the basic facts of the
+ * first 3 airports named; otherwise nothing, and the reply says what the agent covers.
  */
 export async function answerFromCode(message: string, run: RunTool): Promise<boolean> {
   const airports: string[] = [];
-  for (const c of candidates(message).slice(0, NAMED_TRIED))
-    for (const iata of await resolve(c, run)) if (!airports.includes(iata)) airports.push(iata);
+  let lookups = 0;
+  for (const c of candidates(message))
+    for (const [i, text] of c.tries.entries()) {
+      if (++lookups > NAMED_TRIED) break;
+      const found = await resolve(text, c.at === 0 && i === 0, run);
+      for (const iata of found) if (!airports.includes(iata)) airports.push(iata);
+      if (found.length) break; // "Santa Ana" resolved: "Ana" is not tried
+    }
 
-  const tool = ROUTES.find(([re]) => re.test(message))?.[1];
-  const place = placeOf(message);
   const list = airports.slice(0, 10);
-  let input: object | undefined;
-  if (tool === "score_airports") input = place ?? (list.length ? { airports: list } : NATIONWIDE.test(message) ? {} : undefined);
-  else if (tool === "get_delay_stats" && list.length) input = { airports: list };
-  else if (tool && list.length) input = { airport: list[0] }; // route mix and unmet demand take one airport
-  if (tool && input && (await run(tool, input, true))) return false;
+  // A place named in words comes first; then the airports; a 2-letter state code ("TX") only when no airport was named ("SFO OR OAK" is two airports).
+  const stateByCode = (message.match(/\b[A-Z]{2}\b/g) ?? []).find((c) => stateCode(c) && !aliasOf(c));
+  const place = placeOf(message) ?? (!list.length && stateByCode ? { state: stateByCode } : undefined);
+  const tool = ROUTES.find(([re]) => re.test(message))?.[1];
+  let call: [string, object] | undefined;
+  if (place && RANKING_OF_A_PLACE.test(message) && (!tool || tool === "score_airports")) call = ["score_airports", place];
+  else if (tool === "score_airports" && list.length) call = [tool, { airports: list }];
+  else if (tool === "get_delay_stats" && list.length) call = [tool, { airports: list }];
+  else if (tool && tool !== "score_airports" && list.length) call = [tool, { airport: list[0] }]; // route mix and unmet demand take one airport
+  if (call && (await run(...call, true))) return false;
 
   for (const iata of airports.slice(0, NAMED_MAX)) await run("lookup_airport", { query: iata }, true);
   return airports.length > NAMED_MAX;

@@ -405,6 +405,18 @@ const callsTurn = (...names: string[]): ModelTurn => ({
 const GOOD_SFO = "SFO had 26,251,850 boardings in CY2025 (FAA).";
 const sfo = () => toolTurn("lookup_airport", { query: "SFO" });
 
+describe("data mode summary of a ranking", () => {
+  it("prints the scope line and one line per hub class, never one mixed top 3", async () => {
+    const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
+    const result = (await airportTools()
+      .find((t) => t.name === "score_airports")!
+      .run({ region: "new-england", sortBy: "score" }, { data })) as Record<string, unknown>;
+    const lines = dataSummary([{ name: "score_airports", input: {}, result }]).split("\n");
+    expect(lines[0]).toBe("Showing 16 of 16 airports: the new england region, every hub class.");
+    expect(lines.slice(1).map((l) => l.split(":")[0])).toEqual(["- medium hubs", "- small hubs", "- non-hub"]); // no large hub is a terminal candidate here
+  });
+});
+
 describe("request deadline", () => {
   it("covers a slow tool, not only the model call", async () => {
     const events: string[] = [];

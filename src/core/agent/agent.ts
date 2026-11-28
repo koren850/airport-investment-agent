@@ -7,6 +7,7 @@ import {
   MAX_MODEL_CALLS,
   MAX_STEPS,
   MAX_TOOL_CALLS_PER_TURN,
+  MIN_CALL_MS,
   MODEL_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
 } from "../../limits.js";
@@ -23,7 +24,7 @@ import { answerFromCode } from "./router.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
-// Two things get one more call on the same model: a 5xx (or a stalled call when no other model is left), and an answer the number guard blocked
+// Two things get one more call on the same model: a 5xx (or a stalled first call when no other model is left), and an answer the number guard blocked
 // (with a short note naming the numbers). Any other failure, or a second one, restarts the turn on the next model of the chain.
 
 export interface AskDeps {
@@ -73,6 +74,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     toolCalls: [],
     allToolResults: [],
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
+    minCallMs: Math.min(MIN_CALL_MS, (deps.timeoutMs ?? REQUEST_TIMEOUT_MS) / 10), // 3 s of the 45 s; a test with a short deadline keeps the proportion
     lang,
     now,
     onEvent,
@@ -88,7 +90,8 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const idOf = (p: LlmProvider) => `${p.name}:${p.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
   for (const [i, provider] of deps.providers.entries()) {
     // A new model needs at least two calls (look up, then answer): with one left it would get no tools and could only answer without data.
-    if (run.modelCalls >= MAX_MODEL_CALLS - 1 || now() >= run.deadline) break;
+    // With almost no time left it is not started either: it would only add a "timeout" it never earned to the list of models tried.
+    if (run.modelCalls >= MAX_MODEL_CALLS - 1 || run.deadline - now() < run.minCallMs) break;
     const id = idOf(provider);
     if (isResting(id, now())) {
       onEvent({ type: "skip", provider: provider.name, model: provider.model });
@@ -170,6 +173,7 @@ interface Run {
   toolCalls: AskResult["toolCalls"];
   allToolResults: ToolResult[]; // every attempt's results: data mode shows these when no model answers
   deadline: number; // the whole question must be done by then
+  minCallMs: number; // with less time left, no new model, retry or rewrite is started
   lang: Lang;
   now: () => number;
   onEvent: (e: AgentEvent) => void;
@@ -226,20 +230,25 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     // The last call we can afford (of this model, or of the whole question) gets no tools: the model can only write text, so it answers from what it has.
     // Asked again for the retry: the retry may be the last call of the whole question.
     const isLast = () => steps >= MAX_STEPS || run.modelCalls === MAX_MODEL_CALLS;
-    const timeoutMs = steps === 1 ? FIRST_CALL_TIMEOUT_MS : MODEL_TIMEOUT_MS; // the first call only picks tools: a slow one is a stalled one
-    const call = () =>
-      withDeadline(
+    const callTimeout = steps === 1 ? FIRST_CALL_TIMEOUT_MS : MODEL_TIMEOUT_MS; // the first call only picks tools: a slow one is a stalled one
+    const left = () => run.deadline - run.now();
+    // The provider gets what is left of the question as its timeout, so its request is aborted at the deadline; withDeadline covers a provider that ignores it.
+    const call = () => {
+      const timeoutMs = Math.max(1, Math.min(callTimeout, left()));
+      return withDeadline(
         provider.complete(isLast() ? { messages: [...messages, LAST_STEP], tools: [], timeoutMs } : { messages, tools: specs, timeoutMs }),
-        run.deadline - run.now(),
+        left(),
       );
+    };
     let turn: ModelTurn;
     try {
       turn = await call();
     } catch (err) {
       const kind = err instanceof LlmError ? err.kind : undefined;
-      // A timeout is retried only when no other model is left and twice the time it had remains: otherwise the next model, or the data, is the better use of it.
-      const transient = kind === "server" || (kind === "timeout" && lastModel && run.deadline - run.now() >= 2 * timeoutMs);
-      if (!kind || !transient || retried || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline) throw err;
+      // A timeout is retried only for the first call (the stall that was measured), and only when no other model is left and twice
+      // the time it had remains: otherwise the next model, or the data, is the better use of it.
+      const stalled = kind === "timeout" && steps === 1 && lastModel && left() >= 2 * callTimeout;
+      if (!kind || !(kind === "server" || stalled) || retried || run.modelCalls >= MAX_MODEL_CALLS || left() < run.minCallMs) throw err;
       retried = true;
       run.modelCalls++; // the retry is a model call like any other: it counts against the cap
       run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: kind });
@@ -256,7 +265,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
       const unverified = guard(reply, provider.name, run, evidence);
       if (!unverified.length) return { reply, steps, finish: turn.finish };
       // The model gets one chance to rewrite the answer; a second blocked answer, or no call or time left, fails the model.
-      if (corrected || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline)
+      if (corrected || run.modelCalls >= MAX_MODEL_CALLS || left() < run.minCallMs)
         throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
       corrected = true;
       run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: "unverified" });
@@ -267,10 +276,10 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
     // Each call has its own deadline, so one slow tool does not throw away the results of the fast ones.
-    const left = run.deadline - run.now();
+    const toolTime = left();
     const outcomes = await Promise.all(
       turn.toolCalls.map((c, i) =>
-        withDeadline(execute(c, run, evidence, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left)),
+        withDeadline(execute(c, run, evidence, i < MAX_TOOL_CALLS_PER_TURN), toolTime).catch(() => timedOut(c, toolTime)),
       ),
     );
     for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
