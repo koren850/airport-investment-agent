@@ -2,3 +2,6 @@
 wrangler.jsonc:generic-api-key:20
 bf53021a40221bcf696392115a4a3ac74f1c330e:wrangler.jsonc:generic-api-key:19
 07417e914b1312e894211f631ec1ba1d6206f9aa:wrangler.jsonc:generic-api-key:19
+
+# A fake token in a unit test of the error sanitiser (test/providers/sanitize.test.ts), not a secret.
+9b5103c94e0864555183d35cbc0140ee81d70875:test/providers/sanitize.test.ts:generic-api-key:27
