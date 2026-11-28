@@ -1,0 +1,23 @@
+import type { ToolResult } from "./agent.js";
+
+// Data mode: no model could explain the data, so the code writes a few plain lines from the tool results.
+// The page draws the tables from the same results; this text is only the short version.
+
+const MAX_LINES = 8;
+const n = (x: unknown) => (typeof x === "number" ? x.toLocaleString("en-US") : "n/a");
+
+type Obj = Record<string, any>;
+
+const LINES: Record<string, (r: Obj) => string[]> = {
+  lookup_airport: (r) => (r.matches ?? []).slice(0, 3).map((a: Obj) => `- ${a.iata}: ${a.name} (${a.state}), hub class ${a.hub ?? "n/a"}, ${n(a.enpl_2025)} boardings in 2025`),
+  score_airports: (r) => (r.rows ?? []).slice(0, 3).map((a: Obj) => `- ${a.iata}: score ${a.score ?? "n/a"}, ${a.verdict}`),
+  get_delay_stats: (r) => (r.airports ?? []).map((a: Obj) => `- ${a.airport}: ${n(a.dep?.del15Pct)}% of departures 15+ minutes late, ${n(a.dep?.cancelPct)}% cancelled (${a.window})`),
+  get_route_mix: (r) => [`- ${r.airport}: ${n(r.sharePct)}% of departures are ${n(r.thresholdMi)}+ miles (${r.year})`],
+  get_unmet_demand_proxies: (r) => [`- ${r.airport}: load factor ${n(r.fullness?.loadFactor)}, ${r.range}`],
+};
+
+/** At most 8 plain lines, no JSON. */
+export function dataSummary(results: ToolResult[]): string {
+  const lines = results.flatMap((t) => LINES[t.name]?.(t.result) ?? [`- ${t.name}: data found, see the table`]);
+  return lines.slice(0, MAX_LINES).join("\n");
+}

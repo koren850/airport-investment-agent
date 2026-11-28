@@ -2,10 +2,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCases, type Env } from "../../evals/run.js";
 import { casesByTag } from "../../evals/cases.js";
-import { ask, AuditLog, airportTools, buildSystemPrompt, type AskDeps } from "../../src/core/index.js";
+import { ask, AuditLog, airportTools, buildSystemPrompt, fixedReply, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
-import { GUARD_MODE, MAX_STEPS } from "../../src/limits.js";
+import { GUARD_MODE } from "../../src/limits.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
@@ -52,10 +52,35 @@ describe("agent loop guards", () => {
     expect(r.toolCalls).toEqual([{ name: "drop_tables", outcome: "error" }]);
   });
 
-  it("step limit stops a looping model", async () => {
-    const r = await ask(baseDeps([scripted("s", [toolTurn("lookup_airport", { query: "SFO" })])]), { message: "hi" });
-    expect(r.steps).toBe(MAX_STEPS);
-    expect(r.stoppedBy).toBe("step_limit");
+  it("step limit: the model fails, the chain moves on, and the end is data mode with the data kept", async () => {
+    const looping = (n: string) => scripted(n, [toolTurn("lookup_airport", { query: "SFO" })]);
+    const events: string[] = [];
+    const r = await ask(baseDeps([looping("a"), looping("b")]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    expect(events).toEqual(["step_limit", "step_limit"]);
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).toContain("San Francisco");
+  });
+
+  it("invalid tool arguments twice in one attempt fail the model (client), the next one answers", async () => {
+    const events: string[] = [];
+    const bad = scripted("a", [toolTurn("lookup_airport", { query: "" }), toolTurn("lookup_airport", { query: "" }), textTurn("never")]);
+    const r = await ask(baseDeps([bad, scripted("b", [textTurn("fine")])]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    expect(events).toEqual(["client", "ok"]);
+    expect(r.reply).toBe("fine");
+  });
+
+  it("more than 6 tool calls in one model turn: the extra ones get an error result", async () => {
+    const many: Turn = { ...toolTurn("lookup_airport", {}), toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })) };
+    const r = await ask(baseDeps([scripted("s", [many, textTurn("ok")])]), { message: "hi" });
+    expect(r.toolCalls.filter((c) => c.outcome === "ok")).toHaveLength(6);
+    expect(r.toolCalls.filter((c) => c.outcome === "error")).toHaveLength(2);
+  });
+
+  it("a guard failure with no tool call says so honestly, not 'no model is available'", async () => {
+    const r = await ask({ ...baseDeps([scripted("s", [textTurn("Revenue is 31,000,000 a year.")])]) }, { message: "hi" });
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).toBe(fixedReply("unverified", "en"));
+    expect(r.reply).not.toMatch(/No model/);
   });
 });
 

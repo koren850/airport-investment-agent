@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ask, airportTools, type AgentEvent } from "../../src/core/index.js";
 import type { LlmProvider, Message, Turn } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
-import { buildResponse } from "../../src/worker/response.js";
+import { buildResponse, buildSafeResponse } from "../../src/worker/response.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const zero = { inputTokens: 0, outputTokens: 0 };
@@ -43,5 +43,16 @@ describe("buildResponse", () => {
   it("reports the language of the question", async () => {
     const r = await ask({ providers: [model], tools: [], data }, { message: "שלום" });
     expect(buildResponse("שלום", r, []).lang).toBe("he");
+  });
+});
+
+describe("buildSafeResponse", () => {
+  it("when ask() throws: the fixed error line in the user's language, with the attempts so far", async () => {
+    const events: AgentEvent[] = [{ type: "attempt", provider: "A", outcome: "server", ms: 5, tokens: 0 }];
+    const he = await buildSafeResponse("שלום", events, async () => { throw new Error("bug"); });
+    expect(he.reply).toContain("משהו השתבש");
+    expect(he.lang).toBe("he");
+    expect(he.attempts).toMatchObject([{ model: "A", outcome: "server" }]);
+    expect((await buildSafeResponse("hello", [], async () => { throw new Error("bug"); })).reply).toContain("Something went wrong");
   });
 });

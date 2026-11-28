@@ -1,7 +1,7 @@
 import { airportTools, ask, buildSystemPrompt, makeProviders, type AgentEvent } from "../core/index.js";
 import { d1Store } from "./d1Store.js";
 import { gateChat, json } from "./gate.js";
-import { buildResponse } from "./response.js";
+import { buildSafeResponse } from "./response.js";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
@@ -23,8 +23,8 @@ export default {
       catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
 
       const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
-      const result = await ask({ providers, tools: airportTools(), data: d1Store(env.DB), system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e));
-      return json(buildResponse(gate.message, result, events));
+      const run = () => ask({ providers, tools: airportTools(), data: d1Store(env.DB), system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e));
+      return json(await buildSafeResponse(gate.message, events, run));
     }
 
     return json({ error: "not_found" }, 404);

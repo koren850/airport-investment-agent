@@ -93,6 +93,17 @@ describe("failures", () => {
     expect(err).toMatchObject({ kind: "timeout" });
   });
 
+  it("timeout while reading the body is a timeout too", async () => {
+    const fetchFn = ((_url: string, init: RequestInit) =>
+      Promise.resolve({ ok: true, status: 200, text: () => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason))) })) as unknown as typeof fetch;
+    expect(await failure(make(fetchFn, { timeoutMs: 20 }))).toMatchObject({ kind: "timeout" });
+  });
+
+  it("a tool call without a function is a model failure, not a crash", async () => {
+    const msg = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function" }] };
+    expect(await failure(make(fake(completion(msg, "tool_calls")).fetchFn))).toMatchObject({ kind: "bad_json" });
+  });
+
   it("a network error is a server-side failure the chain can survive", async () => {
     const fetchFn = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
     expect(await failure(make(fetchFn))).toMatchObject({ kind: "server" });

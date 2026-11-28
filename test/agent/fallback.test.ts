@@ -60,6 +60,21 @@ describe("fallback: 429", () => {
   });
 });
 
+describe("fallback: every model resting", () => {
+  it("tries the one whose rest ends first instead of zero attempts", async () => {
+    let clock = 1_000_000;
+    const a = fake("A", [rateLimit(), text("A is back")]);
+    const b = fake("B", [rateLimit()]);
+    await run([a], { now: () => clock }); // A rests until +60 s
+    clock += 10_000;
+    await run([a, b], { now: () => clock }); // A still resting, B answers 429: rests until +70 s
+    clock += 10_000;
+    const { r, attempts } = await run([a, b], { now: () => clock }); // both resting, A's rest ends first
+    expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
+    expect(r.reply).toBe("A is back");
+  });
+});
+
 describe("fallback: number guard", () => {
   it("guard fail on A -> B answers, A is not retried", async () => {
     const a = fake("A", [toolTurn, text(FABRICATED)]);
@@ -87,7 +102,8 @@ describe("fallback: data mode", () => {
     const { r, attempts } = await run([fake("A", [toolTurn, text(FABRICATED)]), fake("B", [toolTurn, text(FABRICATED)])]);
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).toContain("verified explanation");
-    expect(r.reply).toContain("26251850");
+    expect(r.reply).toContain("26,251,850");
+    expect(r.reply).not.toContain("{"); // plain lines, no raw JSON
     expect(r.reply).not.toContain("31,000,000");
     expect(attempts).toHaveLength(2);
   });

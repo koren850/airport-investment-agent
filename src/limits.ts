@@ -7,6 +7,7 @@ export const HISTORY_CHARS = 6_000;
 
 export const MAX_STEPS = 4; // model calls per model attempt (a tool round trip is one step)
 export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts together
+export const MAX_TOOL_CALLS_PER_TURN = 6; // tool calls the model may make in one reply; the rest get an error result
 export const MODEL_TIMEOUT_MS = 20_000; // one model call
 export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long

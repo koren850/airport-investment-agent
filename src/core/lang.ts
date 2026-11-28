@@ -16,6 +16,7 @@ const REPLIES = {
     outOfScope: "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
     error: "Something went wrong on my side. Please try again in a minute.",
     noModel: "No model is available right now. Please try again in a minute.",
+    unverified: "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
     stepLimit: "I could not finish this analysis within the step limit. Please narrow the question (fewer airports or one metric).",
   },
   he: {
@@ -23,6 +24,7 @@ const REPLIES = {
     outOfScope: "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
     error: "משהו השתבש אצלי. נסו שוב בעוד דקה.",
     noModel: "אין כרגע מודל זמין. נסו שוב בעוד דקה.",
+    unverified: "לא הצלחתי לאמת את המספרים בתשובה שלי, ולכן אני לא מציג אותה. נסו לשאול על שדות תעופה מסוימים כדי שאוכל לשלוף את הנתונים.",
     stepLimit: "לא הצלחתי לסיים את הניתוח במספר הצעדים המותר. נסו לצמצם את השאלה (פחות שדות תעופה או מדד אחד).",
   },
 } as const;

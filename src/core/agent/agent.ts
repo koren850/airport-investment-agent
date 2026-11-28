@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
-import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, REQUEST_TIMEOUT_MS } from "../../limits.js";
+import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
 import { AuditLog } from "./audit.js";
 import { detectLang, fixedReply, type Lang } from "../lang.js";
-import { isResting, rest, shouldFallback } from "./fallback.js";
+import { dataSummary } from "./dataSummary.js";
+import { isResting, rest, shouldFallback, soonest } from "./fallback.js";
 import { checkAnswer, collectNumbers, dataOnly } from "./numberGuard.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
@@ -47,7 +48,7 @@ export interface AskResult {
   toolResults: ToolResult[]; // every successful tool result in full (with `full`), for the table and the sources
   usage: Usage; // all attempts together
   finish: string;
-  stoppedBy?: "step_limit" | "data_mode";
+  stoppedBy?: "data_mode"; // set when no model produced a verified answer
   latencyMs: number;
 }
 
@@ -61,7 +62,6 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     usage: { inputTokens: 0, outputTokens: 0 },
     toolCalls: [],
     toolResults: [],
-    toolOutputs: [],
     known: [input.message], // numbers the user typed are allowed in the answer
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
     guardMode: deps.guardMode ?? GUARD_MODE,
@@ -74,9 +74,14 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const system = deps.system ?? buildSystemPrompt();
   const attempts: string[] = [];
 
-  for (const provider of deps.providers) {
+  // When every model is resting, try the one whose rest ends first instead of giving up with zero attempts.
+  const allResting = deps.providers.length > 0 && deps.providers.every((p) => isResting(p.name, now()));
+  const chain = allResting ? [soonest(deps.providers)!] : deps.providers;
+  const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched
+
+  for (const provider of chain) {
     if (run.modelCalls >= MAX_MODEL_CALLS || now() >= run.deadline) break;
-    if (isResting(provider.name, now())) {
+    if (!allResting && isResting(provider.name, now())) {
       onEvent({ type: "skip", provider: provider.name });
       continue;
     }
@@ -93,13 +98,16 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
       return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, latencyMs: now() - started };
     } catch (err) {
       if (!shouldFallback(err)) throw err;
+      failures.add(err.kind);
       if (err.kind === "rate_limit") rest(provider.name, now(), COOLDOWN_MS);
       report(err.kind, err.message);
     }
   }
 
   // Every model failed: show the data the tools already returned, never an unverified text.
-  const reply = run.toolOutputs.length ? `${fixedReply("dataMode", lang)}\n${run.toolOutputs.join("\n")}` : fixedReply("noModel", lang);
+  // With no data to show, say what really happened: numbers I could not verify, a loop I had to stop, or no model at all.
+  const noData = failures.has("unverified") ? "unverified" : failures.has("step_limit") ? "stepLimit" : "noModel";
+  const reply = run.toolResults.length ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.toolResults)}` : fixedReply(noData, lang);
   return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
 }
 
@@ -109,7 +117,6 @@ interface Run {
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
-  toolOutputs: string[]; // successful tool results, kept for data mode
   known: string[]; // every text whose numbers the answer may use: the question, tool inputs, tool results
   deadline: number; // the whole question must be done by then
   guardMode: "warn" | "block";
@@ -120,6 +127,7 @@ interface Run {
 
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */
 async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], tools: Map<string, ToolDef>, data: DataStore, run: Run) {
+  const bad = { args: 0 }; // tool calls with invalid arguments in this attempt
   for (let steps = 1; steps <= MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS; steps++) {
     const t0 = Date.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
@@ -137,10 +145,12 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     }
     if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
-    // Independent tool calls run in parallel; the results go back together.
-    messages.push(...(await Promise.all(turn.toolCalls.map((c) => execute(c, tools, data, run)))));
+    // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
+    messages.push(...(await Promise.all(turn.toolCalls.map((c, i) => execute(c, tools, data, run, bad, i < MAX_TOOL_CALLS_PER_TURN)))));
+    if (bad.args >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
   }
-  return { reply: fixedReply("stepLimit", run.lang), steps: MAX_STEPS, finish: "step_limit", stoppedBy: "step_limit" as const };
+  // Out of steps or calls: this model fails like any other, so the next one can try and the last resort is data mode.
+  throw new LlmError("step_limit", `no answer after ${MAX_STEPS} steps`);
 }
 
 /** The number guard. "warn": report the numbers and go on. "block": the model fails, ask() moves to the next one. */
@@ -159,25 +169,29 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
   return Promise.race([call, late]).finally(() => clearTimeout(timer));
 }
 
-async function execute(call: ToolCall, tools: Map<string, ToolDef>, data: DataStore, run: Run): Promise<Message> {
+async function execute(call: ToolCall, tools: Map<string, ToolDef>, data: DataStore, run: Run, bad: { args: number }, allowed: boolean): Promise<Message> {
   const t0 = Date.now();
   const finish = (outcome: "ok" | "error", content: string, detail?: string): Message => {
     run.audit.add({ tool: call.name, input: call.input, outcome, detail, ms: Date.now() - t0 });
     run.toolCalls.push({ name: call.name, outcome });
     run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: Date.now() - t0 });
     if (outcome === "ok") {
-      if (!run.toolOutputs.includes(content)) run.toolOutputs.push(content); // two attempts may fetch the same data
       run.known.push(dataOnly(JSON.parse(content)), JSON.stringify(call.input)); // data fields only, no prose; the tool's own arguments (a threshold, a year) are not inventions
     }
     return { role: "tool", tool_call_id: call.id, content };
   };
+
+  if (!allowed) return finish("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`, "too many tool calls");
 
   const tool = tools.get(call.name);
   if (!tool) return finish("error", `Unknown tool: ${call.name}`, "unknown tool");
 
   // The model's arguments are untrusted input: check them against the schema first.
   const parsed = tool.schema.safeParse(call.input);
-  if (!parsed.success) return finish("error", `Invalid input: ${z.prettifyError(parsed.error)}`, "invalid input");
+  if (!parsed.success) {
+    bad.args++;
+    return finish("error", `Invalid input: ${z.prettifyError(parsed.error)}`, "invalid input");
+  }
 
   try {
     // A tool may return a long `full` copy next to the short one; the model only gets the short one.

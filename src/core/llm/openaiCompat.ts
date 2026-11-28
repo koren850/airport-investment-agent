@@ -33,7 +33,9 @@ export class OpenAiCompatProvider implements LlmProvider {
       ...(tools.length && { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })) }),
     };
 
+    // The timeout signal also covers reading the body, so fetch and res.text() sit in the same try.
     let res: Response;
+    let raw: string;
     try {
       res = await (this.o.fetch ?? fetch)(this.o.url, {
         method: "POST",
@@ -41,12 +43,12 @@ export class OpenAiCompatProvider implements LlmProvider {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(this.o.timeoutMs ?? MODEL_TIMEOUT_MS),
       });
+      raw = await res.text();
     } catch (err) {
       if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new LlmError("timeout", `no answer in ${this.o.timeoutMs ?? MODEL_TIMEOUT_MS} ms`);
       throw new LlmError("server", `network error: ${err instanceof Error ? err.message : err}`);
     }
 
-    const raw = await res.text();
     if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${raw.slice(0, 200)}`, res.status);
 
     let json: ChatCompletion;
@@ -59,7 +61,10 @@ export class OpenAiCompatProvider implements LlmProvider {
     const choice = json.choices?.[0];
     const message = choice?.message;
     if (!choice || !message) throw new LlmError("empty", "no choices in the reply");
-    const toolCalls: ToolCall[] = (message.tool_calls ?? []).map((c: any) => ({ id: c.id, name: c.function.name, input: parseArguments(c.function.arguments) }));
+    const toolCalls: ToolCall[] = (message.tool_calls ?? []).map((c: any) => {
+      if (typeof c?.function?.name !== "string") throw new LlmError("bad_json", "tool call without a function"); // the chain tries the next model
+      return { id: c.id, name: c.function.name, input: parseArguments(c.function.arguments) };
+    });
     const text = typeof message.content === "string" ? message.content : "";
     if (!toolCalls.length && !text.trim()) throw new LlmError("empty", "no text and no tool call");
 

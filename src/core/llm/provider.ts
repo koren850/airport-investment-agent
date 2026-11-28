@@ -40,7 +40,7 @@ export interface LlmProvider {
   complete(req: { messages: Message[]; tools: ToolSpec[] }): Promise<Turn>;
 }
 
-export type FailKind = "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified";
+export type FailKind = "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified" | "step_limit";
 
 /** A model call that failed in a way the fallback chain understands. */
 export class LlmError extends Error {
