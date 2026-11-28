@@ -54,6 +54,7 @@ export function viewsOf(spots: Spot[]): Views {
   return { home: national ? LOWER_48 : boxOf(spots), national, alaska: has(ALASKA), hawaii: has(HAWAII), puertoRico: has(PUERTO_RICO) };
 }
 
+const LOW = 360; // under this height the map is a band, not a pane
 const SMALL = 520; // under this width the map is a band on a phone
 /**
  * Room around a fit, in pixels. The map is a stage with controls floating on it: the view chips and "National view" along the top,
@@ -61,9 +62,11 @@ const SMALL = 520; // under this width the map is a band on a phone
  * A low map (the band of a phone or a tablet) gives less away, or nothing would be left for the airports.
  */
 export function paddingFor(width: number, height = 600) {
+  // A low band (a phone, a tablet with the keyboard up) has no room to give: the view fills it, with only the credit line kept
+  // clear, and a dot at the edge may lie under a chip. Kept clear of everything, the country would be a third of the band.
+  if (height < LOW) return { top: 24, left: 12, right: 12, bottom: 28 };
   const side = width < SMALL ? 28 : 56;
-  const low = height < 360;
-  return { top: low ? 56 : 64, left: side, right: side, bottom: low ? 78 : 84 };
+  return { top: 64, left: side, right: side, bottom: 84 };
 }
 
 /** The radius of a dot before any scaling, as on the SVG map: the square root of the added boardings, so the area follows the number. */

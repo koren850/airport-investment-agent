@@ -147,8 +147,11 @@ describe("the link between a table row and its dot", () => {
     expect(revealBy({ top: 60, bottom: 100 }, { top: -300, bottom: 400 }, view)).toBe(60 - (100 + 12));
   });
   it("a table that is not on screen does not pull the conversation to it", () => {
-    expect(revealBy({ top: 700, bottom: 740 }, { top: 600, bottom: 900 }, view)).toBe(0);
-    expect(revealBy({ top: -90, bottom: -50 }, { top: -400, bottom: 90 }, view)).toBe(0);
+    expect(revealBy({ top: 800, bottom: 840 }, { top: 700, bottom: 1000 }, view)).toBe(0);
+    expect(revealBy({ top: -290, bottom: -250 }, { top: -600, bottom: -110 }, view)).toBe(0);
+  });
+  it("a table just off the edge (under 96 px) counts as there: its row is brought in", () => {
+    expect(revealBy({ top: 560, bottom: 600 }, { top: 540, bottom: 900 }, view)).toBe(600 - (500 - 12));
   });
   it("a row taller than the panel is left alone", () => expect(revealBy({ top: 450, bottom: 900 }, table, view)).toBe(0));
 });

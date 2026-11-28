@@ -351,7 +351,7 @@ export function App({ active }: { active: boolean }) {
     };
   }, [lang, active]);
   return (
-    <main className="workspace" lang={lang} dir={dirFor(lang)} data-map={mapOpen ? "open" : "closed"}>
+    <main className="workspace" lang={lang} dir={dirFor(lang)} data-map={mapOpen ? "open" : "closed"} data-talk={empty ? undefined : ""}>
       <h1 className="sr-only">Airport Investment Agent</h1>
       <div className="map-pane">
         <button type="button" className="map-toggle" aria-expanded={mapOpen} aria-controls="map-stage" onClick={() => setMapOpen(!mapOpen)}>

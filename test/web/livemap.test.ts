@@ -80,10 +80,13 @@ describe("live map: the view", () => {
     expect(wide.top).toBeGreaterThanOrEqual(12 + 34 + 12); // the row of view chips, with its margins
     expect(wide.bottom).toBeGreaterThanOrEqual(30 + 34 + 12); // the view buttons, over the credit line
     expect(wide.left).toBe(wide.right); // the page may read either way: both sides keep the same room
-    expect(paddingFor(390, 287).left).toBeLessThan(wide.left); // a phone's band gives less away sideways
-    expect(paddingFor(390, 287).top).toBeGreaterThanOrEqual(8 + 44); // its chips are 44 px
-    const low = paddingFor(390, 287);
-    expect(287 - low.top - low.bottom).toBeGreaterThan(120); // and still leaves the airports a band of their own
+    // A phone's band is low: the view fills it. Only the credit line is kept clear, or the country would be a third of the band.
+    const low = paddingFor(390, 200);
+    expect(low.left).toBeLessThan(wide.left);
+    expect(low.bottom).toBeGreaterThanOrEqual(20);
+    expect((200 - low.top - low.bottom) / 200).toBeGreaterThan(0.7);
+    expect((390 - low.left - low.right) / 390).toBeGreaterThan(0.9);
+    expect(paddingFor(390, 600).top).toBe(wide.top); // a tall narrow map is a pane like any other
   });
 });
 

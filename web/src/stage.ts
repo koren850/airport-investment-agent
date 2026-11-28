@@ -125,10 +125,10 @@ interface Span {
 }
 /**
  * A dot was hovered: how far to scroll the conversation so that its table row is in view. Only a table the reader can already see
- * (a part of it is in the scroll box) moves; a table further up or down the conversation stays where it is, and so does the reader.
+ * (a part of it is in the scroll box, or within `near` pixels of it) moves; a table further up or down the conversation stays where it is, and so does the reader.
  */
-export function revealBy(row: Span, table: Span, view: Span, margin = 12): number {
-  if (table.bottom <= view.top || table.top >= view.bottom) return 0; // the table is not on screen
+export function revealBy(row: Span, table: Span, view: Span, margin = 12, near = 96): number {
+  if (table.bottom <= view.top - near || table.top >= view.bottom + near) return 0; // the table is neither on screen nor just off it
   if (row.bottom - row.top > view.bottom - view.top - 2 * margin) return 0; // no room for the row at all
   if (row.top < view.top + margin) return row.top - (view.top + margin);
   if (row.bottom > view.bottom - margin) return row.bottom - (view.bottom - margin);

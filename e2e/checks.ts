@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 // The checks every screen gets, in every browser, width and colour scheme. Each returns a list of problems in plain words
 // (empty: nothing wrong), so one test reports everything it found instead of stopping at the first.
 
-export const TAP_MAX_WIDTH = 640; // at this width and below every tap target must be 44 px (styles.css does so up to 767 px)
+export const TAP_MAX_WIDTH = 1023; // at this width and below (a phone, a tablet) every tap target must be 44 px, as in styles.css
 export const TAP_PX = 44;
 
 /** Layout: no sideways page scroll, no text cut off or running out of its box, no overlapping controls, tap targets big enough. */

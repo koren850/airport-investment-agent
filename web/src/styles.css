@@ -746,12 +746,31 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .composer-actions .btn { width: auto; padding: 6px 14px; }
   .composer-actions .icon-btn { width: 38px; padding: 0; }
 }
+/* A tablet is touched too: what floats on the map and the small buttons of an answer are 44 px, as on a phone. */
+@media (max-width: 1023px) {
+  .stage-btn { min-width: 44px; min-height: 44px; }
+  .view-chip { min-height: 44px; }
+  .btn-sm { min-width: 44px; min-height: 44px; padding: 0 12px; }
+  .btn, .chip, .seg button, .top-row, .example, .stage-ask, .disc > summary, .app-nav a { min-height: 44px; }
+  .chip { padding: 0 14px; }
+  .app-nav a { display: inline-flex; align-items: center; }
+  .link-btn { min-width: 44px; min-height: 44px; justify-content: flex-start; }
+  .stage-x { width: 44px; height: 44px; margin: -6px; }
+  .sources a, .sources li { min-height: 44px; display: inline-flex; align-items: center; }
+  .composer-meta label { min-height: 44px; }
+  .composer-meta input[type="checkbox"] { width: 24px; height: 24px; }
+  .composer-box textarea { min-height: 44px; padding-block: 10px; }
+  .composer-actions .btn { min-width: 44px; min-height: 44px; }
+  .brand { min-height: 44px; }
+  .weight input[type="range"] { height: 44px; margin: 0; }
+  .stage-legend { max-width: calc(100% - 2 * var(--s-3) - 330px); }
+}
 /* A phone: the map band is lower, and everything a finger taps is at least 44 px high and wide. */
 @media (max-width: 767px) {
-  :root { --s-5: 16px; --s-6: 20px; --t-2xl: 24px; --header: 52px; }
+  :root { --s-5: 16px; --s-6: 20px; --t-2xl: 24px; --header: 56px; }
   .map-stage { height: clamp(0px, calc(100dvh - 400px), 34vh); }
   /* The header is one row: the mark alone is the brand (its name stays for screen readers), then the links, then the avatar. */
-  .app-header-inner { padding: 4px var(--s-3); gap: var(--s-1); flex-wrap: nowrap; }
+  .app-header-inner { padding: 0 var(--s-3); gap: var(--s-1); flex-wrap: nowrap; } /* --header high: the 44 px links and the room of their focus rings, nothing more */
   .brand { min-width: 44px; min-height: 44px; justify-content: center; flex: none; }
   .brand-text, .user-email { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .app-nav { margin-inline-start: auto; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; background: none; padding: 5px; } /* 320 px with three links: the links scroll, the page does not */
@@ -769,6 +788,14 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .stage-zoom { display: none; } /* two fingers zoom the map on a phone */
   .stage-controls { top: var(--s-2); inset-inline-end: var(--s-2); }
   .stage-history { top: var(--s-2); inset-inline-start: var(--s-2); max-width: calc(100% - 68px); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+  [dir="rtl"] .stage-history { mask-image: linear-gradient(to left, #000 calc(100% - 20px), transparent); } /* the row ends on the left */
+  /* Once there is a conversation it gets the screen: the map band is lower (its bar still folds it away), the example chips go, and
+     the voice line shows only what cannot wait (a note, the counter, Stop) until the question box has the focus. */
+  .workspace[data-talk] .map-stage { height: clamp(0px, calc(100dvh - 400px), 24vh); }
+  .workspace[data-talk] .suggest { display: none; }
+  .workspace[data-talk] .composer:not(:focus-within) .composer-meta label { display: none; }
+  .workspace[data-talk] .composer-meta { min-height: 0; }
+  .workspace[data-talk] .composer-meta:empty { display: none; }
   .view-chip { min-height: 44px; max-width: 170px; }
   .sources a, .sources li { min-height: 44px; display: inline-flex; align-items: center; }
   .composer-meta label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }

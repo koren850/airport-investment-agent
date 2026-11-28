@@ -9,7 +9,7 @@ const LINES = {
   en: {
     start: "Reading the question",
     lookup: (codes: string) => (codes ? `Looking up ${codes}` : "Looking up an airport"),
-    score: (rows?: number) => (rows ? `Scoring ${rows} airports` : "Scoring airports"),
+    score: (rows?: number) => (rows === 1 ? "Scoring 1 airport" : rows ? `Scoring ${rows} airports` : "Scoring airports"),
     delays: (codes: string) => (codes ? `Checking delays at ${codes}` : "Checking delays"),
     routes: (codes: string) => (codes ? `Checking long-haul flights from ${codes}` : "Checking long-haul flights"),
     demand: (codes: string) => (codes ? `Checking demand signals at ${codes}` : "Checking demand signals"),
@@ -23,7 +23,7 @@ const LINES = {
   he: {
     start: "קורא את השאלה",
     lookup: (codes: string) => (codes ? `מאתר את ${codes}` : "מאתר שדה תעופה"),
-    score: (rows?: number) => (rows ? `מדרג ${rows} שדות תעופה` : "מדרג שדות תעופה"),
+    score: (rows?: number) => (rows === 1 ? "מדרג שדה תעופה אחד" : rows ? `מדרג ${rows} שדות תעופה` : "מדרג שדות תעופה"),
     delays: (codes: string) => (codes ? `בודק עיכובים ב-${codes}` : "בודק עיכובים"),
     routes: (codes: string) => (codes ? `בודק טיסות ארוכות מ-${codes}` : "בודק טיסות ארוכות"),
     demand: (codes: string) => (codes ? `בודק סימני ביקוש ב-${codes}` : "בודק סימני ביקוש"),

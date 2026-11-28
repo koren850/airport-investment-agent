@@ -20,6 +20,9 @@ describe("progress lines", () => {
     expect(progressStart("en")).toBe("Reading the question");
     expect(progressLine(tool("lookup_airport", { query: "Santa Ana" }, { codes: ["SNA"] }), "en")).toBe("Looking up SNA");
     expect(progressLine(tool("score_airports", { region: "new-england" }, { rows: 16 }), "en")).toBe("Scoring 16 airports");
+    // one airport is "1 airport", in both languages
+    expect(progressLine(tool("score_airports", { airports: ["BOS"] }, { rows: 1 }), "en")).toBe("Scoring 1 airport");
+    expect(progressLine(tool("score_airports", { airports: ["BOS"] }, { rows: 1 }), "he")).toBe("מדרג שדה תעופה אחד");
     expect(progressLine(tool("get_delay_stats", { airports: ["LA", "SNA"] }, { codes: ["LAX", "SNA"] }), "en")).toBe(
       "Checking delays at LAX, SNA",
     );
