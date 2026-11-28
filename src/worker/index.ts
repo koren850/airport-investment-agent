@@ -23,8 +23,9 @@ export default {
       catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
 
       const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
-      const run = () => ask({ providers, tools: airportTools(), data: d1Store(env.DB), system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e));
-      return json(await buildSafeResponse(gate.message, events, run));
+      const store = d1Store(env.DB, env.COMMIT);
+      const run = () => ask({ providers, tools: airportTools(), data: store, system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e));
+      return json({ ...(await buildSafeResponse(gate.message, events, run)), d1Queries: store.queries }); // d1Queries: reads this request cost
     }
 
     return json({ error: "not_found" }, 404);

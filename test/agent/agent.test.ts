@@ -6,6 +6,7 @@ import { ask, AuditLog, airportTools, buildSystemPrompt, fixedReply, type AskDep
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
 import { GUARD_MODE } from "../../src/limits.js";
+import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
@@ -122,5 +123,16 @@ describe("guard default", () => {
     expect(events).toEqual(["blocked=true"]);
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).not.toContain("31,000,000");
+  });
+});
+
+describe("static data cache", () => {
+  it("two ask() calls hit the store once for the metrics", async () => {
+    const sqls: string[] = [];
+    const counting = { version: "ask-twice", all: (sql: string, p?: unknown[]) => (sqls.push(sql), data.all(sql, p)) } as unknown as DataStore;
+    const once = () => ask({ providers: [scripted("s", [toolTurn("get_delay_stats", { airports: ["SFO"] }), textTurn("ok")])], tools: airportTools(), data: counting }, { message: "hi" });
+    await once();
+    await once();
+    expect(sqls.filter((q) => q.includes("FROM airport_metrics m"))).toHaveLength(1);
   });
 });

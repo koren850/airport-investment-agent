@@ -19,6 +19,14 @@ npm run eval -- --model mock                          # scenario table
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b`. `.env` is git-ignored.
 Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `unzip` (fetch scripts only).
 
+## Testing without burning requests
+
+- `npm test` makes no network call: a setup file replaces `fetch` with one that throws, so a test must inject its own fake.
+- Evals run on the CLI against local SQLite and call the model APIs directly: 0 Worker requests, 0 D1 reads.
+- Worker logic (gate, response, D1 store) is unit-tested with fakes.
+- Static tables (airport metrics, source lists) are read from D1 once per isolate and deploy, so warm requests cost 0 reads for them (`d1Queries` in the response shows the count).
+- The only live Worker traffic is `npm run live:check`: 1 health + 4 questions, 4 s apart, `--max N` as a hard cap, stops at the first 429 or 5xx. The Sunday stress test runs against `wrangler dev` locally, not production.
+
 ## Data
 
 `data/snapshot.sqlite` is built once by the fetch scripts (slow hosts, 40-100 KB/s) and read at runtime

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
 import { SEED_CONTEXT } from "../data/context.js";
+import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
@@ -34,18 +35,11 @@ const seedLine = () =>
   `Caps, curfews and recent projects come from a hand-made list of ${new Set(SEED_CONTEXT.map((r) => r.iata)).size} airports (${[...new Set(SEED_CONTEXT.map((r) => r.iata))].join(", ")}); ` +
   `rows marked unverified are shown as "reported" and do not change a score. An airport not on the list may still have such a limit.`;
 
-// The metrics table is read once per request: the Worker makes a new store for every request, so a WeakMap on the store is a per-request cache.
-const metricsCache = new WeakMap<DataStore, Promise<MetricsRow[]>>();
-function metricsOf(data: DataStore): Promise<MetricsRow[]> {
-  let rows = metricsCache.get(data);
-  if (!rows) metricsCache.set(data, (rows = loadMetrics(data)));
-  return rows;
-}
-
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
+  const meta = await cachedAll<{ table_name: string; source_url: string; data_through: string; description: string }>(data, "table_meta", "SELECT table_name, source_url, data_through, description FROM table_meta");
   for (const [table, caveat] of tables) {
-    const m = (await data.all<{ source_url: string; data_through: string; description: string }>("SELECT source_url, data_through, description FROM table_meta WHERE table_name = ?", [table]))[0];
+    const m = meta.find((x) => x.table_name === table);
     if (m) out.push({ source: m.description, url: m.source_url, dataThrough: m.data_through, caveat });
   }
   return out;
@@ -117,7 +111,7 @@ export const scoreAirports = defineTool({
     const floor = "LMSN".indexOf(minHub ?? (national ? "S" : "N"));
     if (national && !minHub) notes.push("A nationwide ranking shows small hubs and larger (minHub = S); ask for smaller classes if needed.");
 
-    const all = await metricsOf(data);
+    const all = await loadMetrics(data);
     if (wanted) wanted.forEach((c) => find(all, c));
     const subset = all.filter((r) => "LMSN".indexOf(r.hub) <= floor && (!states || states.includes(r.state ?? "")) && (!wanted || wanted.includes(r.iata)));
     if (!subset.length) throw new ToolError("no hub airports match these filters");
@@ -151,7 +145,7 @@ export const getDelayStats = defineTool({
   async run({ airports }, { data }) {
     const notes: string[] = [];
     const list = resolveCodes(airports, notes);
-    const all = await metricsOf(data);
+    const all = await loadMetrics(data);
     const full = await Promise.all(list.map(async (c) => {
       const a = find(all, c);
       return { name: a.name, hub: a.hub, ...(await delayStats(data, c)), congestion: congestion(all, c), context: a.notes ?? [] };
@@ -204,7 +198,7 @@ export const getUnmetDemandProxies = defineTool({
   async run({ airport }, { data }) {
     const notes: string[] = [];
     const [c] = resolveCodes([airport], notes) as [string];
-    const all = await metricsOf(data);
+    const all = await loadMetrics(data);
     const a = find(all, c);
     const u = await unmetDemand(data, all, c);
     const s = scoreAirport(a);

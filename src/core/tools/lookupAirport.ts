@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
+import { cachedAll } from "../data/cache.js";
 import { divisionOf } from "../data/regions.js";
 import { BASE } from "./baseNotes.js";
 
@@ -53,7 +54,7 @@ export async function findAirports(data: DataStore, query: string, limit = 5): P
 const withRegion = (rows: AirportFacts[]) => rows.map((r) => ({ ...r, region: divisionOf(r.state) }));
 
 async function sourceMeta(data: DataStore, source: string) {
-  return (await data.all<{ url: string; data_through: string }>("SELECT url, data_through FROM source_meta WHERE source = ?", [source]))[0];
+  return (await cachedAll<{ source: string; url: string; data_through: string }>(data, "source_meta", "SELECT source, url, data_through FROM source_meta")).find((r) => r.source === source);
 }
 
 export const lookupAirport = defineTool({

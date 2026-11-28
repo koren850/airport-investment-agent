@@ -7,6 +7,7 @@ import { AuditLog } from "../../src/core/index.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
 import { airportTools, getDelayStats, getRouteMix, getUnmetDemandProxies, scoreAirports } from "../../src/core/tools/airportTools.js";
 import { rankAirports } from "../../src/core/scoring/score.js";
+import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { NATIONAL_BUSIEST_CY2025 } from "../golden.js";
 
@@ -75,14 +76,17 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.sources.length).toBeGreaterThan(0);
   });
 
-  it("the tools read airport_metrics once per request", async () => {
+  it("static tables are read once, even over several tool calls and several requests", async () => {
     const queries: string[] = [];
-    const counting = { ...data, all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p as never)) } as typeof data;
+    const counting = { version: "count-test", all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p)) } as unknown as DataStore;
     const c = { data: counting, audit: new AuditLog() };
-    await scoreAirports.run(scoreAirports.schema.parse({ airports: ["SFO"] }), c);
-    await getDelayStats.run(getDelayStats.schema.parse({ airports: ["SFO"] }), c);
-    await getUnmetDemandProxies.run(getUnmetDemandProxies.schema.parse({ airport: "SFO" }), c);
+    for (let i = 0; i < 2; i++) {
+      await scoreAirports.run(scoreAirports.schema.parse({ airports: ["SFO"] }), c);
+      await getDelayStats.run(getDelayStats.schema.parse({ airports: ["SFO"] }), c);
+      await getUnmetDemandProxies.run(getUnmetDemandProxies.schema.parse({ airport: "SFO" }), c);
+    }
     expect(queries.filter((q) => q.includes("FROM airport_metrics m"))).toHaveLength(1);
+    expect(queries.filter((q) => q.includes("FROM table_meta"))).toHaveLength(1);
   });
 
   it("delay stats: legal limits live in `context`, not in a field named legalLimits", async () => {
