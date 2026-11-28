@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runCases, type Env } from "../../evals/run.js";
 import { casesByTag } from "../../evals/cases.js";
-import { ask, AuditLog, airportTools, buildSystemPrompt, fixedReply, type AskDeps } from "../../src/core/index.js";
+import { ask, airportTools, fixedReply, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
 import { GUARD_MODE } from "../../src/limits.js";
@@ -10,7 +10,7 @@ import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
-const baseDeps = (providers: LlmProvider[], audit?: AuditLog): AskDeps => ({ providers, tools: airportTools(), data, system: buildSystemPrompt(), audit });
+const baseDeps = (providers: LlmProvider[]): AskDeps => ({ providers, tools: airportTools(), data });
 
 describe("smoke eval cases (mock model)", () => {
   for (const sc of casesByTag("smoke")) {
@@ -43,9 +43,8 @@ const textTurn = (text: string): Turn => ({ message: { role: "assistant", conten
 
 describe("agent loop guards", () => {
   it("invalid tool input is rejected by the schema, not executed", async () => {
-    const audit = new AuditLog();
-    await ask(baseDeps([scripted("s", [toolTurn("lookup_airport", { query: "" }), textTurn("ok")])], audit), { message: "hi" });
-    expect(audit.all()[0]).toMatchObject({ outcome: "error", detail: "invalid input" });
+    const r = await ask(baseDeps([scripted("s", [toolTurn("lookup_airport", { query: "" }), textTurn("ok")])]), { message: "hi" });
+    expect(r.toolCalls).toEqual([{ name: "lookup_airport", outcome: "error" }]);
   });
 
   it("unknown tool name is an error result, not a crash", async () => {

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type Row } from "../../evals/run.js";
 import { gradeCase } from "../../evals/checks.js";
 import { forTag, judgeScoresOf, summariseModel } from "../../evals/summarise.js";
-import { airportTools, buildSystemPrompt } from "../../src/core/index.js";
+import { airportTools } from "../../src/core/index.js";
 import { LlmError, type LlmProvider } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
@@ -22,7 +22,7 @@ describe("eval runner", () => {
         return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 3, outputTokens: 2 } };
       },
     };
-    const env: Env = { model: "fake", waitMs: 0, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")), system: buildSystemPrompt() } };
+    const env: Env = { model: "fake", waitMs: 0, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) } };
     const [row] = await runCases(env, [CASES.find((c) => c.id === "sm-5")!]);
     expect(calls).toBe(2);
     expect(row).toMatchObject({ answeredBy: "fake:fake-1", pass: true, tokens: 5 });
@@ -38,7 +38,7 @@ describe("eval runner", () => {
         return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 1, outputTokens: 1 } };
       },
     };
-    const env: Env = { model: "fake", waitMs: 0, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")), system: buildSystemPrompt() } };
+    const env: Env = { model: "fake", waitMs: 0, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) } };
     const [first, second] = await runCases(env, [CASES.find((c) => c.id === "sm-5")!, CASES.find((c) => c.id === "sm-5")!]);
     expect(first!.answeredBy).toBe("none");
     expect(second!.answeredBy).toBe("fake:fake-1");

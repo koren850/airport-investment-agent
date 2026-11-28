@@ -76,9 +76,6 @@ export function keptFailures(existing: string | null, ran: Set<string>): string[
   return (existing ?? "").split("\n").filter((l) => /^ {2}- \w+ /.test(l) && !ran.has(l.trim().split(" ")[1]!)).map((l) => l.slice(2));
 }
 
-/** judge.json: a model run now gets exactly the scores of its merged rows; other models stay. */
-export const mergeJudge = (old: Record<string, Record<string, number>>, fresh: Record<string, Record<string, number>>): Record<string, Record<string, number>> => ({ ...old, ...fresh });
-
 /** The rows of one run's case set: what compare.md and summary.json both summarise. */
 export const forTag = (rows: Row[], tag: string): Row[] => rows.filter((r) => r.tags.includes(tag));
 

@@ -2,8 +2,8 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildSummary, latestDir, summariseModel } from "../../evals/publish.js";
-import { keptCalibration, keptFailures, mergeJudge, mergeTableRows } from "../../evals/summarise.js";
+import { buildSummary, latestDir } from "../../evals/publish.js";
+import { keptCalibration, keptFailures, mergeTableRows, summariseModel } from "../../evals/summarise.js";
 import type { Row } from "../../evals/run.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: Row["checks"], over: Partial<Row> = {}): Row => ({
@@ -46,7 +46,6 @@ describe("summariseModel, shared", () => {
     expect(keptCalibration(old)).toBe("- Agreement with hand labels: 5/6.");
     expect(keptCalibration("- Agreement with hand labels: run x and write x/6 here.")).toBeNull();
     expect(keptFailures(old, new Set(["b"]))).toEqual(["- a c1: bad"]);
-    expect(mergeJudge({ a: { c1: 5 }, b: { c1: 6 } }, { b: { c1: 9 } })).toEqual({ a: { c1: 5 }, b: { c1: 9 } });
   });
 });
 

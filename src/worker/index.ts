@@ -1,4 +1,4 @@
-import { airportTools, ask, type AskResult, buildSystemPrompt, makeProviders, type AgentEvent } from "../core/index.js";
+import { airportTools, ask, type AskResult, makeProviders, type AgentEvent } from "../core/index.js";
 import type { LlmProvider } from "../core/llm/provider.js";
 import { identify, isAdmin, type makeAccessVerifier } from "./access.js";
 import { readAudit, writeAudit } from "./audit.js";
@@ -45,7 +45,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
 
     let result: AskResult | undefined;
     const store = d1Store(env.DB, env.COMMIT);
-    const run = async () => (result = await ask({ providers, tools: airportTools(), data: store, system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
+    const run = async () => (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
     // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
     const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
     for (const e of events) if (e.type === "attempt" && e.detail) console.warn("model attempt", e.provider, e.outcome, e.detail);

@@ -217,7 +217,7 @@ export function writeResults(out: string, model: string, tag: string, rows: Row[
 export function makeEnv(model: string): Env {
   const [provider] = makeProviders({ ...process.env, MODEL_CHAIN: model });
   const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite"));
-  return { model, deps: { providers: [provider!], tools: airportTools(), data, system: buildSystemPrompt() }, waitMs: COOLDOWN_MS };
+  return { model, deps: { providers: [provider!], tools: airportTools(), data }, waitMs: COOLDOWN_MS };
 }
 
 export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));

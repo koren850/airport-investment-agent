@@ -36,8 +36,6 @@ export function latestDir(root = RESULTS): string {
   return dirs.sort((a, b) => newest(b) - newest(a))[0]!;
 }
 
-export { summariseModel };
-
 export function buildSummary(dir: string, now = new Date()): EvalSummary {
   const files = resultsIn(dir).sort((a, b) => a.model.localeCompare(b.model));
   if (!files.length) throw new Error(`no <model>.json results files in ${dir}`);

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { judgeFor, judgeRow } from "./judge.js";
 import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, parseRepeat, promptHash, runCases, table, writeResults } from "./run.js";
-import { forTag, judgeScoresOf, keptCalibration, keptFailures, mergeJudge, mergeTableRows, summariseModel, summaryLine } from "./summarise.js";
+import { forTag, judgeScoresOf, keptCalibration, keptFailures, mergeTableRows, summariseModel, summaryLine } from "./summarise.js";
 import type { ModelSummary } from "./summaryTypes.js";
 
 // Runs the compare8 cases on both candidates (B first: it is the slowest) and writes compare.md.
@@ -70,11 +70,12 @@ async function main() {
     ...(failed.length ? ["- Failed cases:", ...failed.map((l) => `  ${l}`)] : []),
   ].join("\n");
   writeFileSync(mdFile, md + "\n");
+  // judge.json: a model run now gets exactly its new scores; models not run this time stay as they were
   let oldJudge = {};
   try {
     oldJudge = existsSync(judgeFile) ? JSON.parse(readFileSync(judgeFile, "utf8")) : {};
   } catch { /* unreadable: start again */ }
-  writeFileSync(judgeFile, JSON.stringify(mergeJudge(oldJudge, judgeScores), null, 2));
+  writeFileSync(judgeFile, JSON.stringify({ ...oldJudge, ...judgeScores }, null, 2));
   console.log(`\n${md}\n\nwritten to ${mdFile}`);
 }
 

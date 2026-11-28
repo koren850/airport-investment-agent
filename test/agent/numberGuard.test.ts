@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
-import { AuditLog } from "../../src/core/index.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
 import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
 
@@ -156,7 +155,7 @@ describe("number guard: suffixes, years and prose fields", () => {
   const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
   it("catches invented delay numbers after get_delay_stats LAX/SNA", async () => {
     const input = getDelayStats.schema.parse({ airports: ["LAX", "SNA"] });
-    const out = (await getDelayStats.run(input, { data, audit: new AuditLog() })) as Record<string, unknown>;
+    const out = (await getDelayStats.run(input, { data })) as Record<string, unknown>;
     const { full: _full, ...forModel } = out;
     const seen = collectNumbers([...dataOnly(forModel), ...dataOnly(input)]);
     const bad = (a: string) => checkAnswer(a, seen).ok;

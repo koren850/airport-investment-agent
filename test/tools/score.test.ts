@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SEED_CONTEXT } from "../../src/core/data/context.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
-import { AuditLog } from "../../src/core/index.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
 import { airportTools, getDelayStats, getRouteMix, getUnmetDemandProxies, scoreAirports } from "../../src/core/tools/airportTools.js";
 import { rankAirports } from "../../src/core/scoring/score.js";
@@ -15,7 +14,7 @@ const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
 
 describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () => {
   const data = nodeStore(FILE);
-  const ctx = { data, audit: new AuditLog() };
+  const ctx = { data };
   type Out = { assumptions: string[]; sources: unknown[]; full: { rows?: { iata: string; boardings2025: number; score: number }[] }; rows?: unknown[] };
   const run = async (tool: { schema: { parse(x: unknown): unknown }; run(i: never, c: typeof ctx): Promise<unknown> }, input: unknown) => (await tool.run(tool.schema.parse(input) as never, ctx)) as Out;
 
@@ -103,7 +102,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   it("static tables are read once, even over several tool calls and several requests", async () => {
     const queries: string[] = [];
     const counting = { version: "count-test", all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p)) } as unknown as DataStore;
-    const c = { data: counting, audit: new AuditLog() };
+    const c = { data: counting };
     for (let i = 0; i < 2; i++) {
       await scoreAirports.run(scoreAirports.schema.parse({ airports: ["SFO"] }), c);
       await getDelayStats.run(getDelayStats.schema.parse({ airports: ["SFO"] }), c);

@@ -4,7 +4,6 @@ import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
-import { AuditLog } from "./audit.js";
 import { detectLang, fixedReply, type Lang } from "../lang.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
@@ -19,7 +18,6 @@ export interface AskDeps {
   tools: ToolDef[];
   data: DataStore;
   system?: string; // default: the 8 rules in prompts/system.ts
-  audit?: AuditLog;
   // The next three exist for tests; production uses the defaults.
   now?: () => number; // clock for the cooldown and the request deadline
   timeoutMs?: number; // the whole question (default REQUEST_TIMEOUT_MS)
@@ -59,7 +57,6 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const run: Run = {
     tools: new Map(deps.tools.map((t) => [t.name, t])),
     data: deps.data,
-    audit: deps.audit ?? new AuditLog(),
     modelCalls: 0,
     usage: { inputTokens: 0, outputTokens: 0 },
     toolCalls: [],
@@ -113,7 +110,6 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 interface Run {
   tools: Map<string, ToolDef>;
   data: DataStore;
-  audit: AuditLog;
   modelCalls: number;
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
@@ -174,7 +170,6 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
 async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { seen: boolean }): Promise<Message> {
   const t0 = Date.now();
   const result = (outcome: "ok" | "error", content: string, detail?: string): Message => {
-    run.audit.add({ tool: call.name, input: call.input, outcome, detail, ms: Date.now() - t0 });
     run.toolCalls.push({ name: call.name, outcome });
     run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: Date.now() - t0 });
     return { role: "tool", tool_call_id: call.id, content };
@@ -194,7 +189,7 @@ async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { se
 
   try {
     // A tool may return a long `full` copy next to the short one; the model only gets the short one.
-    const out = (await tool.run(parsed.data, { data: run.data, audit: run.audit })) as Record<string, unknown>;
+    const out = (await tool.run(parsed.data, { data: run.data })) as Record<string, unknown>;
     const { full: _full, ...forModel } = out;
     run.toolResults.push({ name: call.name, input: call.input, result: out });
     run.known.push(...dataOnly(forModel), ...dataOnly(call.input)); // data values only; the tool's own arguments (a threshold, a year) are not inventions

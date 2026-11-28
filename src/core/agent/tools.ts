@@ -1,13 +1,11 @@
 import { z } from "zod";
 import type { ToolSpec } from "../llm/provider.js";
 import type { DataStore } from "../data/store.js";
-import type { AuditLog } from "./audit.js";
 
 // Every tool is read-only: fixed SQL, typed input (zod, checked BEFORE the tool runs), and a result that carries its sources.
 
 export interface ToolContext {
   data: DataStore;
-  audit: AuditLog;
 }
 
 export interface ToolDef<S extends z.ZodType = z.ZodType> {

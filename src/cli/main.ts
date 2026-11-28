@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { airportTools, buildSystemPrompt, makeProviders } from "../core/index.js";
+import { airportTools, makeProviders } from "../core/index.js";
 import { askCommand } from "./commands/ask.js";
 import { scoreCommand } from "./commands/score.js";
 import { toolCommand } from "./commands/tool.js";
@@ -21,7 +21,7 @@ const tools = airportTools();
 try {
   if (command === "ask" && args[0]) {
     const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
-    await askCommand({ providers, tools, data, system: buildSystemPrompt() }, args.join(" "), values.trace ?? false);
+    await askCommand({ providers, tools, data }, args.join(" "), values.trace ?? false);
   } else if (command === "score") {
     await scoreCommand(tools, data, values);
   } else if (command === "tool" && args[0] && args[1]) {
