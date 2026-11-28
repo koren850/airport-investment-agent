@@ -1,5 +1,12 @@
-// The static words around an answer, in the answer's language. The answer text itself comes from the model.
+import type { Input, Weights } from "../../src/core/scoring/config.js";
+
+// The static words around an answer, in the answer's language. The answer text itself comes from the model;
+// text that comes from the tools (assumptions, source titles, flag reasons) and codes (IATA, flag ids) stay as they are.
 export type Lang = "he" | "en";
+
+type GroupId = "strong" | "watch" | "low" | "airside" | "law" | "other";
+/** The verdict rule ids of the scoring (VerdictRule), as plain strings: a row from the server may carry none. */
+type Rule = string | undefined;
 
 const EN = {
   assumptions: "Assumptions and limits",
@@ -18,8 +25,120 @@ const EN = {
   toolsCalled: "Tools called",
   rawTrace: "Raw trace",
   steps: "steps",
+
+  // while the answer is on its way, and when it fails
+  analysing: "Analysing data",
+  thinkingNote: (seconds: number) => `The agent queries the airport data, then writes the answer. The time limit is ${seconds} seconds.`,
+  errorTitle: "The question could not be answered",
+  tryAgain: "Try again",
+
+  // ranking: tiles, tables
+  na: "n/a",
+  hubs: { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" } as Record<string, string>,
+  classNote: (n: number) => `${n} ${n === 1 ? "airport" : "airports"}, ranked within this class`,
+  rankTitle: "Rank within the hub class",
+  colAirport: "Airport",
+  colScore: "Score",
+  colVerdict: "Verdict",
+  colRange: "Range",
+  colConfidence: "Confidence",
+  colAdded: "Added boardings",
+  colFlags: "Flags",
+  tileRanked: "Airports ranked",
+  tileStrong: "Strong candidates",
+  tileAdded: "Added boardings by 2035, strong candidates",
+  scrollHint: "Scroll sideways for added boardings and flags",
+  showBreakdown: "Show how this score is made",
+  /** The verdict of a row. English keeps the text the scoring returned. */
+  verdict: (_rule: Rule, text: string) => text,
+
+  // map
+  groups: {
+    strong: "Strong candidate",
+    watch: "Watchlist",
+    low: "Low priority",
+    airside: "Airside constrained",
+    law: "Cap, curfew or slots",
+    other: "Not now or not ranked",
+  } as Record<GroupId, string>,
+  mapTitle: "Map of the ranked airports",
+  mapDesc: "Each dot is an airport, coloured by verdict and sized by added boardings to 2035. The table below lists the same airports.",
+  score: "score",
+  dotSize: "Dot size: added boardings to 2035",
+  zoomIn: "Zoom to these airports",
+  zoomOut: "Show all US",
+  offMap: "Not on the map:",
+
+  // weight sliders
+  weightsLegend: "Score weights",
+  weights: { growth: "Growth", pressure: "Terminal pressure", scale: "Scale", mix: "Carrier mix", size: "Size prior" } as Record<
+    keyof Weights,
+    string
+  >,
+  weightDefault: (pct: number) => `default ${pct}%`,
+  weightAsked: (asked: number, pct: number) => `from your question: ${asked}% (default ${pct}%)`,
+  weightsFoot: "Re-ranked in your browser with the same code the server and CLI use - no model call. Weights are re-scaled to 100%.",
+  weightsUnusable: "Growth, pressure, scale and mix are all 0, so the starting weights are used.",
+  reset: "Reset",
+  rankingTerminal: "Same ranking from the terminal:",
+
+  // score breakdown
+  breakdownFor: (iata: string) => `Score breakdown for ${iata}`,
+  notRanked: "not ranked",
+  range: "range",
+  close: "Close",
+  confidenceLine: (pct: number) => `Confidence ${pct}% (data completeness only). Verdict:`,
+  baseCaption: "Base score = weighted mean of the sub-scores",
+  headPart: "Part",
+  headInputs: "Inputs: value, percentile among same-size airports",
+  headSub: "Sub-score",
+  headWeight: "Weight",
+  headContribution: "Contribution",
+  inputs: {
+    cagr19: "Boardings growth since 2019 (per year)",
+    cagr2y: "Boardings growth, last 2 years (per year)",
+    tafCagr: "FAA forecast growth to 2035 (per year)",
+    loadFactor: "Load factor",
+    upgauge: "Seats per flight vs 2019 (change)",
+    peakRatio: "Annual boardings / peak month",
+    enpl: "Boardings 2025",
+    topShare: "Top airline share of seats",
+  } as Record<Input, string>,
+  percentile: (n: number) => `percentile ${n}`,
+  missing: "missing",
+  inverted: "(inverted: a high share scores low)",
+  sizeJudgement: (hub: string) => `Judgement by hub class ${hub}, not data (not in confidence)`,
+  leftOut: "left out",
+  baseTotal: "Base (sum of contributions)",
+  multiplierLine: (m: string, score: string) => `Multiplier ${m}: score = base x multiplier = ${score}`,
+  noFlags: "No flags apply: factor 1.",
+  factor: "factor",
+  reportedFact: "(reported, unverified seed fact: shown but does not move the score)",
+  // why the verdict is what it is, by verdict rule (C6)
+  whyInsufficient: (conf: number, min: number) => `confidence ${conf}% is under ${min}%: not ranked`,
+  whyLaw: (m: string, limit: number) =>
+    `a legal limit applies and multiplier ${m} is ${limit} or under: the constraint decides the verdict`,
+  whyConstraint: (m: string, limit: number) => `multiplier ${m} is under ${limit}: constraints decide the verdict`,
+  whyStrong: (score: number | null, min: number, m: string, minM: number) =>
+    `score ${score} is at least ${min} and multiplier ${m} at least ${minM}`,
+  whyDampened: (score: number | null, min: number, m: string, minM: number) =>
+    `score ${score} is at least ${min}, but multiplier ${m} is under ${minM}, so it is not called strong`,
+  whyWatch: (score: number | null, from: number, to: number) => `score ${score} is ${from}-${to}`,
+  whyLow: (score: number | null, under: number) => `score ${score} is under ${under}`,
 };
 export type Labels = typeof EN;
+
+const HE_VERDICTS: Record<string, string> = {
+  insufficient_data: "אין מספיק נתונים - לא דורג",
+  airside: "מגבלה בצד האווירי: לא הזדמנות לטרמינל",
+  law: "מוגבל בחוק (תקרה, עוצר לילה או סלוטים): לא הזדמנות לטרמינל",
+  recent_project: "קיבולת נוספה לאחרונה",
+  not_now: "לא כעת",
+  strong: "מועמד חזק",
+  strong_dampened: "רשימת מעקב",
+  watch: "רשימת מעקב",
+  low: "עדיפות נמוכה",
+};
 
 const HE: Labels = {
   assumptions: "הנחות ומגבלות",
@@ -38,6 +157,93 @@ const HE: Labels = {
   toolsCalled: "כלים שנקראו",
   rawTrace: "מעקב גולמי",
   steps: "צעדים",
+
+  analysing: "מנתח נתונים",
+  thinkingNote: (seconds) => `הסוכן שולף את נתוני שדות התעופה ואז כותב את התשובה. מגבלת הזמן היא ${seconds} שניות.`,
+  errorTitle: "לא ניתן היה לענות על השאלה",
+  tryAgain: "נסו שוב",
+
+  na: "אין נתון",
+  hubs: { L: "האבים גדולים", M: "האבים בינוניים", S: "האבים קטנים", N: "שדות שאינם האב" },
+  classNote: (n) => `${n === 1 ? "שדה אחד" : `${n} שדות`}, דירוג בתוך הקטגוריה`,
+  rankTitle: "דירוג בתוך קטגוריית הגודל",
+  colAirport: "שדה תעופה",
+  colScore: "ציון",
+  colVerdict: "הערכה",
+  colRange: "טווח",
+  colConfidence: "ביטחון",
+  colAdded: "תוספת נוסעים",
+  colFlags: "דגלים",
+  tileRanked: "שדות תעופה שדורגו",
+  tileStrong: "מועמדים חזקים",
+  tileAdded: "תוספת נוסעים עולים עד 2035, מועמדים חזקים",
+  scrollHint: "גללו הצידה לתוספת הנוסעים ולדגלים",
+  showBreakdown: "איך מחושב הציון",
+  verdict: (rule, text) => (rule && HE_VERDICTS[rule]) || text,
+
+  groups: {
+    strong: "מועמד חזק",
+    watch: "רשימת מעקב",
+    low: "עדיפות נמוכה",
+    airside: "מגבלה בצד האווירי",
+    law: "תקרה, עוצר לילה או סלוטים",
+    other: "לא כעת או לא דורג",
+  },
+  mapTitle: "מפת שדות התעופה שדורגו",
+  mapDesc: "כל נקודה היא שדה תעופה: הצבע לפי ההערכה והגודל לפי תוספת הנוסעים העולים עד 2035. הטבלה שמתחת מציגה את אותם שדות.",
+  score: "ציון",
+  dotSize: "גודל הנקודה: תוספת נוסעים עולים עד 2035",
+  zoomIn: "התמקדות בשדות אלה",
+  zoomOut: "כל ארצות הברית",
+  offMap: "לא על המפה:",
+
+  weightsLegend: "משקלות הציון",
+  weights: { growth: "צמיחה", pressure: "עומס על הטרמינל", scale: "היקף", mix: "תמהיל חברות תעופה", size: "הנחת גודל" },
+  weightDefault: (pct) => `ברירת מחדל ${pct}%`,
+  weightAsked: (asked, pct) => `מהשאלה שלך: ${asked}% (ברירת מחדל ${pct}%)`,
+  weightsFoot: "הדירוג מחושב מחדש בדפדפן, באותו קוד שבו משתמשים השרת ושורת הפקודה, בלי קריאה למודל. המשקלות מנורמלים ל-100%.",
+  weightsUnusable: "צמיחה, עומס, היקף ותמהיל כולם 0, ולכן נעשה שימוש במשקלות ההתחלתיים.",
+  reset: "איפוס",
+  rankingTerminal: "אותו דירוג מהטרמינל:",
+
+  breakdownFor: (iata) => `פירוט הציון של ${iata}`,
+  notRanked: "לא דורג",
+  range: "טווח",
+  close: "סגירה",
+  confidenceLine: (pct) => `ביטחון ${pct}% (שלמות הנתונים בלבד). הערכה:`,
+  baseCaption: "ציון בסיס = ממוצע משוקלל של ציוני המשנה",
+  headPart: "רכיב",
+  headInputs: "קלטים: ערך, אחוזון בין שדות תעופה באותו גודל",
+  headSub: "ציון משנה",
+  headWeight: "משקל",
+  headContribution: "תרומה",
+  inputs: {
+    cagr19: "צמיחת נוסעים עולים מאז 2019 (לשנה)",
+    cagr2y: "צמיחת נוסעים עולים, שנתיים אחרונות (לשנה)",
+    tafCagr: "תחזית הצמיחה של ה-FAA עד 2035 (לשנה)",
+    loadFactor: "מקדם תפוסה",
+    upgauge: "מושבים לטיסה לעומת 2019 (שינוי)",
+    peakRatio: "נוסעים עולים בשנה / חודש השיא",
+    enpl: "נוסעים עולים 2025",
+    topShare: "נתח המושבים של חברת התעופה הגדולה",
+  },
+  percentile: (n) => `אחוזון ${n}`,
+  missing: "חסר",
+  inverted: "(הפוך: נתח גבוה מקבל ציון נמוך)",
+  sizeJudgement: (hub) => `שיקול דעת לפי קטגוריית גודל ${hub}, לא נתון (לא נכלל בביטחון)`,
+  leftOut: "לא נכלל",
+  baseTotal: "בסיס (סכום התרומות)",
+  multiplierLine: (m, score) => `מכפיל ${m}: ציון = בסיס x מכפיל = ${score}`,
+  noFlags: "אין דגלים: מקדם 1.",
+  factor: "מקדם",
+  reportedFact: "(עובדה מדווחת שלא אומתה: מוצגת, אך אינה משנה את הציון)",
+  whyInsufficient: (conf, min) => `ביטחון ${conf}% נמוך מ-${min}%: לא דורג`,
+  whyLaw: (m, limit) => `חלה מגבלה חוקית והמכפיל ${m} הוא ${limit} או פחות: המגבלה קובעת את ההערכה`,
+  whyConstraint: (m, limit) => `המכפיל ${m} נמוך מ-${limit}: המגבלות קובעות את ההערכה`,
+  whyStrong: (score, min, m, minM) => `הציון ${score} הוא לפחות ${min} והמכפיל ${m} הוא לפחות ${minM}`,
+  whyDampened: (score, min, m, minM) => `הציון ${score} הוא לפחות ${min}, אך המכפיל ${m} נמוך מ-${minM}, ולכן אינו נקרא חזק`,
+  whyWatch: (score, from, to) => `הציון ${score} הוא בטווח ${from}-${to}`,
+  whyLow: (score, under) => `הציון ${score} נמוך מ-${under}`,
 };
 
 export const labelsFor = (lang: Lang): Labels => (lang === "he" ? HE : EN);

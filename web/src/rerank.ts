@@ -1,16 +1,10 @@
 import { NOW_YEAR, WEIGHTS, type Weights } from "../../src/core/scoring/config.js";
 import { normaliseWeights, rankAirports, scoreAirport, type ScoreResult, type Sort } from "../../src/core/scoring/score.js";
+import { type Labels, labelsFor } from "./labels.js";
 import type { RankedRow } from "./types.js";
 
 export type WeightKey = keyof Weights;
-export const WEIGHT_LABELS: Record<WeightKey, string> = {
-  growth: "Growth",
-  pressure: "Terminal pressure",
-  scale: "Scale",
-  mix: "Carrier mix",
-  size: "Size prior",
-};
-export const WEIGHT_KEYS = Object.keys(WEIGHT_LABELS) as WeightKey[];
+export const WEIGHT_KEYS = Object.keys(WEIGHTS) as WeightKey[];
 
 const PART_KEYS = WEIGHT_KEYS.filter((k) => k !== "size");
 /** Weights scaled to sum 1. With no part weight above 0 (all zero, or size only) nothing can be scored, so `fallback` stands. */
@@ -72,10 +66,10 @@ export function cliLine(w: Weights, scope: Scope = {}): string {
 
 const pct = (x: number) => Math.round(x * 100);
 /** The note under a slider: the production weight, or - when the question changed it - what the question asked for. */
-export function weightNote(k: WeightKey, fromServer: Weights, production: Weights = WEIGHTS): string {
+export function weightNote(k: WeightKey, fromServer: Weights, production: Weights = WEIGHTS, t: Labels = labelsFor("en")): string {
   return pct(fromServer[k]) === pct(production[k])
-    ? `default ${pct(production[k])}%`
-    : `from your question: ${pct(fromServer[k])}% (default ${pct(production[k])}%)`;
+    ? t.weightDefault(pct(production[k]))
+    : t.weightAsked(pct(fromServer[k]), pct(production[k]));
 }
 
 /** Fewer ranked rows than this and the summary tiles and sliders say nothing worth showing. */

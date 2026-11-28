@@ -1,13 +1,28 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { GROUPS, groupFor, groupOf, offMap } from "./mapGroups";
+import { type Labels, labelsFor } from "./labels";
+import { GROUPS, groupOf, offMap } from "./mapGroups";
 import type { RankedRow } from "./types";
 import { FULL_BOX, locate, MAP_HEIGHT, MAP_WIDTH, REGIONS, zoomBox } from "./usProjection";
 
 const HIT_PX = 12; // radius of the touch target in screen pixels: 24 px across, the usual minimum
 const HIT_PX_MOUSE = 9; // with a mouse, a smaller target keeps neighbouring dots apart
 
+interface Props {
+  rows: RankedRow[];
+  selected?: string;
+  onSelect?: (iata: string) => void;
+  /** The fixed words, in the answer's language. */
+  t?: Labels;
+  /** What a dot does, when it does not open a row of a table below ("Ask about"): it is then a plain button, not a toggle, and the text under the map says so. */
+  action?: string;
+  /** Which dots the Tab key stops at (all, by default). The others still answer to the pointer; the page must offer the same action elsewhere. */
+  inTabOrder?: (iata: string) => boolean;
+  /** The text alternative of the map, when the default ("the table below lists the same airports") is not true. */
+  desc?: string;
+}
+
 /** Dots on a plain SVG map. `onSelect` is given only when the rows can be opened; then the dots are buttons (Tab, Enter, Space) and the table buttons stay as well. */
-export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selected?: string; onSelect?: (iata: string) => void }) {
+export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, inTabOrder, desc }: Props) {
   const id = useId();
   const [hover, setHover] = useState<string>();
   const [showAll, setShowAll] = useState(false);
@@ -53,10 +68,8 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
         role={onSelect ? "group" : "img"}
         aria-labelledby={`${id}-title ${id}-desc`}
       >
-        <title id={`${id}-title`}>Map of the ranked airports</title>
-        <desc id={`${id}-desc`}>
-          Each dot is an airport, coloured by verdict and sized by added boardings to 2035. The table below lists the same airports.
-        </desc>
+        <title id={`${id}-title`}>{t.mapTitle}</title>
+        <desc id={`${id}-desc`}>{desc ?? t.mapDesc}</desc>
         {REGIONS.map((region) => (
           <path key={region.name} className="map-land" d={region.d} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         ))}
@@ -71,10 +84,10 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
               onMouseLeave={() => setHover(undefined)}
               {...(onSelect
                 ? {
-                    tabIndex: 0,
+                    tabIndex: !inTabOrder || inTabOrder(row.iata) ? 0 : -1,
                     role: "button",
-                    "aria-label": `${row.iata}, score ${row.score ?? "n/a"}, ${groupFor(row).label}`,
-                    "aria-pressed": row.iata === selected,
+                    "aria-label": `${action ? `${action} ` : ""}${row.iata}, ${t.score} ${row.score ?? t.na}, ${t.groups[groupOf(row)]}`,
+                    "aria-pressed": action ? undefined : row.iata === selected,
                     onFocus: () => setHover(row.iata),
                     onBlur: () => setHover(undefined),
                     onKeyDown: (e: React.KeyboardEvent) => {
@@ -116,7 +129,11 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
       <p aria-live="polite" className="map-tip">
         {tip && (
           <>
-            <strong>{tip.iata}</strong>: score {tip.score ?? "n/a"}, {groupFor(tip).label}
+            <strong>
+              <bdi>{tip.iata}</bdi>
+            </strong>{" "}
+            <bdi>{tip.name}</bdi>: {t.score} {tip.score ?? t.na}, {t.groups[groupOf(tip)]}
+            {action && ` - ${action.toLowerCase()} ${tip.iata}`}
           </>
         )}
       </p>
@@ -124,17 +141,21 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
         {GROUPS.filter((g) => dots.some((d) => groupOf(d.row) === g.id)).map((g) => (
           <span key={g.id}>
             <span className={`swatch swatch-${g.id}`} aria-hidden="true" />
-            {g.label}
+            {t.groups[g.id]}
           </span>
         ))}
-        <span>Dot size: added boardings to 2035</span>
+        <span>{t.dotSize}</span>
         {zoomed && (
           <button type="button" className="btn btn-sm" onClick={() => setShowAll(!showAll)}>
-            {showAll ? "Zoom to these airports" : "Show all US"}
+            {showAll ? t.zoomIn : t.zoomOut}
           </button>
         )}
       </figcaption>
-      {missing.length > 0 && <p className="small muted">Not on the map: {missing.join(", ")}</p>}
+      {missing.length > 0 && (
+        <p className="small muted">
+          {t.offMap} <bdi>{missing.join(", ")}</bdi>
+        </p>
+      )}
     </figure>
   );
 }

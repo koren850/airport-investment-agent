@@ -1,25 +1,25 @@
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
+import { dirFor, type Labels, type Lang, labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
+import { classRanks, HUB_ORDER } from "./national";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
 import { UsMap } from "./UsMap";
 import { WeightSliders } from "./WeightSliders";
 
-const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
-const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US"));
-// [heading, hidden on narrow screens]: Verdict stays next to Score; Range and Confidence give way.
-// [heading, hidden on narrow screens, a number column]
-const COLUMNS: [string, boolean, boolean][] = [
+const num = (n: number | undefined, na: string) => (n === undefined ? na : n.toLocaleString("en-US"));
+// [heading, hidden on narrow screens, a number column]: Verdict stays next to Score; Range and Confidence give way.
+const columns = (t: Labels): [string, boolean, boolean][] => [
   ["#", false, true],
-  ["Airport", false, false],
-  ["Score", false, false],
-  ["Verdict", false, false],
-  ["Range", true, true],
-  ["Confidence", true, true],
-  ["Added boardings", false, true],
-  ["Flags", false, false],
+  [t.colAirport, false, false],
+  [t.colScore, false, false],
+  [t.colVerdict, false, false],
+  [t.colRange, true, true],
+  [t.colConfidence, true, true],
+  [t.colAdded, false, true],
+  [t.colFlags, false, false],
 ];
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
 /** True on a narrow screen, where the stylesheet hides the Range and Confidence columns. Must match the max-width in styles.css. */
@@ -36,7 +36,7 @@ function useNarrow(): boolean {
 }
 
 /** The sideways-scrolling box of a table. The hint under it shows only while the table really is wider than the box. */
-function ScrollBox({ children }: { children: ReactNode }) {
+function ScrollBox({ children, hint }: { children: ReactNode; hint: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -57,7 +57,7 @@ function ScrollBox({ children }: { children: ReactNode }) {
       </div>
       {overflows && (
         <p className="scroll-hint" aria-hidden="true">
-          Scroll sideways for added boardings and flags
+          {hint}
         </p>
       )}
     </div>
@@ -65,15 +65,21 @@ function ScrollBox({ children }: { children: ReactNode }) {
 }
 
 // Everything here comes from the score_airports tool result, never from the model's text.
-function Dashboard({ rows }: { rows: RankedRow[] }) {
+function Dashboard({ rows, t }: { rows: RankedRow[]; t: Labels }) {
   const strong = rows.filter((r) => r.verdict === "Strong candidate");
   const tiles: [string, string][] = [
-    ["Airports ranked", num(rows.length)],
-    ["Strong candidates", num(strong.length)],
-    ["Added boardings by 2035, strong candidates", num(strong.reduce((n, r) => n + (r.addedBoardingsTo2035 ?? 0), 0))],
+    [t.tileRanked, num(rows.length, t.na)],
+    [t.tileStrong, num(strong.length, t.na)],
+    [
+      t.tileAdded,
+      num(
+        strong.reduce((n, r) => n + (r.addedBoardingsTo2035 ?? 0), 0),
+        t.na,
+      ),
+    ],
   ];
   return (
-    <div dir="ltr" className="tiles">
+    <div className="tiles">
       {tiles.map(([label, value]) => (
         <div key={label} className="tile">
           <div className="tile-label">{label}</div>
@@ -84,7 +90,19 @@ function Dashboard({ rows }: { rows: RankedRow[] }) {
   );
 }
 
-export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: ScoreFull }) {
+/** The number and the bar of a score. */
+export const Score = ({ value, na }: { value: number | null; na: string }) => (
+  <div className="score">
+    <span className="score-val">{value ?? na}</span>
+    <div className="bar" aria-hidden="true">
+      <div className="bar-fill" style={{ width: (value ?? 0) + "%" }} />
+    </div>
+  </div>
+);
+
+export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedRow[]; full?: ScoreFull; lang?: Lang }) {
+  const t = labelsFor(lang);
+  const COLUMNS = useMemo(() => columns(t), [t]);
   const serverWeights = full?.weights ?? WEIGHTS;
   const sortBy = full?.sortBy ?? "score";
   const [weights, setWeights] = useState<Weights>(serverWeights);
@@ -103,9 +121,9 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
     [serverRows, weights, sortBy, serverWeights, canRerank, changed],
   );
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
-  const rank = useMemo(() => new Map(rows.map((r, i) => [r.iata, i + 1])), [rows]);
+  const rank = useMemo(() => classRanks(rows), [rows]); // scores are percentiles within the hub class, so the rank is within the class too
   return (
-    <div dir="ltr" className="ranking">
+    <div dir={dirFor(lang)} className="ranking">
       {canRerank && summary && (
         <WeightSliders
           weights={weights}
@@ -114,19 +132,21 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
           scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }}
           onChange={setWeights}
           onReset={() => setWeights(serverWeights)}
+          t={t}
         />
       )}
-      {summary && <Dashboard rows={rows} />}
+      {summary && <Dashboard rows={rows} t={t} />}
       <UsMap
         rows={rows}
         selected={selected}
         onSelect={canRerank ? (iata) => setSelected(iata === selected ? undefined : iata) : undefined}
+        t={t}
       />
-      {Object.entries(HUBS).map(([hub, title]) => {
+      {HUB_ORDER.map((hub) => {
         const group = rows.filter((r) => r.hub === hub);
         if (!group.length) return null;
         return (
-          <ScrollBox key={hub}>
+          <ScrollBox key={hub} hint={t.scrollHint}>
             <table className="hub-table">
               <colgroup>
                 <col className="rank-col" />
@@ -138,11 +158,18 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
                 <col className="added-col" />
                 <col />
               </colgroup>
-              <caption>{title}</caption>
+              <caption>
+                {t.hubs[hub]} <small className="caption-note">{t.classNote(group.length)}</small>
+              </caption>
               <thead>
                 <tr>
                   {COLUMNS.map(([h, opt, numeric]) => (
-                    <th key={h} scope="col" className={cls(opt && "opt", numeric && "num")}>
+                    <th
+                      key={h}
+                      scope="col"
+                      className={cls(opt && "opt", numeric && "num")}
+                      {...(h === "#" ? { title: t.rankTitle, "aria-label": t.rankTitle } : {})}
+                    >
                       {h}
                     </th>
                   ))}
@@ -160,7 +187,7 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
                             className="link-btn"
                             onClick={() => setSelected(r.iata === selected ? undefined : r.iata)}
                             aria-expanded={r.iata === selected}
-                            title="Show how this score is made"
+                            title={t.showBreakdown}
                           >
                             {r.iata}
                           </button>
@@ -170,22 +197,17 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
                         <small className="name">{r.name}</small>
                       </td>
                       <td>
-                        <div className="score">
-                          <span className="score-val">{r.score ?? "n/a"}</span>
-                          <div className="bar" aria-hidden="true">
-                            <div className="bar-fill" style={{ width: (r.score ?? 0) + "%" }} />
-                          </div>
-                        </div>
+                        <Score value={r.score} na={t.na} />
                       </td>
                       <td>
-                        <span className={`pill pill-${groupOf(r)}`}>{r.verdict}</span>
+                        <span className={`pill pill-${groupOf(r)}`}>{t.verdict(r.rule, r.verdict)}</span>
                       </td>
-                      <td className="opt num">{r.range ?? "n/a"}</td>
+                      <td className="opt num">{r.range ?? t.na}</td>
                       <td className="opt num">{Math.round(r.confidence * 100)}%</td>
-                      <td className="num">{num(r.addedBoardingsTo2035)}</td>
+                      <td className="num">{num(r.addedBoardingsTo2035, t.na)}</td>
                       <td>
                         {r.flags.map((f) => (
-                          <span key={f} className="flag">
+                          <span key={f} className="flag" dir="ltr">
                             {f}
                           </span>
                         ))}
@@ -194,7 +216,7 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
                     {r.iata === selected && (
                       <tr>
                         <td colSpan={shownColumns} className="breakdown-cell">
-                          <Breakdown row={r} weights={weights} fallback={serverWeights} onClose={() => setSelected(undefined)} />
+                          <Breakdown row={r} weights={weights} fallback={serverWeights} onClose={() => setSelected(undefined)} t={t} />
                         </td>
                       </tr>
                     )}

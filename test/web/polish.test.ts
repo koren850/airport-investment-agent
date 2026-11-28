@@ -3,7 +3,7 @@ import { WEIGHTS } from "../../src/core/scoring/config.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError, timeoutSignal } from "../../web/src/ask.js";
 import { viewOf } from "../../web/src/view.js";
-import { dirFor, labelsFor } from "../../web/src/labels.js";
+import { dirFor, type Labels, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
 import { hasSummary, weightNote } from "../../web/src/rerank.js";
 import type { RankedRow } from "../../web/src/types.js";
@@ -54,12 +54,32 @@ describe("submit lock", () => {
 });
 
 describe("labels", () => {
+  const en = labelsFor("en"),
+    he = labelsFor("he");
+  // Every text of a language, by key: plain strings, the values of a record, and what a template gives for sample arguments.
+  const texts = (t: Labels): [string, string][] =>
+    Object.entries(t).flatMap(([k, v]): [string, string][] =>
+      typeof v === "string"
+        ? [[k, v]]
+        : typeof v === "function"
+          ? [[k, (v as (...a: unknown[]) => string)(...Array.from({ length: v.length }, () => "7"))]]
+          : Object.entries(v).map(([k2, v2]): [string, string] => [`${k}.${k2}`, v2]),
+    );
   it("has the same keys in both languages, all filled", () => {
-    const en = labelsFor("en"),
-      he = labelsFor("he");
-    expect(Object.keys(he)).toEqual(Object.keys(en));
-    for (const v of Object.values(he)) expect(v.length).toBeGreaterThan(0);
-    expect(he.assumptions).not.toBe(en.assumptions);
+    expect(texts(he).map(([k]) => k)).toEqual(texts(en).map(([k]) => k));
+    for (const [, v] of [...texts(he), ...texts(en)]) expect(v.length).toBeGreaterThan(0);
+  });
+  it("every Hebrew text is Hebrew, and no English text is", () => {
+    const hebrew = /[\u0590-\u05FF]/;
+    const same = ["verdict"]; // English keeps the text the scoring returned; Hebrew looks the rule up (next test)
+    for (const [k, v] of texts(he)) if (!same.includes(k)) expect(v, k).toMatch(hebrew);
+    for (const [k, v] of texts(en)) expect(v, k).not.toMatch(hebrew);
+  });
+  it("the verdict is in Hebrew for every rule of the scoring, and falls back to the scoring's text without a rule", () => {
+    const rules = ["insufficient_data", "airside", "law", "recent_project", "not_now", "strong", "strong_dampened", "watch", "low"];
+    for (const rule of rules) expect(he.verdict(rule, "Watchlist"), rule).toMatch(/[\u0590-\u05FF]/);
+    expect(he.verdict(undefined, "Watchlist")).toBe("Watchlist");
+    expect(en.verdict("strong", "Strong candidate")).toBe("Strong candidate");
   });
   it("sets the direction from the answer language", () => expect([dirFor("he"), dirFor("en")]).toEqual(["rtl", "ltr"]));
 });
@@ -84,6 +104,7 @@ describe("weight note", () => {
   it("shows the production weight, or says the question changed it", () => {
     expect(weightNote("growth", WEIGHTS, WEIGHTS)).toBe(`default ${Math.round(WEIGHTS.growth * 100)}%`);
     expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS)).toMatch(/^from your question: 40% \(default \d+%\)$/);
+    expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS, labelsFor("he"))).toMatch(/^מהשאלה שלך: 40% \(ברירת מחדל \d+%\)$/);
   });
 });
 

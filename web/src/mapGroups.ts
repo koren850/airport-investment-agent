@@ -1,17 +1,12 @@
 import type { RankedRow } from "./types.js";
 
 // The colours live in styles.css: .pill-<id> for the table, .dot-<id> for the map, .swatch-<id> for the legend.
-export const GROUPS = [
-  { id: "strong", label: "Strong candidate" },
-  { id: "watch", label: "Watchlist" },
-  { id: "low", label: "Low priority" },
-  { id: "airside", label: "Airside constrained" },
-  { id: "law", label: "Cap, curfew or slots" },
-  { id: "other", label: "Not now or not ranked" },
-];
+// The names shown are in labels.ts (`groups`), in the answer's language.
+export const GROUPS = [{ id: "strong" }, { id: "watch" }, { id: "low" }, { id: "airside" }, { id: "law" }, { id: "other" }] as const;
+export type GroupId = (typeof GROUPS)[number]["id"];
 
 /** The colour group of a row, from the verdict rule the scoring returned. */
-export function groupOf(r: Pick<RankedRow, "rule">): string {
+export function groupOf(r: Pick<RankedRow, "rule">): GroupId {
   switch (r.rule) {
     case "strong":
       return "strong";
@@ -28,7 +23,6 @@ export function groupOf(r: Pick<RankedRow, "rule">): string {
       return "other";
   }
 }
-export const groupFor = (r: Pick<RankedRow, "rule">) => GROUPS.find((g) => g.id === groupOf(r))!;
 
 /** Rows that have no dot because they lie outside the map (territories) or have no coordinates. */
 export const offMap = (rows: RankedRow[], locate: (lat: number, lon: number) => unknown) =>

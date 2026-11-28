@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { detectLang } from "../../src/core/lang";
 import { BASE } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
 import {
@@ -18,8 +19,10 @@ import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, Spea
 import { dirFor, labelsFor } from "./labels";
 import { createLock } from "./lock";
 import { Markdown } from "./markdown";
+import { Overview } from "./Overview";
+import { askAbout } from "./national";
 import { Ranking } from "./Ranking";
-import type { Answer, Turn } from "./types";
+import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
 import { useSpeechInput } from "./voice/useSpeechInput";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
@@ -161,14 +164,23 @@ export function App({ active }: { active: boolean }) {
     else v.speak(reply, lang, key);
   }, []);
 
+  // A click on an airport of the landing overview writes the question; the reader sends it (or edits it first). No model call on a stray click.
+  const askAirport = useCallback((row: RankedRow) => {
+    spoken.current = false;
+    setInput(clampChars(askAbout(row)));
+    box.current?.focus({ preventScroll: true }); // the box is docked at the bottom of the screen, always in view
+  }, []);
+
   const count = charCount(input);
   const empty = items.length === 0 && pending === undefined && failed === undefined;
   const open = pending ?? failed; // the question without an answer yet: in progress, or failed
+  const openLang = detectLang(open ?? ""); // the fixed words around it follow the question's language, as the answer will
+  const tOpen = labelsFor(openLang);
   return (
     <main className="page ask">
       <h1 className="sr-only">Airport Investment Agent</h1>
       <div className="conversation">
-        {empty && <Welcome busy={busy} onAsk={send} />}
+        {empty && <Welcome busy={busy} onAsk={send} onAirport={askAirport} />}
         {items.map((it, i) => (
           <Exchange
             key={i}
@@ -189,15 +201,15 @@ export function App({ active }: { active: boolean }) {
               </h2>
             </div>
             {pending !== undefined ? (
-              <Thinking />
+              <Thinking lang={openLang} />
             ) : (
-              <div ref={errorCard} role="alert" className="callout callout-error error-card">
+              <div ref={errorCard} role="alert" className="callout callout-error error-card" dir={dirFor(openLang)}>
                 <AlertIcon />
                 <div>
-                  <p className="error-title">The question could not be answered</p>
-                  <p>{error}</p>
+                  <p className="error-title">{tOpen.errorTitle}</p>
+                  <p dir="auto">{error}</p>
                   <button type="button" className="btn" disabled={busy} onClick={() => send(open)}>
-                    Try again
+                    {tOpen.tryAgain}
                   </button>
                 </div>
               </div>
@@ -335,15 +347,19 @@ export function App({ active }: { active: boolean }) {
   );
 }
 
-function Welcome({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void }) {
+function Welcome({ busy, onAsk, onAirport }: { busy: boolean; onAsk: (q: string) => void; onAirport: (row: RankedRow) => void }) {
   return (
     <section className="welcome card" aria-labelledby="welcome-title">
-      <p className="eyebrow">US airport investment screening</p>
-      <h2 id="welcome-title">Find the airports worth a closer look.</h2>
-      <p className="welcome-lede">
-        Ask in English or Hebrew. The agent ranks US airports for terminal-expansion potential and answers questions on congestion,
-        long-haul share and unmet demand. Each answer comes with the ranking table, a map, its assumptions and its sources.
-      </p>
+      <div className="welcome-head">
+        <p className="eyebrow">US airport investment screening</p>
+        <h2 id="welcome-title">Find the airports worth a closer look.</h2>
+        <p className="welcome-lede">
+          Ask in English or Hebrew. The agent ranks US airports for terminal-expansion potential and answers questions on congestion,
+          long-haul share and unmet demand. Each answer comes with the ranking table, a map, its assumptions and its sources.
+        </p>
+      </div>
+      <Overview onAsk={onAirport} />
+      <h3 className="examples-title">Or start from a question</h3>
       <ul className="examples" aria-label="Example questions">
         {EXAMPLES.map(({ tag, q }) => (
           <li key={q}>
@@ -374,36 +390,35 @@ function Welcome({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void })
 }
 
 /** Shown while the request is open. The API answers in one piece (no event stream), so there are no step names to show: only the time passed. */
-function Thinking() {
+function Thinking({ lang }: { lang: Answer["lang"] }) {
+  const t = labelsFor(lang);
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, []);
   return (
-    <section className="card thinking" role="status" aria-label="Analysing data">
+    <section className="card thinking" role="status" aria-label={t.analysing} dir={dirFor(lang)}>
       <div className="thinking-head">
         <span className="agent-mark">
           <PlaneIcon />
         </span>
         <span>
-          Analysing data
+          {t.analysing}
           <span className="dots" aria-hidden="true">
             <i />
             <i />
             <i />
           </span>
         </span>
-        <span className="meta-chip" aria-hidden="true">
+        <span className="meta-chip" aria-hidden="true" dir="ltr">
           {seconds} s
         </span>
       </div>
       <div className="skeleton skeleton-1" />
       <div className="skeleton skeleton-2" />
       <div className="skeleton skeleton-3" />
-      <p className="thinking-note">
-        The agent queries the airport data, then writes the answer. The time limit is {REQUEST_TIMEOUT_MS / 1000} seconds.
-      </p>
+      <p className="thinking-note">{t.thinkingNote(REQUEST_TIMEOUT_MS / 1000)}</p>
     </section>
   );
 }
@@ -447,7 +462,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
         <div className="md" dir={dir}>
           <Markdown text={a.reply} lang={a.lang} />
         </div>
-        {rows.length > 0 && <Ranking rows={rows} full={full} />}
+        {rows.length > 0 && <Ranking rows={rows} full={full} lang={a.lang} />}
         {a.assumptions.length > 0 && (
           <div className="callout" dir={dir}>
             <h3>{t.assumptions}</h3>
@@ -473,7 +488,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
                   )}
                   {s.dataThrough && (
                     <>
-                      , {t.dataThrough} {s.dataThrough}
+                      , {t.dataThrough} <bdi>{s.dataThrough}</bdi>
                     </>
                   )}
                 </li>
