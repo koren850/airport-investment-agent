@@ -291,8 +291,8 @@ no customer data. Every control is listed in [docs/security.md](docs/security.md
 - **Who gets in.** Cloudflare Access at the edge; the Worker also verifies the signed token itself and fails closed.
 - **What a request can cost.** 20 requests a minute per email, checked **before** the body is read; size and loop
   limits; a kill switch.
-- **What the model can do.** Five read-only tools running fixed SQL with bound, pre-checked arguments. Nothing writes or
-  fetches.
+- **What the model can do.** Five read-only tools running fixed SQL with bound, pre-checked arguments, and `calculate`
+  (arithmetic on numbers already in the question or the tool results). Nothing writes or fetches.
 - **What the model can say.** Injected text is data, not instructions (rule R7); the number guard drops an answer with
   an unsupported figure; model text is shown as plain text, under a CSP with no inline script.
 - **What is stored (disclosed).** Each question with the signed-in email. No answers, no IP address, no earlier turns.
