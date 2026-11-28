@@ -6,6 +6,9 @@ interface __BaseEnv_Env {
 	CHAT_LIMITER: RateLimit;
 	DEMO_ENABLED: string;
 	COMMIT: string;
+	ACCESS_TEAM_DOMAIN: string;
+	ACCESS_AUD: string;
+	ADMIN_EMAIL: string;
 	GEMINI_API_KEY: string;
 	GROQ_API_KEY: string;
 }
@@ -20,7 +23,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEMO_ENABLED" | "COMMIT" | "GEMINI_API_KEY" | "GROQ_API_KEY">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DEMO_ENABLED" | "COMMIT" | "ACCESS_TEAM_DOMAIN" | "ACCESS_AUD" | "ADMIN_EMAIL" | "GEMINI_API_KEY" | "GROQ_API_KEY">> {}
 }
 declare module "*.txt" {
 	const value: string;

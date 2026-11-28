@@ -1,4 +1,5 @@
 import { airportTools, ask, buildSystemPrompt, makeProviders, type AgentEvent } from "../core/index.js";
+import { identify } from "./access.js";
 import { d1Store } from "./d1Store.js";
 import { gateChat, json } from "./gate.js";
 import { buildSafeResponse } from "./response.js";
@@ -11,6 +12,12 @@ export default {
     if (pathname === "/api/health" && req.method === "GET") {
       const row = await env.DB.prepare("SELECT data_through AS dataThrough FROM source_meta WHERE source = 'faa_enplanements_cy2025'").first<{ dataThrough: string }>();
       return json({ ok: true, commit: env.COMMIT, demo: env.DEMO_ENABLED === "true", ...row });
+    }
+
+    // Every other API route needs a verified Cloudflare Access identity.
+    if (pathname.startsWith("/api/")) {
+      const who = await identify(req, env);
+      if (!who) return json({ error: "forbidden", message: "Access is restricted." }, 403);
     }
 
     if (pathname === "/api/ask") {

@@ -12,7 +12,12 @@
 	},
 	"vars": {
 		"DEMO_ENABLED": "true",
-		"COMMIT": "dev"
+		"COMMIT": "dev",
+		// Cloudflare Access (Zero Trust): team domain like "myteam.cloudflareaccess.com" and the Application Audience (AUD) tag.
+		// While ACCESS_AUD is "" the Worker does NOT check the Access token (local dev). Fill both before the site goes private.
+		"ACCESS_TEAM_DOMAIN": "",
+		"ACCESS_AUD": "",
+		"ADMIN_EMAIL": "owner@example.com"
 	},
 	"observability": {
 		"enabled": true,
@@ -20,6 +25,7 @@
 			"invocation_logs": false
 		}
 	},
+	// "ratelimits" must match RATE_LIMIT in src/limits.ts (test/worker/limits.test.ts checks it).
 	"ratelimits": [
 		{
 			"name": "CHAT_LIMITER",
