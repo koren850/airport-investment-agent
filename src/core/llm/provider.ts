@@ -62,6 +62,7 @@ export class LlmError extends Error {
     readonly kind: FailKind,
     detail: string,
     readonly status?: number,
+    readonly retryAfterMs?: number, // a 429 that said when to come back (the eval runner waits this long; the live chain moves on instead)
   ) {
     super(`${kind}: ${sanitizeError(detail)}`);
   }

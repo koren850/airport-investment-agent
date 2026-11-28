@@ -73,6 +73,10 @@ npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand
 npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
 
+- Model b runs on Groq's free tier (7,000 tokens a minute, and one call here is 4-5k), so its calls are spaced 65 s apart
+  (`--gap <seconds>` changes it). A per-minute 429 waits the time the provider asks for and sends the same call again; the
+  waits are not counted in b's latency or in the 45 s deadline. A daily-quota 429 stops the model at once.
+
 - Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write
   time. A `--case` run has a file of its own.
 - When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for

@@ -5,14 +5,14 @@ import { parseArgs } from "node:util";
 import { ask, airportTools, buildSystemPrompt, makeProviders, type AskDeps, type ChatTurn } from "../src/core/index.js";
 import { clearResting } from "../src/core/agent/fallback.js";
 import { errorMessage } from "../src/core/errorMessage.js";
-import type { LlmProvider } from "../src/core/llm/provider.js";
+import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
 import type { ToolDef } from "../src/core/agent/tools.js";
 import { isEntryScript, utcDate } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
-import { COOLDOWN_MS } from "../src/limits.js";
+import { COOLDOWN_MS, MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
 import { familyOf, judgeFor, judgeRow } from "./judge.js";
-import { isDailyQuota, sleep, waitOn429 } from "./rateLimit.js";
+import { isDailyQuota, Pacer, sleep, waitOn429 } from "./rateLimit.js";
 import { failedChecks } from "./summarise.js";
 import { gradeCase, goldenValue, type CheckName, type Graded, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
@@ -43,7 +43,13 @@ export interface Env {
   model: string;
   deps: AskDeps;
   waitMs: number; // wait after a 429
+  pacer?: Pacer; // set for a model whose free tokens-per-minute limit one call nearly fills: its calls are spaced (see rateLimit.ts)
 }
+
+// Seconds between two calls of a model, when its free tier needs it. Groq: 7,000 input tokens a minute, and one call here is 4-5k.
+export const CALL_GAP_S: Record<string, number> = { b: 65 };
+// With a pacer the agent's own deadline is switched off (its timers would fire during a wait) and askOnce keeps the same 45 s itself.
+const PACED_DEADLINE_MS = 24 * 3_600_000;
 
 export const promptHash = (): string => createHash("sha256").update(buildSystemPrompt()).digest("hex").slice(0, 8);
 
@@ -90,16 +96,29 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   let limited = false,
     lastText = "";
   // The model's text is written down as it arrives: when the agent drops a reply (the guard, the step limit), this is the only place it can be read.
+  // A paced model: the time spent waiting is taken off the clock, so latency and the deadline count the model's and the tools' time only.
+  const pacer = env.pacer;
+  const clock = pacer ? () => Date.now() - pacer.sleptMs : undefined;
+  const started = clock?.() ?? 0;
+  const send = (p: LlmProvider, req: Parameters<LlmProvider["complete"]>[0]) => {
+    if (!pacer || !clock) return p.complete(req);
+    return pacer.call(`${p.name}:${p.model}`, () => {
+      const left = REQUEST_TIMEOUT_MS - (clock() - started); // what the agent's own deadline would have left for this call
+      if (left <= 0) throw new LlmError("timeout", "the question ran out of time");
+      return p.complete({ ...req, timeoutMs: Math.min(req.timeoutMs ?? MODEL_TIMEOUT_MS, left) });
+    });
+  };
   const providers = env.deps.providers.map((p): LlmProvider => ({
     name: p.name,
     model: p.model,
     complete: async (req) => {
-      const turn = await p.complete(req);
+      const turn = await send(p, req);
       if (turn.text.trim()) lastText = turn.text.trim();
       return turn;
     },
   }));
-  const r = await ask({ ...env.deps, providers, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
+  const deps = { ...env.deps, ...(clock ? { now: clock, timeoutMs: PACED_DEADLINE_MS } : {}) };
+  const r = await ask({ ...deps, providers, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
     if (e.type === "guard") unverified.push(...e.unverified);
     if (e.type === "attempt" && e.outcome === "rate_limit") limited = true;
     if (e.type === "attempt" && e.outcome !== "ok") failures.push(e.detail ?? e.outcome);
@@ -260,10 +279,12 @@ export function writeResults(out: string, model: string, tag: string, rows: Eval
   writeFileSync(join(out, `${stem}.md`), md.join("\n") + "\n");
 }
 
-export function makeEnv(model: string): Env {
+/** `gapS`: seconds between two calls of this model (default: CALL_GAP_S, so only b is paced; 0 = no spacing). */
+export function makeEnv(model: string, gapS: number = CALL_GAP_S[model] ?? 0): Env {
   const [provider] = makeProviders({ ...process.env, MODEL_CHAIN: model });
   const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite"));
-  return { model, deps: { providers: [provider!], tools: airportTools(), data }, waitMs: COOLDOWN_MS };
+  const env: Env = { model, deps: { providers: [provider!], tools: airportTools(), data }, waitMs: COOLDOWN_MS };
+  return gapS > 0 ? { ...env, pacer: new Pacer(gapS * 1000) } : env;
 }
 
 /** evals/results/<today, UTC>: the folder a run writes to when --out is not given. */
@@ -277,6 +298,7 @@ async function main() {
       case: { type: "string" },
       out: { type: "string" },
       pause: { type: "string" },
+      gap: { type: "string" }, // seconds between two model calls (default: 65 for b, 0 for the others)
       "no-judge": { type: "boolean", default: false },
     },
   });
@@ -284,7 +306,7 @@ async function main() {
   const tag = values.case ? `case ${values.case}` : (values.tag ?? (model === "mock" ? "smoke" : "core"));
   const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
   if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
-  const env = makeEnv(model);
+  const env = makeEnv(model, values.gap === undefined ? undefined : Number(values.gap));
   const provider = env.deps.providers[0]!;
   console.log(`model ${model} = ${provider.name}:${provider.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
   const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);

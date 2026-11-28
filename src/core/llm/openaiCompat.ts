@@ -62,6 +62,7 @@ export class OpenAiCompatProvider implements LlmProvider {
         failKind(res.status),
         `HTTP ${res.status} ${sanitizeError(raw).slice(0, 200)}${DAILY_QUOTA.test(raw) ? " [daily quota]" : ""}`,
         res.status,
+        res.status === 429 ? retryAfterMs(res.headers.get("retry-after"), raw) : undefined,
       );
 
     let json: ChatCompletion;
@@ -94,6 +95,19 @@ export class OpenAiCompatProvider implements LlmProvider {
 interface ChatCompletion {
   choices?: { message?: Message & { tool_calls?: any[] }; finish_reason?: string }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+/**
+ * How long a 429 asks us to wait: the retry-after header (seconds), or the text Groq writes ("Please try again in 1m5.3s", "in 870ms").
+ * Undefined when neither is there.
+ */
+export function retryAfterMs(header: string | null, body: string): number | undefined {
+  const seconds = header === null || header.trim() === "" ? NaN : Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+  const m = /try again in\s+(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?(?:([\d.]+)ms)?/i.exec(body);
+  if (!m || m.slice(1).every((x) => x === undefined)) return undefined;
+  const [h, min, s, ms] = m.slice(1).map((x) => Number(x ?? 0));
+  return Math.ceil(h! * 3_600_000 + min! * 60_000 + s! * 1000 + ms!);
 }
 
 function failKind(status: number) {

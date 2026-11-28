@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { isEntryScript, utcDate } from "../src/cli/entry.js";
 import { familyOf, judgeFor, judgeRow } from "./judge.js";
 import { casesByTag } from "./cases.js";
+import { Pacer, pacedProvider } from "./rateLimit.js";
 import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
 import { forTag, readCalibration, readResults, summariseAll, summaryLine } from "./summarise.js";
 
@@ -11,7 +12,7 @@ import { forTag, readCalibration, readResults, summariseAll, summaryLine } from 
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
 // Each model run replaces <out>/<model>.<tag>.json; compare.md is then written from every results file in <out>.
 
-const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; models A and C have no entry, so they are not throttled
+const FREE_TPM = { b: 7000 } as Record<string, number>; // Groq free tier, as its 429 says ("Limit 7000"); models A and C have no entry, so they are not throttled
 const FALLBACK_HEADROOM = 1.5;
 
 async function main() {
@@ -22,6 +23,7 @@ async function main() {
       model: { type: "string" },
       trial: { type: "boolean", default: false },
       pause: { type: "string" },
+      gap: { type: "string" }, // seconds between two calls of b (default 65: Groq's free tokens-per-minute limit)
       "no-judge": { type: "boolean", default: false },
     },
   });
@@ -33,14 +35,17 @@ async function main() {
 
   for (const model of models) {
     const cases = values.trial && model === "b" ? all.slice(0, 2) : all;
-    const env = makeEnv(model);
+    const env = makeEnv(model, values.gap === undefined || model !== "b" ? undefined : Number(values.gap));
     console.log(
-      `\n== ${model}: ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model}, ${cases.length} cases, prompt hash ${promptHash()}`,
+      `\n== ${model}: ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model}, ${cases.length} cases, prompt hash ${promptHash()}` +
+        (env.pacer ? `, one call every ${env.pacer.gapMs / 1000}s` : ""),
     );
     const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
     let judged = rows;
     if (model !== "mock" && !values["no-judge"]) {
-      const judge = judgeFor(familyOf(model));
+      const found = judgeFor(familyOf(model));
+      // The Groq judge reads eight answers in a row: a per-minute 429 waits what Groq asks for and sends the same answer again.
+      const judge = found.name === "groq" ? pacedProvider(found, new Pacer(0)) : found;
       judges.add(`${judge.name}:${judge.model} judges ${model}`);
       judged = [];
       for (const r of rows) {

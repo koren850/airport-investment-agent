@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OpenAiCompatProvider } from "../../src/core/llm/openaiCompat.js";
+import { OpenAiCompatProvider, retryAfterMs } from "../../src/core/llm/openaiCompat.js";
 import { makeProviders } from "../../src/core/llm/makeProviders.js";
 import { LlmError, type Message } from "../../src/core/llm/provider.js";
 
@@ -109,6 +109,22 @@ describe("failures", () => {
       expect(err).toMatchObject({ kind, status });
     });
   }
+
+  it("a 429 carries the wait the provider asked for: the retry-after header, or Groq's 'try again in' text", async () => {
+    const withHeader = new Response(JSON.stringify({ error: "slow down" }), { status: 429, headers: { "retry-after": "25.7" } });
+    expect(await failure(make(fake(withHeader).fetchFn))).toMatchObject({ kind: "rate_limit", retryAfterMs: 25_700 });
+    const groq = {
+      error: {
+        message: "Rate limit reached on tokens per minute (TPM): Limit 7000, Used 5200, Requested 4800. Please try again in 1m5.3s.",
+      },
+    };
+    expect(await failure(make(fake(json(groq, 429)).fetchFn))).toMatchObject({ kind: "rate_limit", retryAfterMs: 65_300 });
+    expect(retryAfterMs(null, "Please try again in 870ms.")).toBe(870);
+    expect(retryAfterMs(null, "Please try again in 12.5s.")).toBe(12_500);
+    expect(retryAfterMs(null, "slow down")).toBeUndefined();
+    expect((await failure(make(fake(json({ error: "slow down" }, 429)).fetchFn)))!.retryAfterMs).toBeUndefined();
+    expect((await failure(make(fake(json({ error: "try again in 5s" }, 500)).fetchFn)))!.retryAfterMs).toBeUndefined(); // only a 429
+  });
 
   it("timeout: the request is aborted after timeoutMs", async () => {
     // A server that never answers: the promise only settles when the abort signal fires.
