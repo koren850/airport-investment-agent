@@ -496,6 +496,33 @@ describe("fallback: data mode declines and says not found, in fixed words", () =
     expect(found.r.reply).toContain("- SFO: San Francisco");
   });
 
+  it("ordinary words are never looked up as airport names: only the code, the name or the city goes to lookup_airport", async () => {
+    /** The lookup_airport queries the code made for this question when no model answered. */
+    const looked = async (message: string) => {
+      const queries: string[] = [];
+      const tools = airportTools().map((t) =>
+        t.name !== "lookup_airport"
+          ? t
+          : { ...t, run: (input: unknown, ctx: never) => (queries.push((input as { query: string }).query), t.run(input, ctx)) },
+      );
+      const { r } = await run([fake("A", [rateLimit()])], { tools }, message);
+      return { queries: [...new Set(queries)], reply: r.reply };
+    };
+    const unknown = await looked("Tell me about XQZ airport.");
+    expect(unknown.queries).toEqual(["XQZ"]); // not "Tell"
+    expect(unknown.reply).toMatch(/^Not found in the US airport data: XQZ\./);
+    expect((await looked("What Is The Busiest Airport? Show Me, Please. Compare Them.")).queries).toEqual([]);
+    expect((await looked("which is the busiest airport, and is the main airport a major airport?")).queries).toEqual([]);
+    expect((await looked("Long haul or Short haul? Tell me which is Best.")).queries).toEqual([]);
+    expect((await looked("Compare Boston and Denver")).queries).toEqual(["Boston", "Denver", "BOS", "DEN"]); // the names, then the facts of what they resolved to
+    expect((await looked("Is Bradley busy?")).queries).toEqual(["Bradley", "BDL"]);
+    const places = await looked("How Busy Is Long Beach, and What About New Orleans?");
+    expect(places.queries).toEqual(["Long Beach", "New Orleans", "LGB", "MSY"]); // Long and New are ordinary only when they stand alone
+    expect(places.reply).toContain("- LGB: ");
+    expect(places.reply).toContain("- MSY: ");
+    expect((await looked("מה שלומך היום? ספר לי משהו")).queries).toEqual([]); // names need a Latin capital: a Hebrew word is never looked up
+  });
+
   it("a model that answers is never overruled: the patterns are for data mode only", async () => {
     const { r } = await run([fake("A", [text("The data does not show who runs SFO.")])], {}, "Who runs SFO?");
     expect(r.provider).toBe("A");

@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-28T14:25:26.468Z",
+  "date": "2026-11-28T20:20:48.901Z",
   "model": "mock",
   "tag": "compare8",
-  "promptHash": "b86635c5",
+  "promptHash": "ce92272a",
   "rows": [
     {
       "id": "cmp-A1",
@@ -34,7 +34,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 49
     },
     {
       "id": "cmp-A2",
@@ -76,7 +76,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 3
+      "latencyMs": 64
     },
     {
       "id": "cmp-A3",
@@ -115,7 +115,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 0
+      "latencyMs": 11
     },
     {
       "id": "cmp-A4",
@@ -153,7 +153,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 0
+      "latencyMs": 20
     },
     {
       "id": "cmp-F2",
@@ -195,7 +195,7 @@
       ],
       "steps": 3,
       "tokens": 0,
-      "latencyMs": 1
+      "latencyMs": 10
     },
     {
       "id": "cmp-X1",
@@ -232,7 +232,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 0
+      "latencyMs": 14
     },
     {
       "id": "cmp-X2",
@@ -271,7 +271,7 @@
       ],
       "steps": 2,
       "tokens": 0,
-      "latencyMs": 1
+      "latencyMs": 8
     },
     {
       "id": "cmp-H2",
@@ -302,7 +302,7 @@
       "toolCalls": [],
       "steps": 1,
       "tokens": 0,
-      "latencyMs": 1
+      "latencyMs": 50
     }
   ]
 }

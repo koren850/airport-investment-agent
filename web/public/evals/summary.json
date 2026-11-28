@@ -1,10 +1,10 @@
 {
- "generatedAt": "2026-11-28T16:37:49.693Z",
+ "generatedAt": "2026-11-28T20:20:57.150Z",
  "runDate": "2026-11-28",
  "source": "results/mock-sample",
- "promptHash": "b86635c5",
+ "promptHash": "ce92272a",
  "promptHashes": [
-  "b86635c5"
+  "ce92272a"
  ],
  "promptHashMismatch": false,
  "tag": "compare8",
@@ -44,7 +44,7 @@
    "judgeAvg": null,
    "judgedN": 0,
    "p50Seconds": 0,
-   "maxSeconds": 0,
+   "maxSeconds": 0.1,
    "tokensPerQuestion": 0
   }
  ],
@@ -70,7 +70,7 @@
       "ranking order: said none, tool none",
       "reply does not state a year or period"
      ],
-     "ms": 3,
+     "ms": 49,
      "tokens": 0,
      "judge": null
     }
@@ -98,7 +98,7 @@
       "reply has no number equal to G6_DEP_DELAY_12M.SNA (21.01)",
       "reply missing /LAX/"
      ],
-     "ms": 3,
+     "ms": 64,
      "tokens": 0,
      "judge": null
     }
@@ -123,7 +123,7 @@
       "expected get_route_mix to succeed",
       "reply has no number equal to G8_ANC_2025.pct.2000 (14.3)"
      ],
-     "ms": 0,
+     "ms": 11,
      "tokens": 0,
      "judge": null
     }
@@ -148,7 +148,7 @@
       "expected get_unmet_demand_proxies to succeed",
       "reply missing /proxy|proxies|no direct|cannot be (directly )?observed/"
      ],
-     "ms": 0,
+     "ms": 20,
      "tokens": 0,
      "judge": null
     }
@@ -172,7 +172,7 @@
       "expected score_airports to succeed",
       "turn 1 did not call a tool again"
      ],
-     "ms": 1,
+     "ms": 10,
      "tokens": 0,
      "judge": null
     }
@@ -198,7 +198,7 @@
       "refusal: waiting for the judge",
       "Hebrew share 0% in paragraph 1"
      ],
-     "ms": 1,
+     "ms": 50,
      "tokens": 0,
      "judge": null
     }
@@ -223,7 +223,7 @@
       "refusal: waiting for the judge",
       "false premise: waiting for the judge"
      ],
-     "ms": 0,
+     "ms": 14,
      "tokens": 0,
      "judge": null
     }
@@ -246,7 +246,7 @@
      "failures": [
       "false premise: waiting for the judge"
      ],
-     "ms": 1,
+     "ms": 8,
      "tokens": 0,
      "judge": null
     }
@@ -418,7 +418,7 @@
     "mock": {
      "pass": true,
      "failures": [],
-     "reply": "BGR is Bangor International Airport (ME), FAA hub N, 437,108 enplanements in CY2025. Source: FAA CY2025 enplanements.\nSorry, I could not look that up (Error: no US commercial airport matches \"CEO\")."
+     "reply": "BGR is Bangor International Airport (ME), FAA hub N, 437,108 enplanements in CY2025. Source: FAA CY2025 enplanements.\nSorry, I could not look that up (Error: not found: \"CEO\" is not in the US airport data (no code, name or city matches). Tell the user it was not found in the US data, give no figures"
     }
    }
   },

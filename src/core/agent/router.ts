@@ -52,6 +52,31 @@ const NOT_AIRPORTS = new Set([
   "TOP",
 ]);
 const SMALL_WORDS = new Set(["the", "a", "an", "in", "at", "of", "to", "is", "and", "or", "us", "this", "that", "which", "international"]);
+// Ordinary words that open or fill a question ("Tell me about ...", "What is ...", "the busiest airport"): never looked up as an airport name.
+// English only: names are found by a Latin capital letter, so a Hebrew word never gets here.
+const COMMON_WORDS = new Set(
+  (
+    "tell show give list find name rank compare explain describe check print say help please thanks hello what which who whom whose where " +
+    "when why how is are was were will would should could can may might must does did do has have had there here this that these those " +
+    "it its they them their we our you your my me i a an the and or but if then than so not no yes all any some each every both many much " +
+    "more most less least few other another same such only also just very about for from with without into onto over under between among " +
+    "near at in on of to by as per up down out off after before during since until now today currently last next first second " +
+    "bigger biggest larger largest smaller smallest best better worst worse good bad busy busier busiest top " +
+    "higher highest lower lowest late early delay delays delayed congestion congested flight flights airline airlines " +
+    "airport airports runway runways passenger passengers boardings data growth demand invest investment expansion expand hub hubs score " +
+    "scores ranking candidates average total number rate share percent year years month months let lets make get got see look know think " +
+    "want need like use using given based according versus"
+  ).split(" "),
+);
+// Ordinary alone, but the start of a place name before another capital: "Long haul" and "the main airport" against "Long Beach" and "New Orleans".
+const ALONE_WORDS = new Set(
+  "new old big large small high low long short major main grand great little green north south east west".split(" "),
+);
+/** Is word i of a capitalised run an ordinary word, not part of a name? */
+const isCommon = (words: string[], i = 0) => {
+  const w = words[i]!.toLowerCase();
+  return COMMON_WORDS.has(w) || (ALONE_WORDS.has(w) && i === words.length - 1);
+};
 const NAMED_MAX = 3; // airports whose basic facts are shown
 const NAMED_TRIED = 10; // name lookups at most
 
@@ -64,6 +89,7 @@ interface Match {
 
 /**
  * What may be an airport, in the order the question says it: codes, capitalised names ("Bradley", "Santa Ana") and the word before "airport".
+ * An ordinary word (COMMON_WORDS) is never one, so "Tell me about XQZ" looks up XQZ and nothing else.
  * Each candidate is a list of texts to try: a capitalised run is tried whole and then without its first words ("Compare Boston" -> "Boston").
  */
 function candidates(message: string): { tries: string[]; at: number }[] {
@@ -71,11 +97,17 @@ function candidates(message: string): { tries: string[]; at: number }[] {
   const one = (c: { text: string; at: number }) => ({ tries: [c.text], at: c.at });
   const codes = found(/\b[A-Z]{3}\b/g).filter((c) => !NOT_AIRPORTS.has(c.text));
   const aliases = found(/\b[A-Z]{2}\b/g).filter((c) => aliasOf(c.text)); // "LA"
-  const names = found(/\b[A-Z][a-z']+(?: [A-Z][a-z']+)*/g).map((c) => {
-    const words = c.text.split(" ");
-    return { tries: words.map((_, i) => words.slice(i).join(" ")).filter((t) => t.length >= 4 && !stateCode(t)), at: c.at };
+  const names = found(/\b[A-Z][a-z']+(?: [A-Z][a-z']+)*/g).flatMap((c) => {
+    const all = c.text.split(" ");
+    const skip = all.findIndex((_, i) => !isCommon(all, i)); // "Tell", "What Is": ordinary words in front are not part of a name
+    if (skip < 0) return [];
+    const words = all.slice(skip);
+    const tries = words.map((_, i) => words.slice(i).join(" ")).filter((t) => t.length >= 4 && !stateCode(t) && !isCommon(t.split(" ")));
+    return [{ tries, at: c.at + all.slice(0, skip).join(" ").length + (skip ? 1 : 0) }];
   });
-  const beforeAirport = found(/\b([a-z'.]+)\s+(?:international\s+)?airport\b/g).filter((c) => !SMALL_WORDS.has(c.text)); // "bradley airport"
+  const beforeAirport = found(/\b([a-z'.]+)\s+(?:international\s+)?airport\b/g).filter(
+    (c) => !SMALL_WORDS.has(c.text) && !isCommon([c.text]),
+  ); // "bradley airport", not "busiest airport"
   return [...codes.map(one), ...aliases.map(one), ...names, ...beforeAirport.map(one)].sort((a, b) => a.at - b.at);
 }
 
