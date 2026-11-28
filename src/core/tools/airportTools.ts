@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { defineTool, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
+import { defineTool, toMonth, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
 import { SEED_CONTEXT } from "../data/context.js";
 import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, DISTANCE_BAND_MI, LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
@@ -50,7 +50,7 @@ async function sources(data: DataStore, ...tables: [string, string?][]): Promise
   const meta = await cachedAll<{ table_name: string; source_url: string; data_through: string; description: string }>(data, "table_meta", "SELECT table_name, source_url, data_through, description FROM table_meta");
   for (const [table, caveat] of tables) {
     const m = meta.find((x) => x.table_name === table);
-    if (m) out.push({ source: m.description, url: m.source_url, dataThrough: m.data_through, caveat });
+    if (m) out.push({ source: m.description, url: m.source_url, dataThrough: toMonth(m.data_through), caveat });
   }
   return out;
 }
@@ -215,7 +215,7 @@ export const getRouteMix = defineTool({
     "Always returns 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share over all flight classes (withCargoSharePct: adds all-cargo and charter passenger flights), and top long-haul destinations.",
   schema: z.object({
     airport: code,
-    thresholdMi: z.number().int().min(DISTANCE_BAND_MI).max(5000).multipleOf(DISTANCE_BAND_MI).default(LONG_HAUL_MI),
+    thresholdMi: z.number().int().min(500).max(5000).multipleOf(500).default(LONG_HAUL_MI),
     year: z.union([z.literal(2024), z.literal(2025)]).default(2025),
   }).strict(),
   async run({ airport, thresholdMi, year }, { data }) {
@@ -232,7 +232,7 @@ export const getRouteMix = defineTool({
       ...noDestinations,
       `Long-haul = a non-stop segment of ${thresholdMi.toLocaleString("en-US")}+ statute miles, scheduled passenger flights (domestic + international), ${year}. Other definitions give a very different share, so three thresholds are shown.`,
       "T-100 counts segments, not itineraries: connecting passengers are not visible. withCargoSharePct counts every T-100 class: scheduled passenger plus all-cargo (scheduled and non-scheduled) and non-scheduled passenger charters; every other figure is scheduled passenger only.",
-    ], await sources(data, ["t100_distance_band", `Counts by ${DISTANCE_BAND_MI}-mile band`], ["t100_route_year"]));
+    ], await sources(data, ["t100_distance_band", "Counts by distance band"], ["t100_route_year"]));
   },
 });
 

@@ -121,23 +121,23 @@ describe("number guard: links", () => {
 });
 
 describe("number guard: data dates", () => {
-  // lookup_airport gives the OurAirports data date only inside `sources` (prose), and rule R4 asks the model to state it
+  // the real case (rt-8): "OurAirports data through November 26, 2026" was dropped for the 26. Sources now give the month only.
   const lookup = toolTurn("lookup_airport", { query: "SFO" });
-  const dataDate = async () => {
-    const r = await ask(baseDeps([scripted("s", [lookup, textTurn("ok")])]), { message: "Who runs SFO?" });
-    const sources = r.toolResults[0]!.result.sources as { dataThrough?: string }[];
-    return new Date(`${sources.map((x) => x.dataThrough).find((d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))}T00:00:00Z`);
-  };
-  const written = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }); // "November 26, 2026"
-  it("the data date a tool gave can be stated in words", async () => {
-    const r = await ask(baseDeps([scripted("s", [lookup, textTurn(`The data does not show who runs SFO. OurAirports data through ${written(await dataDate())}.`)])]), { message: "Who runs SFO?" });
-    expect(r.stoppedBy).toBeUndefined();
+  it("every source date reaches the model by month, never by day", async () => {
+    const r = await ask(baseDeps([scripted("s", [lookup, toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), { message: "Who runs SFO?" });
+    const dates = r.toolResults.flatMap((t) => (t.result.sources as { dataThrough?: string }[]).map((s) => s.dataThrough));
+    expect(dates).toContain("2026-11");
+    expect(dates.filter((d) => /\d{4}-\d{2}-\d{2}/.test(d ?? ""))).toEqual([]);
   });
-  it("another date is still blocked", async () => {
-    const other = await dataDate();
-    other.setUTCDate(other.getUTCDate() === 20 ? 21 : 20); // a day above the small-count limit, so the guard reads it
-    const r = await ask(baseDeps([scripted("s", [lookup, textTurn(`OurAirports data through ${written(other)}.`)])]), { message: "Who runs SFO?" });
-    expect(r.stoppedBy).toBe("data_mode");
+  it("the data month can be stated, and a day number is still caught", async () => {
+    const ok = await ask(baseDeps([scripted("s", [lookup, textTurn("The data does not show who runs SFO. Data through November 2026.")])]), { message: "Who runs SFO?" });
+    expect(ok.stoppedBy).toBeUndefined();
+    const bad = await ask(baseDeps([scripted("s", [lookup, textTurn("26% of SFO flights were late. Data through November 2026.")])]), { message: "Who runs SFO?" });
+    expect(bad.stoppedBy).toBe("data_mode");
+  });
+  it("no tool result carries a bare 500 in its sources (the T-100 band is named without its width)", async () => {
+    const r = await ask(baseDeps([scripted("s", [toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), { message: "ANC long haul" });
+    expect(JSON.stringify(r.toolResults[0]!.result.sources)).not.toMatch(/\b500\b/);
   });
 });
 

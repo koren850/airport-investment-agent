@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, ToolError, type SourceRef } from "../agent/tools.js";
+import { defineTool, toMonth, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
 import { cachedAll } from "../data/cache.js";
 import { divisionOf } from "../data/regions.js";
@@ -71,7 +71,7 @@ export const lookupAirport = defineTool({
     const enpl = await sourceMeta(data, "faa_enplanements_cy2025");
     const sources: SourceRef[] = [
       { source: "FAA CY2025 Commercial Service Enplanements", url: enpl?.url, dataThrough: "2025-12", caveat: "boardings (enplanements), not total passengers" },
-      { source: "OurAirports airports + runways", dataThrough: (await sourceMeta(data, "ourairports_airports"))?.data_through },
+      { source: "OurAirports airports + runways", dataThrough: toMonth((await sourceMeta(data, "ourairports_airports"))?.data_through) },
     ];
     return { matches, assumed, assumptions: [...BASE, ...(assumed ? [assumed] : [])], sources };
   },

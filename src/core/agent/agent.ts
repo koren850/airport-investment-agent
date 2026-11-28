@@ -8,7 +8,7 @@ import { detectLang, fixedReply, type Lang } from "../lang.js";
 import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
-import { checkAnswer, collectDates, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
+import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
@@ -84,7 +84,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     const report = (outcome: string, detail?: string) =>
       onEvent({ type: "attempt", provider: provider.name, outcome, detail, ms: now() - t0, tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0 });
     // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
-    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), dates: collectDates(input.message), toolResults: [] }; // numbers, links and dates the user typed are allowed in the answer
+    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
       const r = await attempt(provider, messages, specs, run, evidence);
@@ -122,7 +122,6 @@ interface Run {
 interface Evidence {
   known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
   urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
-  dates: Set<string>; // full dates the tool results (sources included) or the user gave: the answer may state these in any spelling
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
 }
 
@@ -161,7 +160,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
 /** The number guard: an answer with a number that is not in the tool results fails the model, and ask() moves to the next one. */
 function guard(reply: string, provider: string, run: Run, evidence: Evidence): void {
-  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.dates);
+  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls);
   if (ok) return;
   run.onEvent({ type: "guard", provider, unverified, blocked: true });
   throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
@@ -217,6 +216,5 @@ function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void
   evidence.toolResults.push(result);
   run.allToolResults.push(result);
   collectUrls(forModel, evidence.urls);
-  collectDates(forModel, evidence.dates);
   evidence.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
 }

@@ -60,8 +60,6 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 - Whole numbers up to 12 are not checked ("top 3", "12 months").
 - Reference numbers pass as plain numbers (not with a %): 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500, 3,000.
 - A plain 1-3 capital prefix counts as a code, so "USD450" and "FY1998" are not checked.
-- A runway name ("28R": a heading of 1-36 with L, R or C glued on, in a sentence that says runway) is a name, not a number. The guard checks numbers, so a wrong runway name is not caught.
-- A full date (day, month, year) passes only when a tool result or the user gave that same date; the words "500-mile band" pass as the T-100 definition they are.
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
 - A fraction like 0.97 also passes as 97%.
 

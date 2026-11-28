@@ -24,7 +24,7 @@ export const RULES: Rule[] = [
   },
   {
     id: "R3",
-    text: "Give a cause only if a tool result states it (flags, notes, assumptions). Otherwise say: the data does not show the cause.",
+    text: "Give a cause only if a tool result states it (flags, notes, assumptions). Otherwise say: the data does not show the cause. Name runways only as the tool names them; do not add runway numbers from memory.",
     why: "Plausible causes are the easiest thing for a model to make up.",
     eval: "rt-8",
   },

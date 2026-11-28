@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CASES } from "../../evals/cases.js";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type EvalRow } from "../../evals/run.js";
+import { isDailyQuota, judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type EvalRow } from "../../evals/run.js";
 import { gradeCase } from "../../evals/checks.js";
 import { forTag, judgeScoresOf, summariseModel } from "../../evals/summarise.js";
 import { airportTools } from "../../src/core/index.js";
@@ -61,6 +61,24 @@ describe("repeat and results files", () => {
     expect(row!.modelFailures).toEqual(["unverified: numbers not in the tool results: 99,999,999"]);
     const [ok] = await runCases({ ...env, deps: { ...env.deps, providers: [{ ...provider, complete: async () => ({ message: { role: "assistant", content: "hello" }, text: "hello", toolCalls: [], finish: "stop", usage: { inputTokens: 1, outputTokens: 1 } }) }] } }, [CASES.find((c) => c.id === "sm-5")!]);
     expect(ok).not.toHaveProperty("rejectedReply");
+  });
+
+  it("a daily-quota 429 stops the model at once: no waits, no later turns, no later cases", async () => {
+    let calls = 0;
+    const provider: LlmProvider = {
+      name: "fake", model: "fake-1",
+      async complete() {
+        calls++;
+        throw new LlmError("rate_limit", 'HTTP 429 {"error":{"message":"Rate limit reached for model `x` on tokens per day (TPD): Limit 200000, Used 197459, Requested 3364."}}', 429);
+      },
+    };
+    const env: Env = { model: "fake", waitMs: 60_000, deps: { providers: [provider], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) } };
+    const rows = await runCases(env, [CASES.find((c) => c.id === "cmp-F2")!, CASES.find((c) => c.id === "sm-5")!]); // a two-turn case, then another case
+    expect(calls).toBe(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: "cmp-F2", answeredBy: "none", pass: false });
+    expect(rows[0]!.modelFailures![0]).toContain("tokens per day");
+    expect(isDailyQuota("rate_limit: HTTP 429 tokens per minute (TPM): Limit 8000")).toBe(false);
   });
 
   it("validates --repeat", () => {

@@ -29,6 +29,9 @@ export function toSpec(t: ToolDef): ToolSpec {
 /** Thrown by tools for expected, explainable failures (returned to the model as an error result). */
 export class ToolError extends Error {}
 
+/** A data date goes to the model by month ("2026-11"): the day of a download is noise, and the number guard would have to accept it as a number. */
+export const toMonth = (date?: string): string | undefined => date?.replace(/^(\d{4}-\d{2})-\d{2}$/, "$1");
+
 /** Every tool result carries these, so the answer can cite the dataset and its date. */
 export interface SourceRef {
   source: string; // e.g. "FAA CY2025 Commercial Service Enplanements"

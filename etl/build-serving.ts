@@ -249,7 +249,7 @@ const meta: [string, string, string, string, string, string][] = [
     "Fiscal year (Oct-Sep), not calendar. enpl_total = total + intl_us_flag + intl_foreign_flag (domestic-only 'total' under-counts international airports). ops_commercial = itn_air_carrier + itn_air_taxi. is_forecast = 1 from FY2025. Added boardings = FY2035 - FY2025."],
   ["t100_airport_month", "BTS T-100 monthly summary by origin airport, hub airports, from 2024-01", "bts_socrata_r495-tyji", urlOf("bts_socrata_r495-tyji"), through("bts_socrata_r495-tyji"),
     "All classes incl. cargo; departing passengers. load_factor = passengers / seats, in percent."],
-  ["t100_distance_band", "BTS T-100 departures and passengers by 500-mile distance band, hub origins, 2024 and 2025, all classes", "t100_%", urlOf("t100_GEE_2025"), through("t100_%_2025"),
+  ["t100_distance_band", "BTS T-100 departures and passengers by distance band, hub origins, 2024 and 2025, all classes", "t100_%", urlOf("t100_GEE_2025"), through("t100_%_2025"),
     "band = distance / 500 * 500 (miles). src GEE = domestic, FJE = international. class F = scheduled passenger. Thresholds that are multiples of 500 are exact."],
   ["t100_route_year", "BTS T-100 class F routes, hub origins, 2025", "t100_%_2025", urlOf("t100_GEE_2025"), through("t100_%_2025"),
     "Rows with 0 departures removed. Operating carrier, not brand."],

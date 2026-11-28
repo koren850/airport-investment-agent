@@ -75,6 +75,9 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
 
 interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean; failures: string[]; lastText: string }
 
+/** A 429 for the day's quota ("tokens per day (TPD)", "requests per day") does not clear in a minute: waiting is pointless. */
+export const isDailyQuota = (failure: string): boolean => /rate_limit/.test(failure) && /per day|\bTPD\b|\bRPD\b/i.test(failure);
+
 /** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
 export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
   const tools: ToolRun[] = [], unverified: string[] = [], failures: string[] = [];
@@ -113,6 +116,7 @@ async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: st
           latencyMs += got.r.latencyMs;
           break;
         }
+        if (got.failures.some(isDailyQuota)) break; // no wait helps: the row says so and runCases stops asking this model
         if (wait < MAX_WAITS) {
           console.log(`  429 on ${env.model} (${c.id}): waiting ${env.waitMs / 1000}s, then the same model again`);
           await sleep(env.waitMs);
@@ -124,6 +128,7 @@ async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: st
       steps += r.steps;
       answeredBy = r.provider === "none" ? "none" : `${r.provider}:${env.deps.providers[0]!.model}`;
       dropped = r.provider === "none" ? { modelFailures: got.failures, rejectedReply: got.lastText } : {};
+      if (got.failures.some(isDailyQuota)) break; // the later turns would only meet the same 429
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -157,6 +162,10 @@ export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 
     const { signature: _s, ...first } = runs[0]!;
     rows.push(repeat > 1 ? { ...first, runs: repeat, consistent: runs.every((r) => r.signature === runs[0]!.signature) } : first);
     console.log(`${first.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${first.answeredBy}`);
+    if (first.modelFailures?.some(isDailyQuota)) {
+      console.log(`  ${env.model} is out of its daily quota: stopped after ${c.id}, ${cases.length - rows.length} case(s) not run`);
+      break;
+    }
   }
   return rows;
 }

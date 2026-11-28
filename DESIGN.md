@@ -290,8 +290,7 @@ What moves: places 3 to 5 in New England. Which of MVY, BDL, BTV, HVN, ORH or PV
 - A number that exists somewhere in the tool output passes.
 - Whole numbers up to 12 are not checked.
 - Reference numbers (years, 85, 2,500) pass as plain numbers, but not with a % sign.
-- Names are not numbers: a code (A320) and a runway name (28R, in a sentence that says runway) are skipped, so a wrong name is not caught.
-- A full date passes only when a tool result or the user gave that same date. The day of a date never becomes a known number.
+- Data dates reach the model by month only ("2026-11"), so no day of a download date has to pass as a number.
 - After a large ranking call many numbers exist in the data, so the guard protects less there. That is why the ranking table on the page is drawn from tool data, never from model text.
 
 ### What was cut, and why
