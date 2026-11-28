@@ -14,6 +14,9 @@ export interface Row {
   verdict: string;
   flags: string[];
   addedBoardingsTo2035?: number;
+  type?: "terminal" | "airside" | "constrained-by-law";
+  lat?: number;
+  lon?: number;
   reported?: string[];
   rule?: VerdictRule;
   // Extra fields of the full rows: what a browser needs to explain and re-compute the score.

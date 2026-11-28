@@ -3,6 +3,7 @@ import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
 import { rerank } from "./rerank";
 import type { Row, ScoreFull } from "./types";
+import { UsMap } from "./UsMap";
 import { WeightSliders } from "./WeightSliders";
 
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
@@ -42,6 +43,7 @@ export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreF
     <div dir="ltr" style={{ overflowX: "auto" }}>
       {canRerank && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
       <Dashboard rows={rows} />
+      <UsMap rows={rows} selected={selected} onSelect={(iata) => setSelected(iata === selected ? undefined : iata)} />
       {Object.entries(HUBS).map(([hub, title]) => {
         const group = rows.filter((r) => r.hub === hub);
         if (!group.length) return null;

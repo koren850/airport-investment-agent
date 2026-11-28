@@ -148,7 +148,10 @@ export const scoreAirports = defineTool({
     });
     // Extra fields for the page's score breakdown and live re-ranking: kept out of the model's copy.
     const lines = ranked.map(line);
-    const detail = (r: (typeof ranked)[number], l: (typeof lines)[number]) => ({ ...l, base: r.base, multiplier: r.multiplier, subs: r.subs, rule: r.rule, metrics: metricsOf(byIata.get(r.iata)!) });
+    const detail = (r: (typeof ranked)[number], l: (typeof lines)[number]) => {
+      const m = byIata.get(r.iata)!;
+      return { ...l, base: r.base, multiplier: r.multiplier, rule: r.rule, subs: r.subs, lat: m.lat, lon: m.lon, metrics: metricsOf(m) };
+    };
     const full = { rows: ranked.map((r, i) => detail(r, lines[i]!)), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
     const shown = rowsForModel(lines, national, sortBy);
     if (shown.length < lines.length) notes.push(national

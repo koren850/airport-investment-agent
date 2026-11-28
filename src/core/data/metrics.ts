@@ -11,12 +11,13 @@ export interface MetricsRow extends AirportMetrics {
   name?: string;
   notes?: string[];
   state?: string;
+  lat?: number; lon?: number; // airport location, for the map
   e2019?: number; depDelayPct?: number; taxiOutMin?: number; opsPerRunway?: number;
   dep19?: number; dep25?: number; seats19?: number; seats25?: number;
 }
 
 export async function loadMetrics(data: DataStore, context: ContextRow[] = SEED_CONTEXT): Promise<MetricsRow[]> {
-  const rows = await cachedAll<Row>(data, "airport_metrics", "SELECT m.*, a.name AS name, a.state AS state FROM airport_metrics m JOIN airport a ON a.iata = m.iata ORDER BY m.iata");
+  const rows = await cachedAll<Row>(data, "airport_metrics", "SELECT m.*, a.name AS name, a.state AS state, a.lat AS lat, a.lon AS lon FROM airport_metrics m JOIN airport a ON a.iata = m.iata ORDER BY m.iata");
   const inputs = Object.values(PARTS).flat();
   return rows.map((r) => {
     const out: Record<string, unknown> = {};
