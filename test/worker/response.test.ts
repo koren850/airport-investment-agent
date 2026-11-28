@@ -52,7 +52,7 @@ describe("buildSafeResponse", () => {
     const he = await buildSafeResponse("שלום", events, async () => { throw new Error("bug"); });
     expect(he.reply).toContain("משהו השתבש");
     expect(he.lang).toBe("he");
-    expect(he.attempts).toMatchObject([{ model: "A", outcome: "server" }]);
+    expect(he.attempts).toMatchObject([{ model: "A:A", outcome: "server" }]);
     expect((await buildSafeResponse("hello", [], async () => { throw new Error("bug"); })).reply).toContain("Something went wrong");
   });
 });
@@ -61,13 +61,13 @@ describe("attempts sent to the client", () => {
   it("carry model, outcome, ms and tokens only: the provider's error detail stays on the server", () => {
     const r = { reply: "x", provider: "groq", toolResults: [], toolCalls: [], steps: 1, usage: zero, finish: "stop", latencyMs: 5, attempts: ["gemini", "groq"] } as unknown as Parameters<typeof buildResponse>[1];
     const events: AgentEvent[] = [
-      { type: "attempt", provider: "gemini", outcome: "error", detail: "401 key AIza... invalid", ms: 12, tokens: 0 },
-      { type: "attempt", provider: "groq", outcome: "ok", ms: 30, tokens: 99 },
+      { type: "attempt", provider: "gemini", model: "m1", outcome: "error", detail: "401 key AIza... invalid", ms: 12, tokens: 0 },
+      { type: "attempt", provider: "groq", model: "m2", outcome: "ok", ms: 30, tokens: 99 },
     ] as AgentEvent[];
     const out = buildResponse("hi", r, events);
     expect(out.attempts).toEqual([
-      { model: "gemini", outcome: "error", ms: 12, tokens: 0 },
-      { model: "groq", outcome: "ok", ms: 30, tokens: 99 },
+      { model: "gemini:m1", outcome: "error", ms: 12, tokens: 0 },
+      { model: "groq:m2", outcome: "ok", ms: 30, tokens: 99 },
     ]);
     expect(JSON.stringify(out)).not.toContain("AIza");
   });
