@@ -471,8 +471,8 @@ export function App({ active }: { active: boolean }) {
                     type="button"
                     className="btn btn-ghost icon-btn voice-btn"
                     aria-pressed={voice.voiceMode}
-                    aria-label="Voice mode: read the answer aloud after a spoken question"
-                    title="Voice mode"
+                    aria-label={`${t.voiceMode}: ${t.voiceModeMore}`}
+                    title={t.voiceMode}
                     onClick={() => voice.setVoiceMode(!voice.voiceMode)}
                   >
                     <SpeakerIcon />
@@ -529,14 +529,15 @@ export function App({ active }: { active: boolean }) {
                     onChange={(e) => voice.setVoiceMode(e.target.checked)}
                   />{" "}
                   <span>
-                    Voice mode<span className="wide-only">: read the answer aloud after a spoken question</span>
+                    {t.voiceMode}
+                    <span className="wide-only">: {t.voiceModeMore}</span>
                   </span>
                 </label>
               )}
               {voice.supported && voice.speaking && (
                 <button type="button" className="btn btn-sm" onClick={voice.stop}>
                   <StopIcon />
-                  Stop
+                  {t.stop}
                 </button>
               )}
               {count >= COUNTER_FROM && (

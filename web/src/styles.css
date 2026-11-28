@@ -566,7 +566,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .composer-actions .btn { min-height: 38px; border-radius: 11px; }
 .icon-btn { width: 38px; padding: 0; }
 .voice-btn { display: none; } /* a phone in a conversation shows it instead of the "Voice mode" line */
-.voice-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+/* :hover too: after a tap a touch screen leaves the button hovered, and the ghost button's hover would paint over the pressed state */
+.voice-btn[aria-pressed="true"], .voice-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .ask-btn .icon { transition: transform var(--med) var(--ease); }
 .ask-btn:hover:not(:disabled) .icon { transform: translateY(-2px); }
 .mic-btn.is-listening { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-fg); animation: pulse 1.2s ease-in-out infinite; }

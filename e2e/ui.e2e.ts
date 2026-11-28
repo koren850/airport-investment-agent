@@ -382,9 +382,22 @@ for (const scheme of ["light", "dark"] as const)
       const voice = page.locator(".voice-btn");
       await expect(page.locator(".composer-meta label")).toBeHidden();
       await expect(voice).toHaveAttribute("aria-pressed", "false");
+      const colours = () => voice.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).borderTopColor].join(" "));
+      const off = await colours();
       await voice.click();
       await expect(voice).toHaveAttribute("aria-pressed", "true");
       await expect(page.locator("#voice-mode")).toBeChecked();
+      // Switched on it looks switched on, with the pointer still over it (as it is after a click, or a tap on a touch screen).
+      const accent = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.cssText = "background: var(--accent-soft); border: 1px solid var(--accent)";
+        const cs = getComputedStyle(probe);
+        const got = [cs.backgroundColor, cs.borderTopColor].join(" ");
+        probe.remove();
+        return got;
+      });
+      await expect.poll(colours).toBe(accent);
+      if (off === accent) issues.push("the voice button looks the same on and off");
       await voice.click();
       await expect(voice).toHaveAttribute("aria-pressed", "false");
     }
