@@ -1,6 +1,6 @@
 // Regression pins on the real serving DB (G2, G3, G4, G11, G12). The numbers G3, G4, G11, G12 come from the first
 // prototype of the score: they pin today's behaviour, they are not independent hand checks (only test/golden.ts rows are).
-// G12 and the BOS part of G4 use a fixture with every seed row verified, so they do not depend on the live seed file.
+// Every live seed row is verified (context.ts). The `asReported` fixture marks them all unverified, to show what the flags alone do.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,12 +12,12 @@ import { unmetDemand } from "../../src/core/scoring/unmetDemand.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
-const verifiedFixture = SEED_CONTEXT.map((r) => ({ ...r, verified: true }));
+const reportedFixture = SEED_CONTEXT.map((r) => ({ ...r, verified: false }));
 
 describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
   const data = nodeStore(FILE);
   const live = await loadMetrics(data);
-  const checked = await loadMetrics(data, verifiedFixture);
+  const asReported = await loadMetrics(data, reportedFixture);
   const get = (rows: typeof live, c: string) => rows.find((r) => r.iata === c)!;
 
   it("G2 402 rows, DJT has a load factor, renamed codes are gone", () => {
@@ -33,10 +33,12 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(top).toHaveLength(16);
   });
 
-  it("G4 peak ratio uses both series (MHT 0.49, PSM 0.78); BOS has recent_project once verified", () => {
+  it("G4 peak ratio uses both series (MHT 0.49, PSM 0.78); BOS has recent_project (verified)", () => {
     expect(get(live, "MHT").peakRatio).toBeCloseTo(0.49, 2);
     expect(get(live, "PSM").peakRatio).toBeCloseTo(0.78, 2);
-    expect(scoreAirport(get(checked, "BOS")).flags).toContain("recent_project");
+    const bos = scoreAirport(get(live, "BOS"));
+    expect(bos.flags).toContain("recent_project");
+    expect(bos.reported).toEqual([]);
   });
 
   it("G11 SFO peer gap 2.63M (+/- 0.01M), class median ratio 1.040", async () => {
@@ -46,22 +48,46 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(u.peerGap.classMedianRatio).toBeCloseTo(1.04, 3);
   });
 
-  it("G12 SNA verified: multiplier 0.574, constrained by law (never airside)", () => {
-    const r = scoreAirport(get(checked, "SNA"));
-    expect(r.multiplier).toBeCloseTo(0.574, 3);
-    expect(r.opportunityType).toBe("constrained-by-law");
-  });
-
-  it("SNA live: cap and curfew are only reported, so only the short runway counts (0.85)", () => {
+  it("G12 SNA live: 96.4% of the 2025 cap binds; 0.5 x 0.9 x 0.85 = 0.3825, score 19, constrained by law (never airside)", () => {
     const r = scoreAirport(get(live, "SNA"));
-    expect(r.multiplier).toBe(0.85);
-    expect(r.reported).toEqual(expect.arrayContaining(["cap_near", "curfew"]));
-    expect(r.opportunityType).toBe("terminal");
+    expect(get(live, "SNA").facts).toMatchObject({ capUtil: 0.964, curfew: true });
+    expect(r.flags).toEqual(["cap_binds", "short_runway", "curfew"]);
+    expect(r.reported).toEqual([]);
+    expect(r.multiplier).toBeCloseTo(0.3825, 6);
+    expect(r).toMatchObject({ score: 19, opportunityType: "constrained-by-law", verdict: "Constrained by cap or curfew: not a terminal play" });
   });
 
-  it("BOS: airside either way (the flag comes from data); about 44 unverified, about 31 verified", () => {
-    expect(scoreAirport(get(live, "BOS"))).toMatchObject({ opportunityType: "airside", score: 44 });
-    expect(scoreAirport(get(checked, "BOS"))).toMatchObject({ opportunityType: "airside", score: 31 });
+  it("the SNA cap ratio is 2025 passengers over the 2025 cap (11.8M); against the 2026-2030 caps it would be cap_near", () => {
+    const passengers2025 = 11_369_865;
+    expect(Math.round((1000 * passengers2025) / 11_800_000) / 1000).toBe(0.964);
+    expect((passengers2025 / 12_200_000).toFixed(2)).toBe("0.93");
+    expect((passengers2025 / 12_500_000).toFixed(2)).toBe("0.91");
+  });
+
+  it("SNA with the same rows unverified: cap and curfew are only reported, so only the short runway counts (0.85, score 43)", () => {
+    const r = scoreAirport(get(asReported, "SNA"));
+    expect(r.multiplier).toBe(0.85);
+    expect(r.reported).toEqual(expect.arrayContaining(["cap_binds", "curfew"]));
+    expect(r).toMatchObject({ score: 43, opportunityType: "terminal" });
+  });
+
+  it("BOS: airside either way (the flag comes from data); 31 live, 44 if the project row were unverified", () => {
+    expect(scoreAirport(get(live, "BOS"))).toMatchObject({ opportunityType: "airside", score: 31 });
+    expect(scoreAirport(get(asReported, "BOS"))).toMatchObject({ opportunityType: "airside", score: 44 });
+  });
+
+  it("slot control: JFK, LGA and DCA are flagged (x0.75); the schedule-reviewed airports ORD, LAX, EWR and SFO are not", () => {
+    expect(scoreAirport(get(live, "JFK"))).toMatchObject({ score: 46, multiplier: 0.75, flags: ["slot_controlled"], verdict: "Low priority" });
+    expect(scoreAirport(get(live, "LGA"))).toMatchObject({ score: 27, opportunityType: "airside" });
+    expect(scoreAirport(get(live, "DCA"))).toMatchObject({ score: 18, opportunityType: "airside" });
+    for (const c of ["ORD", "LAX", "EWR", "SFO"]) expect(scoreAirport(get(live, c)).flags, c).not.toContain("slot_controlled");
+  });
+
+  it("SFO: the 12-month arrival delay is shown with and without the 2026 runway closure (G7 34.86% vs G13 24.64%)", async () => {
+    const e = (await unmetDemand(data, live, "SFO"))!.delay.temporaryEvent!;
+    expect(e).toMatchObject({ eventMonths: "Apr 2026 - Sep 2026", arrDelayPctFullWindow: 34.86, arrDelayPctOutsideEvent: 24.64, nasMinPerArrivalFullWindow: 11.04, nasMinPerArrivalOutsideEvent: 7.14, monthsOutsideEvent: 6, airsideThresholdsMetOutsideEvent: false });
+    expect(e.note).toContain("34.86% over the full window, 24.64% in the 6 months outside the event");
+    expect((await unmetDemand(data, live, "LAX"))!.delay.temporaryEvent).toBeUndefined();
   });
 
   it("small base: a tiny airport keeps a score but loses growth inputs, so confidence is below 1", () => {

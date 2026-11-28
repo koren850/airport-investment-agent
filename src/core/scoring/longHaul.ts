@@ -12,7 +12,7 @@ export interface LongHaulResult {
   sharePct: number; // by departures
   paxSharePct: number; // by passengers
   sensitivity: { thresholdMi: number; sharePct: number }[];
-  withCargoSharePct: number; // all classes, cargo included
+  withCargoSharePct: number; // all four T-100 classes: scheduled passenger (F) plus charter passenger (L) and all-cargo (G, P)
   topDestinations: { dest: string; distanceMi: number; departures: number }[];
 }
 

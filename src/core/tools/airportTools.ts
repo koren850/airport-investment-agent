@@ -5,8 +5,8 @@ import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
-import { congestion, delayStats } from "../scoring/congestion.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
+import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
@@ -35,8 +35,8 @@ const RANKING = [
   "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.",
 ];
 const seedLine = () =>
-  `Caps, curfews and recent projects come from a hand-made list of ${new Set(SEED_CONTEXT.map((r) => r.iata)).size} airports (${[...new Set(SEED_CONTEXT.map((r) => r.iata))].join(", ")}); ` +
-  `rows marked unverified are shown as "reported" and do not change a score. An airport not on the list may still have such a limit.`;
+  `Caps, curfews, slot control and recent projects come from a hand-made list of ${new Set(SEED_CONTEXT.map((r) => r.iata)).size} airports (${[...new Set(SEED_CONTEXT.map((r) => r.iata))].join(", ")}), each checked against its primary source; ` +
+  `a row marked unverified is shown as "reported" and does not change a score. An airport not on the list may still have such a limit.`;
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
@@ -172,7 +172,8 @@ export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
     "Delay and congestion for 1-10 airports over the last 12 months (Oct 2025 - Sep 2026): share of flights 15+ min late, cancellations, taxi-out, " +
-    "NAS delay minutes per arrival, a 0-100 congestion index (large and medium hubs only) with its components, and `context`: hand-made notes (caps, curfews, projects; reported, not verified) listed separately. Not for one month.",
+    "NAS delay minutes per arrival, a 0-100 congestion index (large and medium hubs only) with its components, and `context`: hand-made notes (caps, curfews, slots, projects), each marked verified or reported, listed separately. " +
+    "`ties` names airports whose delay rates are too close to rank; `temporaryEvent` appears when a known one-off event (a runway closure) inflates the window. Not for one month.",
   schema: z.object({ airports: codes(10) }).strict(),
   async run({ airports }, { data }) {
     const notes: string[] = [];
@@ -182,8 +183,10 @@ export const getDelayStats = defineTool({
       const a = find(all, c);
       return { name: a.name, hub: a.hub, ...(await delayStats(data, c)), congestion: congestion(all, c), context: a.notes ?? [] };
     }));
-    return result({ airports: round(full) }, { airports: full }, [
+    const ties = delayTies(full, DELAY_TIE_POINTS);
+    return result({ airports: round(full), ties }, { airports: full, ties }, [
       ...BASE,
+      `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference.`,
       "Delay rate = flights that departed or arrived 15+ minutes late / flights not cancelled. Reporting carriers only; the delay cause cannot separate runway from weather exactly.",
       "The congestion index is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
       ...notes,
@@ -196,7 +199,7 @@ export const getRouteMix = defineTool({
   name: "get_route_mix",
   description:
     `Share of an airport's scheduled passenger departures that are long-haul. Default: ${LONG_HAUL_MI} miles or more, 2025, domestic + international. ` +
-    "Always returns 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share with cargo flights, and top long-haul destinations.",
+    "Always returns 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share over all flight classes (withCargoSharePct: adds all-cargo and charter passenger flights), and top long-haul destinations.",
   schema: z.object({
     airport: code,
     thresholdMi: z.number().int().min(500).max(5000).multipleOf(500).default(LONG_HAUL_MI),
@@ -215,7 +218,7 @@ export const getRouteMix = defineTool({
       ...notes,
       ...noDestinations,
       `Long-haul = a non-stop segment of ${thresholdMi.toLocaleString("en-US")}+ statute miles, scheduled passenger flights (domestic + international), ${year}. Other definitions give a very different share, so three thresholds are shown.`,
-      "T-100 counts segments, not itineraries: connecting passengers are not visible. Cargo flights are excluded unless 'with cargo' is named.",
+      "T-100 counts segments, not itineraries: connecting passengers are not visible. withCargoSharePct counts every T-100 class: scheduled passenger plus all-cargo (scheduled and non-scheduled) and non-scheduled passenger charters; every other figure is scheduled passenger only.",
     ], await sources(data, ["t100_distance_band", "Counts by 500-mile band"], ["t100_route_year"]));
   },
 });
@@ -238,7 +241,8 @@ export const getUnmetDemandProxies = defineTool({
     return result(full, full, [
       ...BASE,
       "Unmet demand cannot be observed. The peer gap is an upper bound: it also contains weak demand, not only missing capacity.",
-      "Flags and notes come from the data (delays, runway) and from the hand-made seed list; 'reported' items are not verified.",
+      "Flags and notes come from the data (delays, runway) and from the hand-made seed list; each note says if it is verified, and 'reported' items are not.",
+      ...(u?.delay.temporaryEvent ? ["delay.temporaryEvent: part of the 12-month delay window is a one-off event, so the delay proxy overstates a lasting constraint."] : []),
       ...notes,
     ], await sources(data, ["airport_metrics"], ["t100_airport_month"], ["otp_airport_month"]));
   },

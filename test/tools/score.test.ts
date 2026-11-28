@@ -184,12 +184,30 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.sensitivity.map((s) => s.sharePct)).toEqual([14.3, 10.1, 2.8]);
   });
 
-  it("PIN: no seed row with verified:false changes any score", async () => {
-    const withSeed = rankAirports(await loadMetrics(data, SEED_CONTEXT));
-    const without = rankAirports(await loadMetrics(data, []));
-    expect(SEED_CONTEXT.every((r) => !r.verified)).toBe(true);
-    const scores = (rs: typeof withSeed) => Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
-    expect(scores(withSeed)).toEqual(scores(without));
+  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly five airports", async () => {
+    const scores = (rs: ReturnType<typeof rankAirports>) => Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
+    const without = scores(rankAirports(await loadMetrics(data, [])));
+    const asReported = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT.map((r) => ({ ...r, verified: false })))));
+    expect(asReported).toEqual(without);
+
+    expect(SEED_CONTEXT.every((r) => r.verified && r.quality === "primary" && r.sourceUrl.split("/").length > 4)).toBe(true); // a page, not a home page
+    const live = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT)));
+    const changed = Object.keys(live).filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c])).sort();
+    expect(changed).toEqual(["BOS", "DCA", "JFK", "LGA", "SNA"]);
+    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([[44, 31], [24, 18], [62, 46], [36, 27], [43, 19]]);
+  });
+
+  it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {
+    const o = (await run(getDelayStats, { airports: ["LAX", "SNA", "SFO"] })) as unknown as { ties: string[]; assumptions: string[] };
+    expect(o.ties).toEqual(["LAX and SNA departure delay rates (20.99% and 21.01%) are 0.02 points apart, under 0.5: a tie. Do not call either airport better or worse on this measure."]);
+    expect(o.assumptions.join(" ")).toContain("less than 0.5 percentage points apart are a tie");
+    expect(((await run(getDelayStats, { airports: ["LAX"] })) as unknown as { ties: string[] }).ties).toEqual([]);
+  });
+
+  it("delay stats: SFO carries the temporary runway-closure caveat with both arrival figures; LAX has none", async () => {
+    const o = (await run(getDelayStats, { airports: ["SFO", "LAX"] })) as unknown as { airports: { temporaryEvent?: { arrDelayPctFullWindow: number; arrDelayPctOutsideEvent: number } }[] };
+    expect(o.airports[0]!.temporaryEvent).toMatchObject({ arrDelayPctFullWindow: 34.86, arrDelayPctOutsideEvent: 24.64 });
+    expect(o.airports[1]).not.toHaveProperty("temporaryEvent");
   });
 
   it("the same input twice gives the same output", async () => {

@@ -50,6 +50,9 @@ export const CARRIER_SHARE = 0.6;
 export const SEASONAL_FACTOR = 2.0;
 export const CARGO_SHARE = 0.4;
 
+// Delay rates closer than this many percentage points are a tie (judgement): LAX 20.99% vs SNA 21.01% is not a difference.
+export const DELAY_TIE_POINTS = 0.5;
+
 // C6 verdict
 export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMinMultiplier: 0.85, minConfidence: 0.5 };
 

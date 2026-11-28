@@ -1,8 +1,11 @@
 import type { DataStore } from "../data/store.js";
 import type { MetricsRow } from "../data/metrics.js";
 import { FULL_PCT } from "./config.js";
+import { eventCaveat, type EventCaveat } from "./congestion.js";
 
 // Unmet demand (E3). It cannot be observed, so this returns labelled proxies and a range, never one number.
+
+const OTP_FROM = 202510, OTP_TO = 202609; // the 12-month on-time window (yyyymm)
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -18,7 +21,7 @@ export interface UnmetDemand {
   peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number };
   fullness: { loadFactorPct?: number; classMedianLoadFactorPct?: number; fullThresholdPct: number; monthsAtFull?: number; monthsChecked: number };
   supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
-  delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[] };
+  delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[]; temporaryEvent?: EventCaveat };
   range: string;
 }
 
@@ -42,7 +45,8 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   // P4: arrivals delayed by month
   const byMonth = await data.all<{ year: number; month: number; pct: number }>(
     `SELECT year, month, ROUND(100.0 * del15 / (flights - cancelled), 1) pct FROM otp_airport_month
-     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN 202510 AND 202609 ORDER BY year, month`, [airport]);
+     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ${OTP_FROM} AND ${OTP_TO} ORDER BY year, month`, [airport]);
+  const temporaryEvent = await eventCaveat(data, airport, OTP_FROM, OTP_TO);
 
   return {
     airport, hub: a.hub,
@@ -55,6 +59,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
     delay: {
       arrDelayPct: r1(pct(a.arrDelayPct)), classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayPct))), nasPerArr: r1(a.nasPerArr), classMedianNas: r1(med((r) => r.nasPerArr)),
       arrDelayByMonth: byMonth.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, pct: m.pct })),
+      ...(temporaryEvent && { temporaryEvent }),
     },
     range: gap === undefined ? "cannot be estimated" : `between 0 and ${Math.round(gap).toLocaleString("en-US")} enplanements (upper bound; includes weak demand, not only capacity)`,
   };
