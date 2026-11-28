@@ -360,11 +360,21 @@ async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: bo
   }
 }
 
+/** The airports a tool result is about (up to 3 codes), for the progress line. Read from the result the database gave, never from what the model typed. */
+function codesOf(out: Record<string, unknown> = {}): string[] {
+  const about = (out.matches ?? out.airports ?? [out]) as { iata?: unknown; airport?: unknown }[];
+  if (!Array.isArray(about)) return [];
+  return about
+    .map((a) => a?.iata ?? a?.airport)
+    .filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{3}$/.test(c))
+    .slice(0, 3);
+}
+
 /** Writes one finished tool call into the run: the call list, the trace, and (when it worked) the evidence the answer may quote. */
 function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void {
   run.toolCalls.push({ name: call.name, outcome: e.outcome });
-  const rows = (e.out?.full as { rows?: unknown[] } | undefined)?.rows?.length;
-  run.onEvent({ type: "tool", name: call.name, input: call.input, outcome: e.outcome, ms: e.ms, rows });
+  const rows = call.name === "score_airports" ? (e.out?.full as { rows?: unknown[] } | undefined)?.rows?.length : undefined;
+  run.onEvent({ type: "tool", name: call.name, input: call.input, outcome: e.outcome, ms: e.ms, rows, codes: codesOf(e.out) });
   if (!e.out) return;
   const { full: _full, ...forModel } = e.out;
   const result = { name: call.name, input: call.input, result: e.out };

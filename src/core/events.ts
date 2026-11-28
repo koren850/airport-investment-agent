@@ -5,7 +5,8 @@ import type { Usage } from "./llm/provider.js";
 
 export type AgentEvent =
   | { type: "step"; provider: string; finish: string; usage: Usage; ms: number }
-  | { type: "tool"; name: string; input: unknown; outcome: "ok" | "error"; ms: number; rows?: number | undefined } // rows: how many airports a ranking returned
+  // rows: how many airports score_airports returned. codes: the airports the result is about (up to 3), read from the result, never from the input.
+  | { type: "tool"; name: string; input: unknown; outcome: "ok" | "error"; ms: number; rows?: number | undefined; codes?: string[] }
   | { type: "results"; provider: string } // the tool results of a step went back to the model: it now writes the answer (or asks for more)
   | { type: "guard"; provider: string; unverified: string[]; blocked: boolean }
   | { type: "skip"; provider: string; model: string } // the model is resting after a 429

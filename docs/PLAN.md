@@ -1,5 +1,7 @@
 # Build plan
 
+> Superseded by [DESIGN.md](../DESIGN.md): this is the plan written before the build, kept as a record.
+
 One day of build, one morning of evaluation. Each milestone is a GitHub issue, a branch and a pull request.
 Times are Israel time (UTC+2). The actual times are in the commit history and in [WORKLOG.md](WORKLOG.md).
 

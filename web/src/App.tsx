@@ -107,9 +107,9 @@ export function App({ active }: { active: boolean }) {
         signal: limit.signal,
       });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
-      const read = readAnswer(res, (line) => setProgress((lines) => (lines.at(-1) === line ? lines : [...lines, line]))) as Promise<
-        (Answer & { message?: string }) | null
-      >;
+      const read = readAnswer<(Answer & { message?: string }) | null>(res, (line) =>
+        setProgress((lines) => (lines.at(-1) === line ? lines : [...lines, line])),
+      );
       const body = await read.catch((e: unknown) => {
         if (e instanceof SyntaxError) return null; // not our JSON
         throw e; // out of time, or the connection broke while the answer was on its way

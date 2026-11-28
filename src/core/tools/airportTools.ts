@@ -229,7 +229,7 @@ export const scoreAirports = defineTool({
   description:
     "Rank US hub airports as terminal-investment candidates: each row has a score 0-100 with a range, a confidence, a verdict, flags and added boardings to 2035. " +
     "A score compares an airport with its own hub class only (classRank of classSize); mixed results carry topByClass (the best of each class) and prizeNote (the leader's added boardings next to the largest in the list). " +
-    "Rows also have growth since 2019, load factor and the share of departures delayed: filter or compare the rows on these yourself. " +
+    "Rows also have growth (boardings 2019-2025, compound, per year), load factor (2025) and the share of departures delayed (15+ minutes, last 12 months): filter or compare the rows on these yourself. " +
     "Filter by region, state (2 letters) or airports[] (max 10). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), " +
     "'southeast', 'west coast', 'pacific northwest', or a metro area ('Bay Area', 'New York', 'Washington DC', 'Chicago'); the result says which states or airports were used, " +
     "and `scope` how many airports are shown out of how many. " +

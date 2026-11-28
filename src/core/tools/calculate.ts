@@ -24,7 +24,7 @@ const MAX_RESULT = 1e15; // above this a double no longer holds every whole numb
 export const calculate = defineTool({
   name: "calculate",
   description:
-    "Arithmetic on two numbers, a and b. op: add, subtract, multiply, divide; " +
+    "Arithmetic on two numbers, a and b. op: add (a + b), subtract (a - b), multiply (a x b), divide (a / b); " +
     "share = what percent a is of b ('what share of 400 is 100': a = 100, b = 400 -> 25); " +
     "percent_of = a percent of the amount b ('25% of 400': a = 25, b = 400 -> 100; never for a share); " +
     "percent_change = the change from a to b, in percent; " +

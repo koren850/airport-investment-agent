@@ -2,8 +2,8 @@ import type { AgentEvent } from "./events.js";
 import type { Lang } from "./lang.js";
 
 // What the page shows while a question is being answered: one short line per step, in the language of the question.
-// Code writes every line from the tool's name, airport codes and a row count. Text the model chose (a query, a region name)
-// is never shown: nothing the model wrote reaches the page before the number guard has seen the answer.
+// Code writes every line from the tool's name and from the tool's result: the airport codes it returned and a row count.
+// Nothing the model typed (a query, a region name, a code) is shown: its words reach the page only after the number guard.
 
 const LINES = {
   en: {
@@ -34,13 +34,6 @@ const LINES = {
   },
 } satisfies Record<Lang, unknown>;
 
-/** The airport codes in a tool input ("SFO", "LAX, SNA"). Anything that is not three capital letters is left out. */
-function codesIn(input: unknown): string {
-  const o = (typeof input === "object" && input ? input : {}) as { airport?: unknown; airports?: unknown; query?: unknown };
-  const named = [o.airport, o.query, ...(Array.isArray(o.airports) ? o.airports : [])];
-  return named.filter((x) => typeof x === "string" && /^[A-Z]{3}$/.test(x)).join(", ");
-}
-
 /** The first line, sent before the first model call. */
 export const progressStart = (lang: Lang): string => LINES[lang].start;
 
@@ -52,17 +45,18 @@ export function progressLine(e: AgentEvent, lang: Lang): string | undefined {
   if (e.type === "retry") return e.after === "unverified" ? undefined : t.again; // the guard event has already said why
   if (e.type === "attempt") return e.outcome === "ok" ? undefined : t.nextModel;
   if (e.type !== "tool" || e.outcome !== "ok") return undefined;
+  const codes = (e.codes ?? []).join(", "); // from the tool result (the database), not from the model's input
   switch (e.name) {
     case "lookup_airport":
-      return t.lookup(codesIn(e.input));
+      return t.lookup(codes);
     case "score_airports":
       return t.score(e.rows);
     case "get_delay_stats":
-      return t.delays(codesIn(e.input));
+      return t.delays(codes);
     case "get_route_mix":
-      return t.routes(codesIn(e.input));
+      return t.routes(codes);
     case "get_unmet_demand_proxies":
-      return t.demand(codesIn(e.input));
+      return t.demand(codes);
     case "calculate":
       return t.calculate;
     default:

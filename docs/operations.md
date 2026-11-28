@@ -46,8 +46,9 @@ line, `{"answer": {...}}`. Without that header (the live check, curl) the answer
 
 - The first line ("Reading the question") is sent before the first model call, so the page shows a step within about
   0.1 s; the next lines follow each tool call (about 2 s in).
-- The lines are written by code (`src/core/progress.ts`) from the tool's name, three-letter airport codes and a row
-  count, in the language of the question. Text the model chose (a query, a region name) is never shown, and the answer
+- The lines are written by code (`src/core/progress.ts`) from the tool's name and the tool's result (the airport
+  codes the database returned and a row count), in the language of the question. Nothing the model typed (a query, a
+  region name, a code) is shown, and the answer
   text is still sent only once, whole, after the number guard.
 - The gate, the rate limit and the audit row are the same for both forms. Gate errors are plain JSON with their status
   code, sent before any stream starts; a failure inside the stream ends it with `{"error": "internal"}` and the page

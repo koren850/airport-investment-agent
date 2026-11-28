@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { HISTORY_TURN_CHARS, HISTORY_TURNS } from "../src/limits.js";
-import { clientHistory, cliLine, readAnswer } from "../web/src/ask.js";
+import { clientHistory, cliLine, readAnswer, UNFINISHED } from "../web/src/ask.js";
 
 it("the page sends only the last HISTORY_TURNS turns, each cut to the cap", () => {
   const turns = Array.from({ length: 30 }, (_, i) => ({
@@ -53,8 +53,11 @@ it("a streamed answer: status lines go to the page as they come, the answer is t
   expect(seen).toEqual(["Reading the question", "בודק עיכובים ב-SFO"]);
 });
 
-it("a stream that ends without an answer gives null; a plain JSON body is read as before", async () => {
-  expect(await readAnswer(streamed(['{"status":"x"}\n{"error":"internal"}\n']), () => {})).toBeNull();
+it("a stream that ends without an answer, or with an error line, asks to try again; a plain JSON body is read as before", async () => {
+  await expect(readAnswer(streamed(['{"status":"x"}\n{"error":"internal"}\n']), () => {})).rejects.toThrow(UNFINISHED);
+  await expect(readAnswer(streamed(['{"status":"x"}\n']), () => {})).rejects.toThrow("Could not finish the answer. Try again.");
   expect(await readAnswer(Response.json({ reply: "plain" }), () => {})).toEqual({ reply: "plain" });
-  await expect(readAnswer(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }), () => {})).rejects.toThrow();
+  await expect(readAnswer(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }), () => {})).rejects.toThrow(
+    SyntaxError,
+  );
 });
