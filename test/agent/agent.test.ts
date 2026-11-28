@@ -59,6 +59,7 @@ describe("agent loop guards", () => {
     expect(events).toEqual(["step_limit", "step_limit"]);
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).toContain("San Francisco");
+    expect(r.reply.match(/San Francisco/g)).toHaveLength(1); // both attempts fetched the same data: one line
   });
 
   it("invalid tool arguments twice in one attempt fail the model (client), the next one answers", async () => {

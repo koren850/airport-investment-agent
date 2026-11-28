@@ -9,13 +9,14 @@ const median = (xs: number[]) => {
 };
 const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
 const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios and fractions: 3 decimals
+const FULL_PCT = 85; // a month counts as "full" when planes were at least this percent full
 const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
 export interface UnmetDemand {
   airport: string;
   hub: string;
   peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number };
-  fullness: { loadFactor?: number; classMedian?: number; monthsAt85?: number; monthsChecked: number };
+  fullness: { loadFactor?: number; classMedian?: number; fullThresholdPct: number; monthsAt85?: number; monthsChecked: number };
   supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
   delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[] };
   range: string;
@@ -45,7 +46,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   return {
     airport, hub: a.hub,
     peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio) },
-    fullness: { loadFactor: r3(a.loadFactor), classMedian: r3(med((r) => r.loadFactor)), monthsAt85: months.filter((m) => m.load_factor >= 85).length, monthsChecked: months.length },
+    fullness: { loadFactor: r3(a.loadFactor), classMedian: r3(med((r) => r.loadFactor)), fullThresholdPct: FULL_PCT, monthsAt85: months.filter((m) => m.load_factor >= FULL_PCT).length, monthsChecked: months.length },
     supply: {
       departuresVs2019: r3(change(a.dep25, a.dep19)), seatsVs2019: r3(change(a.seats25, a.seats19)),
       classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))), classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),

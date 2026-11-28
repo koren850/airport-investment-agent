@@ -9,18 +9,19 @@ export interface GuardResult {
 
 const SMALL_COUNT = 12; // "top 3", "12 months": bare whole numbers up to this are not checked
 
-// A number, an optional unit, and nothing letter-like glued to the front (that is a code such as B6, A320).
+// A number, an optional unit, and nothing letter-like glued to the front (that is a code such as B6, A320, T-100).
 // Units: % ; k m b bn x min glued to the digits ("30k", "$12m", "1.5x", "45min", any case); K M B after a space; words.
 const UNIT = "%|(?:[kKmM]|bn|BN|Bn|[bB]|[xX]|min)\\b|\\s[KMB]\\b|\\s?(?:million|billion|thousand|מיליון|מיליארד|אלף)";
-const NUMBER = new RegExp(`(?<![A-Za-z\\d.,])(\\d[\\d,]*(?:\\.\\d+)?)(${UNIT})?(?![A-Za-z\\d])`, "gu");
+const NUMBER = new RegExp(`(?<![A-Za-z\\d.,]|[A-Za-z]-)(\\d[\\d,]*(?:\\.\\d+)?)(${UNIT})?(?![A-Za-z\\d])`, "gu");
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 }; // x and min are plain
 
 // Years: an integer 1990-2040 is skipped only when a year word stands right before it ("in 2025", "CY 2025", "ב-2025").
 // Anything else ("LAX handled 2050 flights") is a normal number and must come from a tool. A deliberate, simple tolerance.
-const YEAR_WORD = /(?:\b(?:in|since|by|from|until|through|to|during|before|after|vs|and|between|FY|CY|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\.?|ב-?|מ-?|עד|מאז)\s*$/i;
+const YEAR_WORD = /(?:\b(?:in|since|by|from|until|through|to|during|before|after|vs|and|between|FY|CY|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|with|than|for|of|on|at|per)\.?|[(\-–—/]|ב-?|מ-?|עד|מאז)\s*$/i;
 
-// Words in the tool descriptions that are definitions, not data: "15 minutes late".
-const DEFINITION_NUMBERS = new Set([15]);
+// Scale words in the tool descriptions, not data: "15 minutes late", "a score out of 100". Only without a unit,
+// so "15% cancelled" and "100% late" are still checked.
+const DEFINITION_NUMBERS = new Set([15, 100]);
 
 const stripCommas = (s: string) => s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 

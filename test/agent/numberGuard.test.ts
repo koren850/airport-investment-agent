@@ -77,6 +77,10 @@ describe("number guard: units, years and prose fields", () => {
     expect(unverified("BOS handled 2050 flights")).toEqual(["2050"]);
   });
 
+  it("accepts the scale words of the tools: T-100, a score out of 100, 15 minutes late, 2025-2026", () => {
+    expect(unverified("T-100 data: a score out of 100, flights 15 minutes late, Oct 2025-2026.")).toEqual([]);
+  });
+
   // The four wrong claims from the review, after a get_delay_stats call on LAX and SNA (real data).
   const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
   it("catches invented delay numbers after get_delay_stats LAX/SNA", async () => {

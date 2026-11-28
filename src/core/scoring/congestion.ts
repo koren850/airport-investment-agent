@@ -23,6 +23,7 @@ export async function delayStats(data: DataStore, airport: string): Promise<Dela
 
 export interface CongestionResult {
   airport: string;
+  peerCount: number; // size of the peer group the percentiles are taken in
   index: number | null;
   components: { delay?: number; runwayLoad?: number; fullness?: number };
   delayParts: { depDelay?: number; arrDelay?: number; taxiOut?: number; nas?: number };
@@ -46,7 +47,7 @@ export function congestion(rows: MetricsRow[], airport: string): CongestionResul
   const components = { delay: avg(Object.values(delayParts)), runwayLoad: pc((r) => r.opsPerRunway), fullness: pc((r) => r.loadFactor) };
   const ok = (a?.hub === "L" || a?.hub === "M") && components.delay !== undefined && components.runwayLoad !== undefined && components.fullness !== undefined;
   return {
-    airport, delayParts, components,
+    airport, peerCount: pool.length, delayParts, components,
     index: ok ? Math.round(0.5 * components.delay! + 0.25 * components.runwayLoad! + 0.25 * components.fullness!) : null,
     caveat: ok ? "Percentiles among the 65 large and medium hubs. Operational only: caps, curfews and slots are listed separately."
       : "No index: it is defined only for the 65 large and medium hubs with complete data. Components are shown where they exist.",

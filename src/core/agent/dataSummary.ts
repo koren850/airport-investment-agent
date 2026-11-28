@@ -18,6 +18,7 @@ const LINES: Record<string, (r: Obj) => string[]> = {
 
 /** At most 8 plain lines, no JSON. */
 export function dataSummary(results: ToolResult[]): string {
-  const lines = results.flatMap((t) => LINES[t.name]?.(t.result) ?? [`- ${t.name}: data found, see the table`]);
+  const once = new Map(results.map((t) => [`${t.name} ${JSON.stringify(t.input)}`, t])); // two attempts may fetch the same data
+  const lines = [...once.values()].flatMap((t) => LINES[t.name]?.(t.result) ?? [`- ${t.name}: data found, see the table`]);
   return lines.slice(0, MAX_LINES).join("\n");
 }
