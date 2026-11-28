@@ -8,7 +8,7 @@ import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provid
 import { MAX_STEPS } from "../../src/limits.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
-const data = nodeStore(join(import.meta.dirname, "../../data/snapshot.sqlite"));
+const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const baseDeps = (providers: LlmProvider[], audit?: AuditLog): AskDeps => ({ providers, tools: airportTools(), data, system: buildSystemPrompt(), audit });
 
 describe("eval scenarios (mock model)", () => {
@@ -65,7 +65,7 @@ describe("fallback chain", () => {
     const r = await ask(baseDeps(chain), { message: "hi" }, (e) => events.push(e.type));
     expect(r.reply).toBe("hello");
     expect(r.attempts).toEqual(["first", "second"]);
-    expect(events).toContain("fallback");
+    expect(events.filter((t) => t === "attempt")).toHaveLength(2);
   });
 
   it("a truncated answer counts as a failure", async () => {

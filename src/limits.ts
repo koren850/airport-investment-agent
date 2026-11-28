@@ -8,7 +8,8 @@ export const HISTORY_CHARS = 6_000;
 export const MAX_STEPS = 4; // model calls per model attempt (a tool round trip is one step)
 export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts together
 export const MODEL_TIMEOUT_MS = 20_000; // one model call
-export const REQUEST_TIMEOUT_MS = 45_000; // the whole request (used by the Worker)
+export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
+export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
 
 export const ANSWER_TARGET_TOKENS = 900; // a prompt rule, measured on the visible answer
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it

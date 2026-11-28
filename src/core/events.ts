@@ -1,9 +1,11 @@
 // What ask() reports while it works. The CLI prints these for --trace; the Worker ignores them.
-// The answer text is never an event: it is only returned after the whole turn is finished.
+// The answer text is never an event: it is only returned after the number guard has checked it.
 import type { Usage } from "./llm/provider.js";
 
 export type AgentEvent =
-  | { type: "attempt"; provider: string }
   | { type: "step"; provider: string; finish: string; usage: Usage; ms: number }
   | { type: "tool"; name: string; input: unknown; outcome: "ok" | "error"; ms: number }
-  | { type: "fallback"; from: string; reason: string };
+  | { type: "guard"; provider: string; unverified: string[]; blocked: boolean }
+  | { type: "skip"; provider: string } // the model is resting after a 429
+  // One per model tried: how it ended ("ok" or the failure kind), how long it took, how many tokens it used.
+  | { type: "attempt"; provider: string; outcome: string; detail?: string; ms: number; tokens: number };
