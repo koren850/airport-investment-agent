@@ -67,6 +67,14 @@ describe("audit log", () => {
     expect((writes[1]![2] as string).length).toBe(AUDIT_QUESTION_CHARS);
   });
 
+  it("cuts the question by code points: never a lone half of an emoji", async () => {
+    const { env, writes } = makeEnv();
+    const { writeAudit } = await import("../../src/worker/audit.js");
+    await writeAudit(env.DB, { email: "e", question: "😀".repeat(AUDIT_QUESTION_CHARS + 5), lang: "en", model: "m", latency_ms: 1, outcome: "ok", steps: 1, tools: "" });
+    expect(Array.from(writes[0]![2] as string)).toHaveLength(AUDIT_QUESTION_CHARS);
+    expect(() => encodeURIComponent(writes[0]![2] as string)).not.toThrow(); // throws on a lone surrogate
+  });
+
   it("does not log a rejected request", async () => {
     const { env, writes } = makeEnv();
     const { ctx, done } = ctxOf();

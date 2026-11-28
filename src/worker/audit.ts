@@ -6,7 +6,7 @@ export interface AuditRow { ts: string; email: string; question: string; lang: s
 export async function writeAudit(db: D1Database, row: Omit<AuditRow, "ts"> & { ts?: string }): Promise<void> {
   await db
     .prepare("INSERT INTO audit (ts, email, question, lang, model, latency_ms, outcome, steps, tools) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(row.ts ?? new Date().toISOString(), row.email, row.question.slice(0, AUDIT_QUESTION_CHARS), row.lang, row.model, row.latency_ms, row.outcome, row.steps, row.tools)
+    .bind(row.ts ?? new Date().toISOString(), row.email, Array.from(row.question).slice(0, AUDIT_QUESTION_CHARS).join(""), row.lang, row.model, row.latency_ms, row.outcome, row.steps, row.tools)
     .run();
 }
 

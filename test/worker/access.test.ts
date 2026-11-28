@@ -133,6 +133,28 @@ describe("access verifier", () => {
     expect(await v.verify(await sign(key1, good()), cfg)).not.toBeNull();
   });
 
+  it("a certs reply with no keys is a failure: the good key set stays", async () => {
+    let published = [key1.jwk];
+    const { v, advance } = verifier(() => published);
+    expect(await v.verify(await sign(key1, good()), cfg)).not.toBeNull();
+    published = [];
+    advance(60_000);
+    expect(await v.verify(await sign({ ...key1, kid: "unknown" }, good()), cfg)).toBeNull(); // triggers the empty refresh
+    expect(await v.verify(await sign(key1, good()), cfg)).not.toBeNull();
+  });
+
+  it("a fetch that throws at once (not a rejected promise) does not wedge the verifier", async () => {
+    let broken = true;
+    let t = NOW;
+    const fetchFn = (_u: string): Promise<Response> => { if (broken) throw new Error("sync boom"); return Promise.resolve(Response.json({ keys: [key1.jwk] })); };
+    const v = makeAccessVerifier({ fetch: fetchFn, now: () => t });
+    const tok = await sign(key1, good());
+    expect(await v.verify(tok, cfg)).toBeNull();
+    broken = false;
+    t += 3_500;
+    expect(await v.verify(tok, cfg)).not.toBeNull();
+  });
+
   it("a non-number nbf is rejected", async () => {
     const { v } = verifier(() => [key1.jwk]);
     expect(await v.verify(await sign(key1, good({ nbf: "0" })), cfg)).toBeNull();

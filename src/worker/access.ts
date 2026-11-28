@@ -40,6 +40,7 @@ export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } =
         if (!jwk.kid || jwk.kty !== "RSA") continue;
         fresh.set(jwk.kid, await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]));
       }
+      if (!fresh.size) throw new Error("certs had no usable keys"); // keep the good set we have
       keys = fresh;
       nextFetchAt = now() + REFETCH_MIN_MS;
     } catch (e) {

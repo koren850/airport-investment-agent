@@ -1,10 +1,12 @@
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { defineTool } from "../../src/core/agent/tools.js";
 import { runCases, type Env } from "../../evals/run.js";
 import { casesByTag } from "../../evals/cases.js";
 import { ask, airportTools, fixedReply, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
-import { LlmError, type LlmProvider, type ModelTurn } from "../../src/core/llm/provider.js";
+import { LlmError, type LlmProvider, type Message, type ModelTurn } from "../../src/core/llm/provider.js";
 import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
@@ -179,5 +181,97 @@ describe("data mode summary", () => {
     const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
     const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
     expect(dataSummary([{ name: "score_airports", input: {}, result: { sortBy: "enplanements", rows } }]).split("\n")[0]).toContain("AAA");
+  });
+});
+
+// ---- the request deadline, per-attempt evidence, and the order of things ----------------------------
+const sleepTool = (name: string, ms: number, fail?: Error) =>
+  defineTool({ name, description: name, schema: z.object({}).strict(), async run() { await new Promise((r) => setTimeout(r, ms)); if (fail) throw fail; return { ok: name }; } });
+const callsTurn = (...names: string[]): ModelTurn => ({
+  message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: names.map((n) => ({ id: n, name: n, input: {} })), usage: zero,
+});
+const GOOD_SFO = "SFO had 26,251,850 boardings in CY2025 (FAA).";
+const sfo = () => toolTurn("lookup_airport", { query: "SFO" });
+
+describe("request deadline", () => {
+  it("covers a slow tool, not only the model call", async () => {
+    const events: string[] = [];
+    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("slow"), textTurn("done")])]), tools: [sleepTool("slow", 400)], timeoutMs: 50 }, { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    expect(events).toEqual(["timeout"]);
+    expect(r.latencyMs).toBeLessThan(300);
+  });
+
+  it("is checked before every model call: no call once the time is up", async () => {
+    let clock = 0;
+    let calls = 0;
+    const p: LlmProvider = { name: "s", model: "s", async complete() { calls++; clock += 100; return callsTurn("fast"); } };
+    const events: string[] = [];
+    await ask({ ...baseDeps([p]), tools: [sleepTool("fast", 0)], now: () => clock, timeoutMs: 50 }, { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    expect(calls).toBe(1);
+    expect(events).toEqual(["timeout"]);
+  });
+});
+
+describe("evidence is per attempt", () => {
+  it("a number only an earlier, failed model fetched does not verify the next model's answer", async () => {
+    const a = scripted("a", [sfo(), new LlmError("server", "500", 500)]);
+    const b = scripted("b", [textTurn(GOOD_SFO)]); // no tool call of its own
+    const r = await ask(baseDeps([a, b]), { message: "hi" });
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).toContain("San Francisco"); // data mode may still show what A fetched
+  });
+
+  it("the result carries only the answering attempt's tool results", async () => {
+    const a = scripted("a", [sfo(), new LlmError("server", "500", 500)]);
+    const r = await ask(baseDeps([a, scripted("b", [textTurn("hello")])]), { message: "hi" });
+    expect(r.provider).toBe("b");
+    expect(r.toolResults).toEqual([]);
+  });
+});
+
+describe("tool failures and order", () => {
+  it("an unexpected tool error is logged on the server and the model only sees 'internal error'", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const seen: Message[][] = [];
+    const p: LlmProvider = { name: "s", model: "s", async complete(req) { seen.push(structuredClone(req.messages)); return seen.length === 1 ? callsTurn("bad") : textTurn("ok"); } };
+    await ask({ ...baseDeps([p]), tools: [sleepTool("bad", 0, new Error("boom secret"))] }, { message: "hi" });
+    expect(String(spy.mock.calls.flat())).toContain("boom secret");
+    expect(JSON.stringify(seen[1])).not.toContain("boom secret");
+    expect(JSON.stringify(seen[1])).toContain("internal error");
+    spy.mockRestore();
+  });
+
+  it("a provider bug still emits its attempt event ('crash') before it is rethrown", async () => {
+    const events: string[] = [];
+    await expect(ask(baseDeps([scripted("s", [new TypeError("bug")])]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome))).rejects.toThrow("bug");
+    expect(events).toEqual(["crash"]);
+  });
+
+  it("tool calls and results are recorded in call order, not in the order they finish", async () => {
+    const events: string[] = [];
+    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("slow", "fast"), textTurn("ok")])]), tools: [sleepTool("slow", 60), sleepTool("fast", 0)] }, { message: "hi" }, (e) => e.type === "tool" && events.push(e.name));
+    expect(r.toolCalls.map((c) => c.name)).toEqual(["slow", "fast"]);
+    expect(r.toolResults.map((t) => t.name)).toEqual(["slow", "fast"]);
+    expect(events).toEqual(["slow", "fast"]);
+  });
+
+  it("text next to tool calls in one turn: the tools run and the text is not the answer", async () => {
+    const mixed: ModelTurn = { ...sfo(), text: "let me check", message: { role: "assistant", content: "let me check" } };
+    const r = await ask(baseDeps([scripted("s", [mixed, textTurn(GOOD_SFO)])]), { message: "hi" });
+    expect(r.reply).toBe(GOOD_SFO);
+    expect(r.toolCalls).toEqual([{ name: "lookup_airport", outcome: "ok" }]);
+  });
+
+  it("events come in order: step, tool, step, attempt", async () => {
+    const types: string[] = [];
+    await ask(baseDeps([scripted("s", [sfo(), textTurn(GOOD_SFO)])]), { message: "hi" }, (e) => types.push(e.type));
+    expect(types).toEqual(["step", "tool", "step", "attempt"]);
+  });
+
+  it("the second model starts with clean messages, not the first one's tool round trip", async () => {
+    const seen: Message[][] = [];
+    const b: LlmProvider = { name: "b", model: "b", async complete(req) { seen.push(structuredClone(req.messages)); return textTurn("hello"); } };
+    await ask(baseDeps([scripted("a", [sfo(), new LlmError("server", "500", 500)]), b]), { message: "hi" });
+    expect(seen[0]!.map((m) => m.role)).toEqual(["system", "user"]);
   });
 });

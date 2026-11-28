@@ -115,6 +115,17 @@ describe("fallback: limits", () => {
     expect((await run([fake("A", [text("  ")]), fake("B", [text("ok")])])).r.provider).toBe("B");
   });
 
+  it("the cooldown ends exactly at until: one ms before it still rests, at it the model is tried", async () => {
+    let clock = 1_000_000;
+    const a = fake("A", [rateLimit(), text("A is back")]);
+    const chain = [a, fake("B", [text("from B")])];
+    await run(chain, { now: () => clock });
+    clock += 59_999;
+    expect((await run(chain, { now: () => clock })).r.reply).toBe("from B");
+    clock += 1;
+    expect((await run(chain, { now: () => clock })).r.reply).toBe("A is back");
+  });
+
   it("a model that is too slow for the request time counts as a timeout", async () => {
     const { r, attempts } = await run([fake("slow", [text("late")], 200), fake("B", [text("ok")])], { timeoutMs: 30 });
     expect(attempts[0]).toMatchObject({ provider: "slow", outcome: "timeout" });

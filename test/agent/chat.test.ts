@@ -35,3 +35,16 @@ describe("airport chat limits", () => {
     expect(info.join()).toMatch(/Too long/);
   });
 });
+
+describe("airport chat errors", () => {
+  it("a crash in one turn is printed and the session goes on", async () => {
+    const info: string[] = [];
+    const replies: string[] = [];
+    let n = 0;
+    const mock = new MockProvider();
+    const flaky: LlmProvider = { name: "mock", model: "mock", complete: async (req) => { if (n++ === 0) throw new TypeError("bug in the code"); return mock.complete(req); } };
+    await chatCommand({ providers: [flaky], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) }, lines("first", "Tell me about BOS"), false, { reply: (s) => replies.push(s), info: (s) => info.push(s) });
+    expect(info.join("\n")).toContain("bug in the code");
+    expect(replies).toHaveLength(1); // the second question was still answered
+  });
+});

@@ -5,6 +5,7 @@ import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
 import { detectLang, fixedReply, type Lang } from "../lang.js";
+import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
 import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
@@ -58,9 +59,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     modelCalls: 0,
     usage: { inputTokens: 0, outputTokens: 0 },
     toolCalls: [],
-    toolResults: [],
-    known: [input.message], // numbers the user typed are allowed in the answer
-    urls: collectUrls(input.message),
+    allToolResults: [],
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
     lang,
     now,
@@ -84,14 +83,15 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     const tokens0 = run.usage.inputTokens + run.usage.outputTokens;
     const report = (outcome: string, detail?: string) =>
       onEvent({ type: "attempt", provider: provider.name, outcome, detail, ms: now() - t0, tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0 });
-    // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question.
+    // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
+    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
-      const r = await attempt(provider, messages, specs, run);
+      const r = await attempt(provider, messages, specs, run, evidence);
       report("ok");
-      return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, latencyMs: now() - started };
+      return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, toolResults: evidence.toolResults, usage: run.usage, latencyMs: now() - started };
     } catch (err) {
-      if (!shouldFallback(err)) throw err;
+      if (!shouldFallback(err)) { report("crash", errorMessage(err)); throw err; } // a bug in our code: the trace still shows it
       failures.add(err.kind);
       if (err.kind === "rate_limit") rest(provider.name, now(), COOLDOWN_MS);
       report(err.kind, err.message);
@@ -101,8 +101,8 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   // Every model failed: show the data the tools already returned, never an unverified text.
   // With no data to show, say what really happened: numbers I could not verify, a loop I had to stop, or no model at all.
   const noData = failures.has("unverified") ? "unverified" : failures.has("step_limit") ? "stepLimit" : "noModel";
-  const reply = run.toolResults.length ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.toolResults)}` : fixedReply(noData, lang);
-  return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
+  const reply = run.allToolResults.length ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}` : fixedReply(noData, lang);
+  return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, toolResults: run.allToolResults, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
 }
 
 interface Run {
@@ -111,19 +111,25 @@ interface Run {
   modelCalls: number;
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
-  toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
-  known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
-  urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
+  allToolResults: ToolResult[]; // every attempt's results: data mode shows these when no model answers
   deadline: number; // the whole question must be done by then
   lang: Lang;
   now: () => number;
   onEvent: (e: AgentEvent) => void;
 }
 
+/** What one attempt may quote: a number or link from another model's tool results does not count. */
+interface Evidence {
+  known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
+  urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
+  toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
+}
+
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */
-async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run) {
+async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run, evidence: Evidence) {
   let badTurns = 0; // model turns in this attempt with at least one invalid tool call
   for (let steps = 1; steps <= MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS; steps++) {
+    if (run.now() >= run.deadline) throw new LlmError("timeout", "the question ran out of time");
     const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
     const turn = await withDeadline(provider.complete({ messages, tools: specs }), run.deadline - run.now());
@@ -135,13 +141,14 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (!turn.toolCalls.length) {
       const reply = turn.text.trim();
       if (!reply) throw new LlmError("empty", "the model sent no text");
-      guard(reply, provider.name, run);
+      guard(reply, provider.name, run, evidence);
       return { reply, steps, finish: turn.finish };
     }
     if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
-    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => execute(c, run, i < MAX_TOOL_CALLS_PER_TURN)));
+    const outcomes = await withDeadline(Promise.all(turn.toolCalls.map((c, i) => execute(c, run, i < MAX_TOOL_CALLS_PER_TURN))), run.deadline - run.now());
+    for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
     messages.push(...outcomes.map((o) => o.message));
     if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
   }
@@ -150,8 +157,8 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 }
 
 /** The number guard: an answer with a number that is not in the tool results fails the model, and ask() moves to the next one. */
-function guard(reply: string, provider: string, run: Run): void {
-  const { ok, unverified } = checkAnswer(reply, collectNumbers(run.known), run.urls);
+function guard(reply: string, provider: string, run: Run, evidence: Evidence): void {
+  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls);
   if (ok) return;
   run.onEvent({ type: "guard", provider, unverified, blocked: true });
   throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
@@ -164,36 +171,44 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
   return Promise.race([call, late]).finally(() => clearTimeout(timer));
 }
 
-/** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
-async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<{ message: Message; invalid: boolean }> {
-  const t0 = run.now();
-  const result = (outcome: "ok" | "error", content: string, invalid = false) => {
-    run.toolCalls.push({ name: call.name, outcome });
-    run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: run.now() - t0 });
-    return { message: { role: "tool", tool_call_id: call.id, content } satisfies Message, invalid };
-  };
+/** What one tool call came to. `out` is the full result of a call that worked; nothing is recorded until all calls of the turn are done. */
+interface Executed { message: Message; invalid: boolean; outcome: "ok" | "error"; ms: number; out?: Record<string, unknown> }
 
-  if (!allowed) return result("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
+/** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
+async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<Executed> {
+  const t0 = run.now();
+  const done = (outcome: "ok" | "error", content: string, extra: { invalid?: boolean; out?: Record<string, unknown> } = {}): Executed =>
+    ({ message: { role: "tool", tool_call_id: call.id, content }, invalid: extra.invalid ?? false, outcome, ms: run.now() - t0, out: extra.out });
+
+  if (!allowed) return done("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
 
   const tool = run.tools.get(call.name);
-  if (!tool) return result("error", `Unknown tool: ${call.name}`);
+  if (!tool) return done("error", `Unknown tool: ${call.name}`);
 
   // The model's arguments are untrusted input: check them against the schema first.
   const parsed = tool.schema.safeParse(call.input);
-  if (!parsed.success) {
-    return result("error", `Invalid input: ${z.prettifyError(parsed.error)}`, true);
-  }
+  if (!parsed.success) return done("error", `Invalid input: ${z.prettifyError(parsed.error)}`, { invalid: true });
 
   try {
-    // A tool may return a long `full` copy next to the short one; the model only gets the short one.
     const out = (await tool.run(parsed.data, { data: run.data })) as Record<string, unknown>;
+    // A tool may return a long `full` copy next to the short one; the model only gets the short one.
     const { full: _full, ...forModel } = out;
-    run.toolResults.push({ name: call.name, input: call.input, result: out });
-    collectUrls(forModel, run.urls);
-    run.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
-    return result("ok", JSON.stringify(forModel));
+    return done("ok", JSON.stringify(forModel), { out });
   } catch (err) {
-    const msg = err instanceof ToolError ? err.message : "internal error";
-    return result("error", `Error: ${msg}`);
+    if (!(err instanceof ToolError)) console.error("tool failed", call.name, errorMessage(err)); // a bug: the log has it, the model and the client do not
+    return done("error", `Error: ${err instanceof ToolError ? err.message : "internal error"}`);
   }
+}
+
+/** Writes one finished tool call into the run: the call list, the trace, and (when it worked) the evidence the answer may quote. */
+function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void {
+  run.toolCalls.push({ name: call.name, outcome: e.outcome });
+  run.onEvent({ type: "tool", name: call.name, input: call.input, outcome: e.outcome, ms: e.ms });
+  if (!e.out) return;
+  const { full: _full, ...forModel } = e.out;
+  const result = { name: call.name, input: call.input, result: e.out };
+  evidence.toolResults.push(result);
+  run.allToolResults.push(result);
+  collectUrls(forModel, evidence.urls);
+  evidence.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
 }
