@@ -55,15 +55,19 @@ describe("number guard", () => {
   });
 });
 
-describe("number guard: units, years and prose fields", () => {
-  it("dataOnly drops assumptions and sources but keeps notes (facts the tool returned)", () => {
-    const text = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["cap 12.5M passengers"] });
-    expect([...collectNumbers([text])].sort((a, b) => a - b)).toEqual([12.5, 1234, 12_500_000]);
+describe("number guard: suffixes, years and prose fields", () => {
+  it("dataOnly gives one entry per value, drops assumptions and sources, keeps notes (facts the tool returned)", () => {
+    const values = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["cap 12.5M passengers"] });
+    expect(values).toEqual(["1234", "cap 12.5M passengers"]);
+    expect([...collectNumbers(values)].sort((a, b) => a - b)).toEqual([12.5, 1234, 12_500_000]);
   });
 
-  it("years 1990-2040 are skipped; a year-like count outside that range is checked", () => {
-    expect(unverified("traffic is below 2019 levels")).toEqual([]);
-    expect(unverified("LAX handled 2050 flights")).toEqual(["2050"]);
+  it("a scale suffix cannot reach into the next field", () => {
+    expect([...collectNumbers(["7", "M"])]).toEqual([7]); // not 7,000,000
+  });
+
+  it("any glued letters are a plain number that is still checked: mins, pax, ft, hrs, mi", () => {
+    for (const w of ["45mins", "800pax", "750ft", "30hrs", "900mi"]) expect(unverified(`about ${w}`), w).toEqual([w]);
   });
 
   it("a number glued to a unit is checked: 45min, 30k, 1.5x, $12m", () => {
@@ -73,17 +77,35 @@ describe("number guard: units, years and prose fields", () => {
     expect(unverified("roughly $12m a year")).toEqual(["12m"]);
   });
 
-  it("units are case-insensitive and still derivable from the data", () => {
+  it("units are case-insensitive and still derivable from the data (m, mn, bn)", () => {
     expect(unverified("BOS handled 5.6m boardings and 36k departures.")).toEqual([]);
+    expect(unverified("BOS handled 5.6mn boardings.")).toEqual([]);
+    expect(checkAnswer("a 2.5bn project", new Set([2_500_000_000])).ok).toBe(true);
+  });
+
+  it("codes are not numbers: A320, B6, T-100", () => {
+    expect(unverified("T-100 data on an A320 of B6")).toEqual([]);
+  });
+
+  it("the tolerance is half a unit of the last digit written", () => {
+    expect(unverified("Delays were 21.0% of departures.")).toEqual([]); // 20.99
+    expect(unverified("Delays were 21.1% of departures.")).toEqual(["21.1%"]);
+    expect(unverified("Delays were 22% of departures.")).toEqual(["22%"]);
   });
 
   it("a year is skipped only next to a year word; a far-away year is a number", () => {
-    expect(unverified("In 2025 and since 1999, from Oct 2025 to Sep 2026; ב-2025")).toEqual([]);
+    expect(unverified("In 2025 and since 1999, from Oct 2025 to Sep 2026; traffic is below 2019 levels; 2025-2026; ב-2025")).toEqual([]);
     expect(unverified("BOS handled 2050 flights")).toEqual(["2050"]);
+    expect(unverified("BOS handled 2030 flights")).toEqual(["2030"]);
   });
 
-  it("accepts the scale words of the tools: T-100, a score out of 100, 15 minutes late, 2025-2026", () => {
-    expect(unverified("T-100 data: a score out of 100, flights 15 minutes late, Oct 2025-2026.")).toEqual([]);
+  it("a year that is in the tool data or args passes without a year word", () => {
+    expect(checkAnswer("BOS handled 2019 flights", new Set([2019])).ok).toBe(true);
+  });
+
+  it("the tools' own phrases are cut out: T-100, a score out of 100, 15 minutes late, 0-100", () => {
+    expect(unverified("T-100 data: a score out of 100 (0-100), flights 15 minutes late.")).toEqual([]);
+    expect(unverified("flights 15+ min late")).toEqual([]);
   });
 
   // The four wrong claims from the review, after a get_delay_stats call on LAX and SNA (real data).
@@ -92,7 +114,7 @@ describe("number guard: units, years and prose fields", () => {
     const input = getDelayStats.schema.parse({ airports: ["LAX", "SNA"] });
     const out = (await getDelayStats.run(input, { data, audit: new AuditLog() })) as Record<string, unknown>;
     const { full: _full, ...forModel } = out;
-    const seen = collectNumbers([dataOnly(forModel), JSON.stringify(input)]);
+    const seen = collectNumbers([...dataOnly(forModel), ...dataOnly(input)]);
     const bad = (a: string) => checkAnswer(a, seen).ok;
     expect(bad("about 45min per flight and 30k passengers, 1.5x the SNA level, roughly $12m a year")).toBe(false);
     expect(bad("100% of SNA flights were late")).toBe(false);

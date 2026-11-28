@@ -71,6 +71,12 @@ describe("agent loop guards", () => {
     expect(r.reply).toBe("fine");
   });
 
+  it("two invalid calls in the same turn count as one bad turn", async () => {
+    const twoBad: Turn = { ...toolTurn("lookup_airport", {}), toolCalls: [{ id: "1", name: "lookup_airport", input: { query: "" } }, { id: "2", name: "lookup_airport", input: { query: "" } }] };
+    const r = await ask(baseDeps([scripted("a", [twoBad, textTurn("fine after one bad turn")])]), { message: "hi" });
+    expect(r.reply).toBe("fine after one bad turn");
+  });
+
   it("more than 6 tool calls in one model turn: the extra ones get an error result", async () => {
     const many: Turn = { ...toolTurn("lookup_airport", {}), toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })) };
     const r = await ask(baseDeps([scripted("s", [many, textTurn("ok")])]), { message: "hi" });
@@ -134,5 +140,13 @@ describe("static data cache", () => {
     await once();
     await once();
     expect(sqls.filter((q) => q.includes("FROM airport_metrics m"))).toHaveLength(1);
+  });
+});
+
+describe("data mode summary", () => {
+  it("lists the best score first", async () => {
+    const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
+    const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
+    expect(dataSummary([{ name: "score_airports", input: {}, result: { rows } }]).split("\n")[0]).toContain("BBB");
   });
 });

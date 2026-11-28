@@ -11,6 +11,7 @@ export const MAX_TOOL_CALLS_PER_TURN = 6; // tool calls the model may make in on
 export const MODEL_TIMEOUT_MS = 20_000; // one model call
 export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
+export const SOON_MS = 5_000; // when every model rests, one whose rest ends within this long is tried anyway
 
 export const ANSWER_TARGET_TOKENS = 900; // a prompt rule, measured on the visible answer
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it

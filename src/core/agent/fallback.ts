@@ -12,6 +12,7 @@ export const rest = (provider: string, now: number, ms: number) => restingUntil.
 export const isResting = (provider: string, now: number) => (restingUntil.get(provider) ?? 0) > now;
 export const clearResting = () => restingUntil.clear(); // for tests
 
-/** When every model is resting, the one whose rest ends first is the best bet. */
-export const soonest = <T extends { name: string }>(providers: T[]): T | undefined =>
-  providers.reduce<T | undefined>((best, p) => (best === undefined || (restingUntil.get(p.name) ?? 0) < (restingUntil.get(best.name) ?? 0) ? p : best), undefined);
+export const restEnds = (provider: string) => restingUntil.get(provider) ?? 0;
+
+/** When every model is resting, the one whose rest ends first. */
+export const soonest = <T extends { name: string }>(providers: T[]): T | undefined => [...providers].sort((a, b) => restEnds(a.name) - restEnds(b.name))[0];
