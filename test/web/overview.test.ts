@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildOverview, readOverview, serialise } from "../../scripts/build-overview.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
-import { askAbout, classRanks, fillQuestion, loadOverview, overviewRows, topPerClass } from "../../web/src/national.js";
+import { WEIGHTS } from "../../src/core/scoring/config.js";
+import { askAbout, fillQuestion, loadOverview, overviewRows, topPerClass } from "../../web/src/national.js";
+import { rerank } from "../../web/src/rerank.js";
 import type { RankedRow } from "../../web/src/types.js";
 import { join } from "node:path";
 
@@ -41,30 +43,56 @@ describe("overview file", () => {
 });
 
 describe("rank within the hub class", () => {
-  it("counts each class from 1, in the order given", () => {
-    const ranks = classRanks([row("AAA", "L"), row("BBB", "M"), row("CCC", "L"), row("DDD", "N"), row("EEE", "M"), row("FFF", "L")]);
-    expect([...ranks]).toEqual([
-      ["AAA", 1],
-      ["BBB", 1],
-      ["CCC", 2],
-      ["DDD", 1],
-      ["EEE", 2],
-      ["FFF", 3],
-    ]);
+  const regional = async (input: object) =>
+    (await tool.run(tool.schema.parse(input) as never, { data })) as { full: { rows: RankedRow[] } };
+  const places = (rows: RankedRow[]) => rows.map((r) => [r.iata, r.classRank, r.classSize]);
+  it("the landing rows carry the tool's national place: BGR is 2 of 254 non-hubs", async () => {
+    const rows = overviewRows(readOverview());
+    expect(rows.find((r) => r.iata === "BGR")).toMatchObject({ classRank: 2, classSize: 254 });
+    expect(places(rows)).toEqual(places(await national()));
   });
-  it("on the real ranking the first airport of every class is 1, and ranks follow the score", async () => {
-    const rows = await national();
-    const ranks = classRanks(rows);
-    for (const hub of ["L", "M", "S", "N"]) {
-      const inClass = rows.filter((r) => r.hub === hub);
-      expect(inClass.map((r) => ranks.get(r.iata))).toEqual(inClass.map((_, i) => i + 1));
-    }
+  it("re-ranked with other weights and the national metrics, a regional table gets the place the server gives for those weights", async () => {
+    const weights = { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 };
+    const { full } = await regional({ region: "new-england" });
+    const server = await regional({ region: "new-england", weights });
+    const all = readOverview().airports.map((a) => a.metrics);
+    const mine = rerank(full.rows, weights, "score", WEIGHTS, all);
+    expect(places(mine)).toEqual(places(server.full.rows));
+    expect(places(mine)).not.toEqual(places(full.rows));
+  });
+  it("without the national metrics the place is left out, never counted inside the region", async () => {
+    const { full } = await regional({ region: "new-england" });
+    for (const r of rerank(full.rows, { ...WEIGHTS, growth: 0.5 })) expect([r.classRank, r.classSize]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("sort by growth since 2019", () => {
+  it("keeps that order when re-ranked: fastest growing first, missing growth last, ties in score order", async () => {
+    const rows = (await national()).filter((r) => r.hub === "S" || r.hub === "N");
+    const sorted = rerank(rows, { ...WEIGHTS, growth: 0.5 }, "growth2019");
+    const growth = sorted.map((r) => r.metrics?.cagr19);
+    const known = growth.filter((g) => g !== undefined);
+    expect(known.length).toBeGreaterThan(10);
+    expect(growth.slice(0, known.length)).toEqual([...known].sort((a, b) => b - a)); // every known value first, in falling order
+    expect(growth.slice(known.length).every((g) => g === undefined)).toBe(true);
+    const tail = sorted.slice(known.length).map((r) => r.iata);
+    const byScore = rerank(rows, { ...WEIGHTS, growth: 0.5 }).map((r) => r.iata);
+    expect(tail).toEqual(byScore.filter((i) => tail.includes(i)));
+    expect(sorted.map((r) => r.iata)).not.toEqual(byScore);
   });
 });
 
 describe("top candidates per hub class", () => {
-  it("takes the first n terminal candidates of each class, large hubs first, and counts the whole class", () => {
-    const rows = [row("N1", "N"), row("L1", "L"), row("L2", "L", 60, "airside"), row("L3", "L"), row("L4", "L"), row("S1", "S", null)];
+  it("takes the first n terminal candidates of each class, large hubs first, and counts the scored airports of the class", () => {
+    const rows = [
+      row("N1", "N"),
+      row("L1", "L"),
+      row("L2", "L", 60, "airside"),
+      row("L3", "L"),
+      row("L4", "L"),
+      row("L5", "L", null),
+      row("S1", "S", null),
+    ];
     expect(topPerClass(rows, 2).map((c) => [c.hub, c.total, c.rows.map((r) => r.iata)])).toEqual([
       ["L", 4, ["L1", "L3"]],
       ["N", 1, ["N1"]],

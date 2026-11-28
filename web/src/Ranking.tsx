@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
+import type { AirportMetrics } from "../../src/core/scoring/score";
 import { Breakdown } from "./Breakdown";
 import { dirFor, type Labels, type Lang, labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
-import { classRanks, HUB_ORDER } from "./national";
+import { HUB_ORDER, nationalData } from "./national";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
 import { UsMap } from "./UsMap";
@@ -116,12 +117,24 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
   }, [selected, uid]);
   const canRerank = serverRows.every((r) => r.metrics);
   const changed = (Object.keys(weights) as (keyof Weights)[]).some((k) => weights[k] !== serverWeights[k]);
+  // The place inside the hub class is national. At the server's weights it comes with the rows; at other weights it is computed
+  // from the metrics of every hub airport (the overview file, already loaded by the landing page), and blank until those are here.
+  const [national, setNational] = useState<AirportMetrics[]>();
+  useEffect(() => {
+    if (!changed || national) return;
+    let live = true;
+    nationalData()
+      .then((d) => live && setNational(d.airports.map((a) => a.metrics)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [changed, national]);
   const rows = useMemo(
-    () => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights) : serverRows),
-    [serverRows, weights, sortBy, serverWeights, canRerank, changed],
+    () => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights, national) : serverRows),
+    [serverRows, weights, sortBy, serverWeights, canRerank, changed, national],
   );
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
-  const rank = useMemo(() => classRanks(rows), [rows]); // scores are percentiles within the hub class, so the rank is within the class too
   return (
     <div dir={dirFor(lang)} className="ranking">
       {canRerank && summary && (
@@ -159,7 +172,7 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                 <col />
               </colgroup>
               <caption>
-                {t.hubs[hub]} <small className="caption-note">{t.classNote(group.length)}</small>
+                {t.hubs[hub]} <small className="caption-note">{t.classNote(group.length, group.find((r) => r.classSize)?.classSize)}</small>
               </caption>
               <thead>
                 <tr>
@@ -179,7 +192,9 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                 {group.map((r) => (
                   <Fragment key={r.iata}>
                     <tr id={`${uid}-${r.iata}`} className={cls("row", r.iata === selected && "is-selected")}>
-                      <td className="num rank">{rank.get(r.iata)}</td>
+                      <td className="num rank" title={r.classRank && r.classSize ? t.rankOf(r.classRank, r.classSize) : undefined}>
+                        {r.classRank}
+                      </td>
                       <td>
                         {canRerank ? (
                           <button

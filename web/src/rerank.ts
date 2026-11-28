@@ -1,5 +1,13 @@
 import { NOW_YEAR, WEIGHTS, type Weights } from "../../src/core/scoring/config.js";
-import { normaliseWeights, rankAirports, scoreAirport, type ScoreResult, type Sort } from "../../src/core/scoring/score.js";
+import {
+  type AirportMetrics,
+  classRanks,
+  normaliseWeights,
+  rankAirports,
+  scoreAirport,
+  type ScoreResult,
+  type Sort,
+} from "../../src/core/scoring/score.js";
 import { type Labels, labelsFor } from "./labels.js";
 import type { RankedRow } from "./types.js";
 
@@ -26,17 +34,39 @@ const merge = (row: RankedRow, r: ScoreResult): RankedRow => ({
   subs: r.subs,
 });
 
-/** Score again from each row's stored percentiles, in the order scoreAirports would give. Rows without metrics are left out; the page calls this only when every row has them. */
-export function rerank(rows: RankedRow[], weights: Weights, sortBy: Sort = "score", fallback: Weights = WEIGHTS): RankedRow[] {
+/** The sorts a score_airports result can come in. "growth2019" (fastest growing since 2019) is sorted by the tool, not by rankAirports. */
+export type PageSort = Sort | "growth2019";
+
+/**
+ * Score again from each row's stored percentiles, in the order score_airports would give. Rows without metrics are left out; the page calls this only when every row has them.
+ * The place inside the hub class is national: it is computed from `national` (the metrics of every hub airport) at the same weights,
+ * and left out when `national` is not given - the rows of a region cannot tell it.
+ */
+export function rerank(
+  rows: RankedRow[],
+  weights: Weights,
+  sortBy: PageSort = "score",
+  fallback: Weights = WEIGHTS,
+  national?: AirportMetrics[],
+): RankedRow[] {
   const withMetrics = rows.filter((r) => r.metrics);
   const byIata = new Map(withMetrics.map((r) => [r.iata, r]));
+  const w = safeWeights(weights, fallback);
   const ranked = rankAirports(
     withMetrics.map((r) => r.metrics!),
-    safeWeights(weights, fallback),
+    w,
     NOW_YEAR,
-    sortBy,
+    sortBy === "growth2019" ? "score" : sortBy,
   );
-  return ranked.map((r) => merge(byIata.get(r.iata)!, r));
+  // As the tool does: a stable sort, so equal or missing growth keeps the score order, and missing growth goes last.
+  const growth = (r: ScoreResult) => byIata.get(r.iata)?.metrics?.cagr19 ?? -Infinity;
+  if (sortBy === "growth2019") ranked.sort((a, b) => growth(b) - growth(a));
+  const inClass = national && classRanks(rankAirports(national, w));
+  return ranked.map((r) => ({
+    ...merge(byIata.get(r.iata)!, r),
+    classRank: inClass?.get(r.iata)?.classRank,
+    classSize: inClass?.get(r.iata)?.classSize,
+  }));
 }
 
 /** One airport at the given weights, for the breakdown panel. */
@@ -47,7 +77,7 @@ export const scoreRow = (row: RankedRow, weights: Weights, fallback: Weights = W
 export interface Scope {
   filter?: { region?: string; state?: string; airports?: string[] };
   minHub?: string;
-  sortBy?: Sort;
+  sortBy?: PageSort;
 }
 
 /** The CLI line that gives this ranking. The slider values go in as they are: the CLI scales them to sum 1, like the page. */

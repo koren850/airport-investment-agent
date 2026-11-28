@@ -8,6 +8,8 @@ export interface RankedRow {
   iata: string;
   name?: string;
   hub: string; // L, M, S or N
+  classRank?: number; // national place inside the hub class (equal scores share a place); absent without a score
+  classSize?: number; // airports of the class that have a score
   score: number | null;
   range: string | null;
   confidence: number;
@@ -41,7 +43,7 @@ interface Attempt {
 export interface ScoreFull {
   rows?: RankedRow[];
   weights?: Weights;
-  sortBy?: Sort;
+  sortBy?: Sort | "growth2019";
   minHub?: string;
   filter?: { region?: string; state?: string; airports?: string[] };
 }

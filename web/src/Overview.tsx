@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
-import { classRanks, loadOverview, overviewRows, topPerClass } from "./national";
+import { nationalData, overviewRows, topPerClass } from "./national";
 import type { RankedRow } from "./types";
 import { UsMap } from "./UsMap";
 
@@ -19,14 +19,13 @@ export function Overview({ onAsk }: { onAsk: (row: RankedRow) => void }) {
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
-    loadOverview()
+    nationalData()
       .then((data) => live && setRows(overviewRows(data)))
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : "The national overview could not be loaded."));
     return () => {
       live = false;
     };
   }, []);
-  const ranks = useMemo(() => classRanks(rows ?? []), [rows]);
   const tops = useMemo(() => topPerClass(rows ?? [], TOP), [rows]);
   const byIata = useMemo(() => new Map((rows ?? []).map((r) => [r.iata, r])), [rows]);
 
@@ -45,7 +44,7 @@ export function Overview({ onAsk }: { onAsk: (row: RankedRow) => void }) {
         <h3 id="overview-title">The national picture, before you ask</h3>
         <p className="overview-stats">
           <span className="meta-chip">
-            <b>{num(rows.length)}</b> airports scored
+            <b>{num(rows.filter((r) => r.score !== null).length)}</b> airports scored
           </span>
           <span className="meta-chip">
             <b>{num(strong.length)}</b> strong candidates
@@ -85,9 +84,9 @@ export function Overview({ onAsk }: { onAsk: (row: RankedRow) => void }) {
                         className="top-row"
                         onClick={() => onAsk(r)}
                         title={`Ask about ${r.iata}${r.name ? ` (${r.name})` : ""}`}
-                        aria-label={`Ask about ${r.iata}${r.name ? `, ${r.name}` : ""}: rank ${ranks.get(r.iata)} of ${c.total} ${t.hubs[c.hub]!.toLowerCase()}, score ${r.score}, ${t.groups[groupOf(r)]}`}
+                        aria-label={`Ask about ${r.iata}${r.name ? `, ${r.name}` : ""}: rank ${r.classRank} of ${c.total} ${t.hubs[c.hub]!.toLowerCase()}, score ${r.score}, ${t.groups[groupOf(r)]}`}
                       >
-                        <span className="top-rank">{ranks.get(r.iata)}</span>
+                        <span className="top-rank">{r.classRank}</span>
                         <strong>{r.iata}</strong>
                         <span className="top-name">{r.name}</span>
                         <span className="top-score">{r.score}</span>

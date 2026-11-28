@@ -35,8 +35,10 @@ const EN = {
   // ranking: tiles, tables
   na: "n/a",
   hubs: { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" } as Record<string, string>,
-  classNote: (n: number) => `${n} ${n === 1 ? "airport" : "airports"}, ranked within this class`,
-  rankTitle: "Rank within the hub class",
+  classNote: (n: number, size?: number) =>
+    `${n} ${n === 1 ? "airport" : "airports"}, ranked within this class nationally${size ? ` (of ${size})` : ""}`,
+  rankOf: (rank: number, size: number) => `${rank} of ${size} in this hub class, nationally`,
+  rankTitle: "National rank within the hub class",
   colAirport: "Airport",
   colScore: "Score",
   colVerdict: "Verdict",
@@ -165,8 +167,9 @@ const HE: Labels = {
 
   na: "אין נתון",
   hubs: { L: "שדות מרכזיים גדולים", M: "שדות מרכזיים בינוניים", S: "שדות מרכזיים קטנים", N: "שדות שאינם מרכזיים" },
-  classNote: (n) => `${n === 1 ? "שדה אחד" : `${n} שדות`}, דירוג בתוך הקטגוריה`,
-  rankTitle: "דירוג בתוך קטגוריית הגודל",
+  classNote: (n, size) => `${n === 1 ? "שדה אחד" : `${n} שדות`}, דירוג ארצי בתוך הקטגוריה${size ? ` (מתוך ${size})` : ""}`,
+  rankOf: (rank, size) => `${rank} מתוך ${size} בקטגוריית הגודל, בדירוג ארצי`,
+  rankTitle: "דירוג ארצי בתוך קטגוריית הגודל",
   colAirport: "שדה תעופה",
   colScore: "ציון",
   colVerdict: "הערכה",

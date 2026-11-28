@@ -27,7 +27,7 @@ export const toOverview = (rows: RankedRow[]): OverviewData => ({
     .sort((a, b) => a.iata.localeCompare(b.iata)),
 });
 
-/** The national ranking at the default weights, in the order score_airports gives. */
+/** The national ranking at the default weights, in the order score_airports gives, each row with its place inside its hub class. */
 export const overviewRows = (data: OverviewData): RankedRow[] =>
   rerank(
     data.airports.map((a) => ({
@@ -40,19 +40,16 @@ export const overviewRows = (data: OverviewData): RankedRow[] =>
       flags: [],
     })),
     WEIGHTS,
+    "score",
+    WEIGHTS,
+    data.airports.map((a) => a.metrics),
   );
 
 export const HUB_ORDER = ["L", "M", "S", "N"];
 
-/** Position of each airport among the airports of its own hub class, in the order given (1 = first). Scores are within-class percentiles, so this is the rank that means something. */
-export function classRanks(rows: Pick<RankedRow, "iata" | "hub">[]): Map<string, number> {
-  const seen: Record<string, number> = {};
-  return new Map(rows.map((r) => [r.iata, (seen[r.hub] = (seen[r.hub] ?? 0) + 1)]));
-}
-
 export interface ClassTop {
   hub: string;
-  total: number; // airports of this class in the ranking
+  total: number; // airports of this class that have a score: what classRank is out of
   rows: RankedRow[];
 }
 /** The first `n` terminal candidates of each hub class, large hubs first. Airports held back by a constraint or without a score are not candidates. */
@@ -60,7 +57,7 @@ export function topPerClass(rows: RankedRow[], n: number): ClassTop[] {
   return HUB_ORDER.flatMap((hub) => {
     const inClass = rows.filter((r) => r.hub === hub);
     const top = inClass.filter((r) => r.type === "terminal" && r.score !== null).slice(0, n);
-    return top.length ? [{ hub, total: inClass.length, rows: top }] : [];
+    return top.length ? [{ hub, total: inClass.filter((r) => r.score !== null).length, rows: top }] : [];
   });
 }
 
@@ -78,6 +75,14 @@ const MISSING = "The national overview could not be loaded. You can still ask a 
 const isData = (x: unknown): x is OverviewData =>
   Array.isArray((x as OverviewData | null)?.airports) &&
   (x as OverviewData).airports.every((a) => typeof a?.iata === "string" && a.metrics);
+
+let shared: Promise<OverviewData> | undefined;
+/** The overview file, fetched once for the page: the landing page draws it, and a re-ranked answer needs it for the national place in the class. A failed load is tried again next time. */
+export const nationalData = (): Promise<OverviewData> =>
+  (shared ??= loadOverview().catch((e: unknown) => {
+    shared = undefined;
+    throw e;
+  }));
 
 /** Reads /overview.json. A missing file is answered with index.html (the SPA fallback, status 200), so check the type and the shape, not only the status. */
 export async function loadOverview(fetchFn: typeof fetch = fetch): Promise<OverviewData> {
