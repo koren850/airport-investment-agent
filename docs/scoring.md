@@ -30,14 +30,14 @@ was read at its `sourceUrl` on 28 Nov 2026):
 | SAN | recent project | first phase of the new Terminal 1 opened (release of 23 Sep 2025) | San Diego County Regional Airport Authority, news |
 | CLT | recent project | Concourse A Expansion Phase II, 10 new gates, opened 17 Sep 2024 | Charlotte Douglas International Airport, news |
 | JFK, LGA, DCA | slot control | "The FAA uses runway slots to limit scheduled air traffic at certain capacity constrained airports", and names these three | FAA Slot Administration |
-| DAL | gate cap | federal law: gates for passenger service at Love Field "shall not exceed a maximum of 20 gates"; the airport has 20 today (city master plan briefing, 20 Aug 2025: "Limited to 20 gates with demand outpacing original forecasts"), so 20 of 20 = **100%**, `cap_binds` | Wright Amendment Reform Act of 2006, Public Law 109-352, section 5(a) (govinfo.gov); City of Dallas, Love Field Master Plan briefing |
-| LGB | slot control (city) | Municipal Code chapter 16.43: 58 air carrier flight slots a day, 41 permanent and 17 supplemental; no slot added for noise year 2024-2025, when carriers averaged 47 flights a day | City of Long Beach, memo of 9 Dec 2025, "Air Carrier Noise Budget - Noise Year 2024-2025" |
+| DAL | gate cap | federal law: gates for passenger service at Love Field "shall not exceed a maximum of 20 gates"; the airport has 20 today (city master plan briefing, 20 Aug 2025: "Limited to 20 gates with demand outpacing original forecasts"), so every permitted gate is in use: `gateCap`, scored as `cap_near` | Wright Amendment Reform Act of 2006, Public Law 109-352, section 5(a) (govinfo.gov); City of Dallas, Love Field Master Plan briefing |
+| LGB | slot control (city) | Municipal Code chapter 16.43: 58 air carrier flight slots a day, 41 permanent and 17 supplemental; no slot added for noise year 2024-2025, when carriers averaged 47 flights a day: 47 of 58 slots used (81%) | City of Long Beach, memo of 9 Dec 2025, "Air Carrier Noise Budget - Noise Year 2024-2025" |
 | LGB | curfew | "All airline operations must be scheduled between 7am-10pm"; 22:00-23:00 excused for weather, air traffic or mechanical delays; fined after 23:00 | Long Beach Airport, noise abatement FAQ |
 | SAN | curfew | "a nighttime noise curfew that prohibits departures between 11:30 p.m. and 6:30 a.m." | San Diego County Regional Airport Authority, aircraft noise page |
 | SFO | note (no factor) | parallel runways 750 ft apart: about 45 arrivals an hour, about 36 in low visibility | SFO, runway constraints |
 | SFO | note (no factor) | Runway 1 Right closed from 30 Mar 2026, reopening expected by 29 Sep 2026; with a new FAA arrival procedure arrivals fell from a maximum of 54 to 36 an hour (45-48 expected after) | SFO press release, 16 Sep 2026 |
 
-So seed-list facts now move 17 scores: DAL 35 to 17, LGB 31 to 21, BNA 63 to 44, CLT 45 to 31, SAN 43 to 27, SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
+So seed-list facts now move 17 scores: DAL 35 to 26, LGB 31 to 21, BNA 63 to 44, CLT 45 to 31, SAN 43 to 27, SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
 exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
 (`src/core/data/context.ts`), not in the database.
 
@@ -72,14 +72,18 @@ priority". A curfew alone (0.90) does not reach it, also next to a larger cut of
 (x0.70) and a departure curfew (x0.90), score 27, and reads "Capacity just added", because the curfew is not what
 holds it back.
 
-**A gate cap is a cap (DAL).** `capUtil` is a ratio against a legal cap. For SNA the cap is on passengers; for Dallas
-Love Field it is on gates: federal law fixes the maximum at 20 and the airport has 20, so the ratio is 1.0 and
-`cap_binds` (x0.50) applies: 35 to 17, "Constrained by law". Passenger numbers at DAL are not capped, and the city is
-planning terminal work inside the 20 gates, so the flag says "no gate can be added", not "nothing can be built".
+**A gate cap is weaker than a passenger cap (DAL).** Federal law fixes Dallas Love Field at 20 gates and the airport
+has 20, so no gate can be added. That is the seed fact `gateCap`, and it gives `cap_near` (x0.75), not `cap_binds`
+(x0.50): 35 to 26, "Constrained by law". The reason is the difference from SNA. SNA's cap is on passengers, the thing
+the score forecasts, and SNA is at 93.2% of it: growth itself stops at the cap. DAL's cap is on gates, and passengers
+are not capped: the city's own briefing forecasts more boardings through the same 20 gates (10.4M in 2025, 11.7M in
+2035) and plans terminal work inside them. So the flag says "no gate can be added", not "no growth", and it is scored
+like a passenger cap that is near, one flag meaning for both.
 
 **A local slot limit counts like an FAA one (LGB).** Long Beach's noise ordinance allocates a fixed number of daily
 air carrier flight slots (58 today, never under 41) and requires airline flights to be scheduled between 07:00 and
-22:00: `slot_controlled` and `curfew`, 0.75 x 0.90 = 0.675, 31 to 21.
+22:00: `slot_controlled` and `curfew`, 0.75 x 0.90 = 0.675, 31 to 21. The slots are not full: airlines averaged 47
+flights a day against 58 slots (81%) in noise year 2024-2025, so the limit is the ceiling on growth, not on today.
 
 **Looked at and not added.** BUR's night curfew is voluntary, and SJC's (23:30-06:30) is noise-based: jets at or under
 a noise level may fly in those hours, so neither is a ban on scheduled flights. DCA's perimeter rule limits distance,
@@ -91,8 +95,8 @@ just above the large-hub median (22.5%). That is a judgement and it is stated as
 ## Verdict rules in words
 
 Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal. A legal limit
-is the one exception to "more than": a quarter is enough, so a single verified x0.75 legal flag (slots, or a cap at
-85-95%) reads "constrained by law" and not Watchlist or Low priority. **Airside comes before law.** LGA and DCA have
+is the one exception to "more than": it decides when the legal flags alone multiply to 0.75 or under, so a single
+verified x0.75 legal flag (slots, or a cap at 85-95%) reads "constrained by law" and not Watchlist or Low priority. **Airside comes before law.** LGA and DCA have
 both `airside_delay` and `slot_controlled` (0.70 x 0.75 = 0.525) and read "airside": rule 2 is first, and the delay is
 the larger cut. The slot flag is still listed on the row. The verdict text follows the *kind* of problem, so an airport
 held back by a curfew never reads "airside". Airside airports are flagged, not ranked as terminal plays, because public

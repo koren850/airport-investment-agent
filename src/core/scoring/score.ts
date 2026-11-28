@@ -37,6 +37,7 @@ export interface RawMetrics extends Partial<Record<Input, number>> {
 /** Seed-list facts. A fact named in `unverified` gives a flag and text only, never a multiplier. */
 export interface Facts {
   capUtil?: number;
+  gateCap?: boolean; // a legal cap on gates, all of them in use: scored like a passenger cap that is near, not one that binds (docs/scoring.md)
   curfew?: boolean;
   slot?: boolean;
   projectYear?: number;
@@ -104,12 +105,12 @@ export function toPercentiles(rows: RawMetrics[]): AirportMetrics[] {
 }
 
 /** Which seed fact each flag rests on. Flags from data (delay, runway, ...) have none. */
-const FACT_OF: Partial<Record<Flag, keyof Facts>> = {
-  cap_binds: "capUtil",
-  cap_near: "capUtil",
-  slot_controlled: "slot",
-  recent_project: "projectYear",
-  curfew: "curfew",
+const FACT_OF: Partial<Record<Flag, (keyof Facts)[]>> = {
+  cap_binds: ["capUtil"],
+  cap_near: ["capUtil", "gateCap"],
+  slot_controlled: ["slot"],
+  recent_project: ["projectYear"],
+  curfew: ["curfew"],
 };
 
 /** C5 airside test: both thresholds must be met. A missing figure fails it. The one definition, used by the scorer and by the tools' event caveat. */
@@ -130,7 +131,7 @@ function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
   const cap = f.capUtil ?? 0;
   const hits: Record<Flag, boolean> = {
     cap_binds: cap >= CAP.binds,
-    cap_near: cap >= CAP.near && cap < CAP.binds,
+    cap_near: cap < CAP.binds && (cap >= CAP.near || f.gateCap === true),
     slot_controlled: f.slot === true,
     airside_delay: airside && lasting,
     airside_event: airside && !lasting,
@@ -143,7 +144,8 @@ function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
     small_base: (a.enpl ?? Infinity) < SMALL_BASE,
   };
   const flags = (Object.keys(hits) as Flag[]).filter((id) => hits[id]);
-  const reported = flags.filter((id) => FACT_OF[id] && a.unverified?.includes(FACT_OF[id]));
+  // a flag is "reported" when a fact it rests on is present and unverified
+  const reported = flags.filter((id) => FACT_OF[id]?.some((k) => f[k] !== undefined && a.unverified?.includes(k)));
   const applied = flags.filter((id) => !reported.includes(id)); // these move the score
   return { flags, reported, applied, multiplier: applied.reduce((m, id) => m * cut.x[id], 1) };
 }

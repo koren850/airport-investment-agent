@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { FLAGS, WEIGHTS } from "../../src/core/scoring/config.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
@@ -87,6 +89,9 @@ describe("labels", () => {
       expect(flagText(he, id).label, id).toMatch(/[\u0590-\u05FF]/);
     }
     expect(flagText(en, "cap_binds")).toEqual({ label: "Legal cap reached", why: FLAGS.cap_binds.reason });
+    // the Hebrew reason carries the same thresholds as the scoring's own reason (config.ts): same numbers, in the same order
+    const numbers = (s: string) => s.match(/\d[\d,.]*/g) ?? [];
+    for (const id of Object.keys(FLAGS) as (keyof typeof FLAGS)[]) expect(numbers(he.flagWhy[id]), id).toEqual(numbers(FLAGS[id].reason));
     expect(flagText(he, "from_a_newer_server")).toEqual({ label: "from_a_newer_server", why: "from_a_newer_server" });
   });
   it("Hebrew has its own text for fixed assumption lines and a note for the rest; English has neither", () => {
@@ -98,6 +103,11 @@ describe("labels", () => {
       expect(text, line).toMatch(/[\u0590-\u05FF]/);
     }
     expect(local.lines["a line no tool writes"]).toBeUndefined();
+    // every key is still a line some tool writes: when a tool line changes, this fails and the Hebrew is redone
+    const tools = ["airportTools.ts", "baseNotes.ts", "calculate.ts", "lookupAirport.ts"]
+      .map((f) => readFileSync(join(import.meta.dirname, "../../src/core/tools", f), "utf8"))
+      .join("\n");
+    for (const line of Object.keys(local.lines)) expect(tools, line).toContain(JSON.stringify(line));
   });
   it("sets the direction from the answer language", () => expect([dirFor("he"), dirFor("en")]).toEqual(["rtl", "ltr"]));
 });

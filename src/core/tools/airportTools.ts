@@ -38,8 +38,8 @@ const pct1 = (fraction?: number) => (fraction === undefined ? undefined : Math.r
 // Flags in plain words for the model, so an answer never shows an id like slot_controlled. No digits: a label is wording, and the
 // number guard does not read it as data (the thresholds are in src/core/scoring/config.ts and on the page). The page reads the ids from `full`.
 const FLAG_LABELS: Record<Flag, string> = {
-  cap_binds: "traffic is at its legal cap",
-  cap_near: "traffic is close to its legal cap",
+  cap_binds: "at its legal cap (passengers or gates)",
+  cap_near: "close to its legal cap (passengers or gates)",
   slot_controlled: "flights are slot controlled",
   airside_delay: "arrival delays point to the airfield, not the terminal",
   airside_event: "arrival delays look airside only because of a temporary event (flag only)",

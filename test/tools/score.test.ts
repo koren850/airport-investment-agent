@@ -368,7 +368,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
       BNA: [63, 44],
       BOS: [44, 31],
       CLT: [45, 31],
-      DAL: [35, 17],
+      DAL: [35, 26],
       DCA: [24, 18],
       IAD: [64, 45],
       JFK: [62, 46],

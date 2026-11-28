@@ -20,7 +20,7 @@ const EN = {
   assumptions: "Assumptions and limits",
   flags: {
     cap_binds: "Legal cap reached",
-    cap_near: "Near its legal cap",
+    cap_near: "Near a legal cap, or gates capped",
     slot_controlled: "Slot controlled",
     airside_delay: "Airfield delays",
     airside_event: "Delays from a temporary event",
@@ -143,7 +143,7 @@ const EN = {
   // why the verdict is what it is, by verdict rule (C6)
   whyInsufficient: (conf: number, min: number) => `confidence ${conf}% is under ${min}%: not ranked`,
   whyLaw: (m: string, limit: number) =>
-    `a legal limit applies and multiplier ${m} is ${limit} or under: the constraint decides the verdict`,
+    `the legal flags alone multiply to ${limit} or under (multiplier ${m} with every flag): the legal limit decides the verdict`,
   whyConstraint: (m: string, limit: number) => `multiplier ${m} is under ${limit}: constraints decide the verdict`,
   whyStrong: (score: number | null, min: number, m: string, minM: number) =>
     `score ${score} is at least ${min} and multiplier ${m} at least ${minM}`,
@@ -184,7 +184,7 @@ const HE: Labels = {
   assumptions: "הנחות ומגבלות",
   flags: {
     cap_binds: "הגיע לתקרה החוקית",
-    cap_near: "קרוב לתקרה החוקית",
+    cap_near: "קרוב לתקרה חוקית, או תקרת שערים",
     slot_controlled: "טיסות מוגבלות בסלוטים",
     airside_delay: "עיכובים בצד האווירי",
     airside_event: "עיכובים מאירוע זמני",
@@ -197,8 +197,8 @@ const HE: Labels = {
     small_base: "שדה קטן מאוד",
   },
   flagWhy: {
-    cap_binds: "ב-95% או יותר מתקרה חוקית (נוסעים או שערים)",
-    cap_near: "ב-85%-95% מתקרה חוקית (נוסעים או שערים)",
+    cap_binds: "התנועה ב-95% או יותר מהתקרה החוקית",
+    cap_near: "התנועה ב-85-95% מהתקרה החוקית, או שכל השערים שמתיר החוק בשימוש",
     slot_controlled: "מספר הטיסות מוגבל בסלוטים",
     airside_delay: "עיכובי הנחיתות מצביעים על המסלולים ולא על הטרמינל (12 החודשים האחרונים)",
     airside_event: "עיכובי הנחיתות עוברים את סף הצד האווירי רק בגלל אירוע זמני בתקופה (דגל בלבד)",
@@ -206,7 +206,7 @@ const HE: Labels = {
     short_runway: "המסלול הארוך ביותר קצר מ-6,000 רגל",
     curfew: "הגבלת טיסות לילה",
     carrier_concentration: "לחברת תעופה אחת יותר מ-60% מהמושבים (דגל בלבד: כבר נכלל ברכיב תמהיל החברות)",
-    seasonal: "חודש השיא כפול מחודש ממוצע",
+    seasonal: "חודש השיא הוא 2x מחודש ממוצע",
     cargo_hub: "מטען הוא יותר מ-40% מההמראות (דגל בלבד)",
     small_base: "פחות מ-50,000 נוסעים עולים (דגל בלבד)",
   },
@@ -308,7 +308,7 @@ const HE: Labels = {
   factor: "מקדם",
   reportedFact: "(עובדה מדווחת שלא אומתה: מוצגת, אך אינה משנה את הציון)",
   whyInsufficient: (conf, min) => `רמת ודאות ${conf}% נמוכה מ-${min}%: לא דורג`,
-  whyLaw: (m, limit) => `חלה מגבלה חוקית והמכפיל ${m} הוא ${limit} או פחות: המגבלה קובעת את ההערכה`,
+  whyLaw: (m, limit) => `הדגלים החוקיים לבדם מוכפלים ל-${limit} או פחות (המכפיל עם כל הדגלים: ${m}): המגבלה החוקית קובעת את ההערכה`,
   whyConstraint: (m, limit) => `המכפיל ${m} נמוך מ-${limit}: המגבלות קובעות את ההערכה`,
   whyStrong: (score, min, m, minM) => `הציון ${score} הוא לפחות ${min} והמכפיל ${m} הוא לפחות ${minM}`,
   whyDampened: (score, min, m, minM) => `הציון ${score} הוא לפחות ${min}, אך המכפיל ${m} נמוך מ-${minM}, ולכן אינו מסווג כמועמד חזק`,

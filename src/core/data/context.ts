@@ -133,10 +133,10 @@ export const SEED_CONTEXT: ContextRow[] = [
   },
   // Legal limits set by a law or an ordinance for one airport (not the FAA slot programme above).
   {
-    // A gate cap, not a passenger cap: the ratio is gates in use over gates allowed. The statute fixes the maximum at 20
-    // (Public Law 109-352, section 5(a)); the City of Dallas master plan briefing of 20 Aug 2025 shows the airport at 20 gates today
-    // and at 20 in every forecast year. 20 of 20 = 1.0, so the cap binds (cap_binds). Passenger numbers are not capped.
-    iata: "DAL", field: "capUtil", value: 1, asOf: "2025-08",
+    // A gate cap, not a passenger cap. The statute fixes the maximum at 20 (Public Law 109-352, section 5(a)); the City of Dallas
+    // master plan briefing of 20 Aug 2025 shows the airport at 20 gates today and at 20 in every forecast year.
+    // Scored as cap_near (x0.75), not cap_binds: passengers are not capped, and the same briefing forecasts more boardings through the same 20 gates.
+    iata: "DAL", field: "gateCap", value: true, asOf: "2025-08",
     sourceUrl: "https://www.govinfo.gov/content/pkg/PLAW-109publ352/html/PLAW-109publ352.htm", quality: "primary", verified: true,
     note: "a gate cap, not a passenger cap: federal law (Wright Amendment Reform Act of 2006, section 5) says the gates for passenger service at Love Field 'shall not exceed a maximum of 20 gates', " +
       "and the airport has 20 gates today, so no gate can be added; the City of Dallas calls the airport 'limited to 20 gates with demand outpacing original forecasts' " +

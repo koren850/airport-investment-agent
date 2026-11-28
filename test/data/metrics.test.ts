@@ -157,9 +157,9 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(scoreAirport(get(asReported, "BNA"))).toMatchObject({ score: 63, multiplier: 1, reported: ["recent_project"] });
   });
 
-  it("legal limits beyond the FAA slot list: DAL's 20-gate cap binds (35 to 17), LGB has city flight slots and night hours (31 to 21), SAN a departure curfew", () => {
-    expect(scoreAirport(get(live, "DAL"))).toMatchObject({ score: 17, multiplier: 0.5, flags: ["cap_binds", "carrier_concentration"], rule: "law" });
-    expect(scoreAirport(get(asReported, "DAL"))).toMatchObject({ score: 35, multiplier: 1, reported: ["cap_binds"], verdict: "Low priority" });
+  it("legal limits beyond the FAA slot list: DAL's 20-gate cap counts like a cap that is near (35 to 26), LGB has city flight slots and night hours (31 to 21), SAN a departure curfew", () => {
+    expect(scoreAirport(get(live, "DAL"))).toMatchObject({ score: 26, multiplier: 0.75, flags: ["cap_near", "carrier_concentration"], rule: "law" });
+    expect(scoreAirport(get(asReported, "DAL"))).toMatchObject({ score: 35, multiplier: 1, reported: ["cap_near"], verdict: "Low priority" });
     expect(get(live, "DAL").notes!.join(" ")).toContain("a gate cap, not a passenger cap");
     expect(scoreAirport(get(live, "LGB"))).toMatchObject({ score: 21, flags: ["slot_controlled", "curfew", "carrier_concentration"], rule: "law" });
     expect(scoreAirport(get(live, "LGB")).multiplier).toBeCloseTo(0.675, 3);

@@ -27,8 +27,8 @@ export const SIZE_PRIOR: Record<Hub, number> = { L: 80, M: 70, S: 55, N: 35 }; /
 
 /** C5 multipliers. `law` flags come from the seed list and decide "constrained by law". */
 export const FLAGS = {
-  cap_binds: { x: 0.5, law: true, reason: "at 95% or more of a legal cap (passengers or gates)" },
-  cap_near: { x: 0.75, law: true, reason: "at 85-95% of a legal cap (passengers or gates)" },
+  cap_binds: { x: 0.5, law: true, reason: "traffic is at 95% or more of its legal cap" },
+  cap_near: { x: 0.75, law: true, reason: "traffic is at 85-95% of its legal cap, or every gate of a legal gate cap is in use" },
   slot_controlled: { x: 0.75, law: true, reason: "flights are slot controlled" },
   airside_delay: { x: 0.7, law: false, reason: "arrival delays point to the airfield, not the terminal (last 12 months)" },
   // A flag must describe a lasting condition: when the airside test passes only with the months of a known temporary event, it is shown, not applied.

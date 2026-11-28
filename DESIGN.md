@@ -119,8 +119,8 @@ The multiplier is the product of every flag that applies.
 
 | Flag | Test | Factor | Source |
 |---|---|---|---|
-| `cap_binds` | at 95% or more of a legal cap, on passengers (SNA) or gates (DAL: 20 of 20) | 0.50 | Seed list |
-| `cap_near` | 85-95% of the cap | 0.75 | Seed list |
+| `cap_binds` | traffic at 95% or more of a legal cap | 0.50 | Seed list |
+| `cap_near` | 85-95% of the cap (SNA), or a legal gate cap with every gate in use (DAL: 20 of 20) | 0.75 | Seed list |
 | `slot_controlled` | slot-controlled flights: FAA runway slots, or a local flight-slot ordinance (LGB) | 0.75 | Seed list |
 | `airside_delay` | arrival delay is in the airfield: 6.0 or more NAS delay minutes per arrival **and** 25% or more arrivals late (large and medium hubs, last 12 months) | 0.70 | Data |
 | `airside_event` | the `airside_delay` test passes on the 12 months but **not** on the months outside a known temporary event (informational) | 1.00 | Data + seed list |
@@ -135,7 +135,7 @@ The multiplier is the product of every flag that applies.
 marked `verified` still produces a flag and text ("reported, not verified"), but its factor is **1.0**: an unchecked
 claim can inform the reader; it cannot move a ranking. Today the list has 24 rows on 19 airports, all verified
 against a primary source, and they move 17 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
-31, LGA 36 to 19, DCA 24 to 18, DAL 35 to 17 (the 20-gate cap in federal law), LGB 31 to 21 (city flight slots and night hours),
+31, LGA 36 to 19, DCA 24 to 18, DAL 35 to 26 (the 20-gate cap in federal law), LGB 31 to 21 (city flight slots and night hours),
 SAN 43 to 27 (new terminal and a departure curfew), and nine more through `recent_project` alone: BNA 63 to 44, CLT 45 to 31, MCO 66 to 46, IAD 64 to
 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. The airside thresholds are judgement, set
 after looking at the data. Rows, sources and thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
@@ -179,7 +179,8 @@ to 6 points (DFW 55 to 61, ATL 47 to 53, ANC 31 to 34).
 | 8 | Otherwise | Low priority | terminal |
 
 Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal. A legal limit
-is the one exception to "more than": one verified x0.75 legal flag is enough (JFK reads "Constrained by law", not "Low
+is the one exception to "more than": it decides when the legal flags alone multiply to 0.75 or under, so one verified
+x0.75 legal flag is enough (JFK reads "Constrained by law", not "Low
 priority"). Airside comes before law.
 
 ### 4.6 Worked example: Bangor (BGR), score 81
@@ -226,8 +227,8 @@ output; a test re-runs it and fails if the table here differs.
 |---|---|---|---|---|---|---|---|
 | base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BTV 56, HVN 56 | - | - | - | - | - | - |
 | growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, HVN 63, MVY 60, ORH 54 | 0.88 | 4/5 | 0.84 | 3/5 | 0.90 | 4/5 |
-| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, HVN 59, BTV 59, BDL 57 | 0.90 | 4/5 | 0.90 | 5/5 | 0.94 | 4/5 |
-| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.74 | 4/5 | 0.79 | 4/5 |
+| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, HVN 59, BTV 59, BDL 57 | 0.90 | 4/5 | 0.90 | 5/5 | 0.93 | 4/5 |
+| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.74 | 3/5 | 0.74 | 4/5 | 0.77 | 4/5 |
 | equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.83 | 4/5 | 0.78 | 5/5 | 0.90 | 5/5 |
 | no size prior (renormalised) | BGR 87, PWM 71, MVY 62, ORH 57, HVN 57 | 0.91 | 4/5 | 1.00 | 5/5 | 0.98 | 5/5 |
 
@@ -248,7 +249,7 @@ airside thresholds by a fifth either way, the verdict limits by 5 points. The ta
 | x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
 | x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 11/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
+| x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 3/65 |
 | airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
 | airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
