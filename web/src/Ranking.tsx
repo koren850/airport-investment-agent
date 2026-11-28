@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, 
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import type { AirportMetrics } from "../../src/core/scoring/score";
 import { Breakdown } from "./Breakdown";
-import { dirFor, type Labels, type Lang, labelsFor } from "./labels";
+import { dirFor, flagText, type Labels, type Lang, labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
 import { HUB_ORDER, nationalData, nationalNow, placeInTable } from "./national";
 import { hasSummary, rerank } from "./rerank";
@@ -225,11 +225,14 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                       <td className="opt num">{Math.round(r.confidence * 100)}%</td>
                       <td className="num">{num(r.addedBoardingsTo2035, t.na)}</td>
                       <td>
-                        {r.flags.map((f) => (
-                          <span key={f} className="flag" dir="ltr">
-                            {f}
-                          </span>
-                        ))}
+                        {r.flags.map((f) => {
+                          const { label, why } = flagText(t, f);
+                          return (
+                            <span key={f} className="flag" title={`${why} (${f})`}>
+                              {label}
+                            </span>
+                          );
+                        })}
                       </td>
                     </tr>
                     {r.iata === selected && (

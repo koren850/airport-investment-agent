@@ -16,7 +16,7 @@ import {
 } from "./ask";
 import { CliChip } from "./CliChip";
 import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, SpeakerIcon, StopIcon } from "./icons";
-import { dirFor, labelsFor } from "./labels";
+import { assumptionsIn, dirFor, labelsFor } from "./labels";
 import { createLock } from "./lock";
 import { Markdown } from "./markdown";
 import { Overview } from "./Overview";
@@ -442,6 +442,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
   const full = rankingOf(a);
   const rows = full?.rows ?? [];
   const t = labelsFor(a.lang);
+  const local = assumptionsIn(a.lang);
   const dir = dirFor(a.lang);
   const tokens = a.usage.inputTokens + a.usage.outputTokens;
   return (
@@ -472,10 +473,16 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
         {a.assumptions.length > 0 && (
           <div className="callout" dir={dir}>
             <h3>{t.assumptions}</h3>
-            <ul dir="auto">
-              {a.assumptions.map((s, i) => (
-                <li key={`${i}-${s}`}>{s}</li>
-              ))}
+            {local && a.assumptions.some((s) => !local.lines[s]) && <p className="callout-note">{local.note}</p>}
+            <ul>
+              {a.assumptions.map((s, i) => {
+                const own = local?.lines[s];
+                return (
+                  <li key={`${i}-${s}`} dir={own ? dir : "auto"} lang={own ? a.lang : "en"}>
+                    {own ?? s}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}

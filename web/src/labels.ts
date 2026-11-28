@@ -1,15 +1,38 @@
-import type { Input, Weights } from "../../src/core/scoring/config.js";
+import { FLAGS, type Flag, type Input, type Weights } from "../../src/core/scoring/config.js";
 
 // The static words around an answer, in the answer's language. The answer text itself comes from the model;
-// text that comes from the tools (assumptions, source titles, flag reasons) and codes (IATA, flag ids) stay as they are.
+// text that comes from the tools (source titles, most assumption lines) and codes (IATA) stay as they are.
+// A flag is shown by a plain label; its id appears only in a tooltip and in the score breakdown.
 export type Lang = "he" | "en";
 
 type GroupId = "strong" | "watch" | "low" | "airside" | "law" | "other";
 /** The verdict rule ids of the scoring (VerdictRule), as plain strings: a row from the server may carry none. */
 type Rule = string | undefined;
 
+// A flag in words: a short label for the table (flags), and the test behind it for the tooltip and the breakdown (flagWhy).
+const flagIds = Object.keys(FLAGS) as Flag[];
+const isFlag = (id: string): id is Flag => id in FLAGS;
+/** The words for a flag id. An id this page does not know (a newer server) is shown as it is. */
+export const flagText = (t: Labels, id: string): { label: string; why: string } =>
+  isFlag(id) ? { label: t.flags[id], why: t.flagWhy[id] } : { label: id, why: id };
+
 const EN = {
   assumptions: "Assumptions and limits",
+  flags: {
+    cap_binds: "Legal cap reached",
+    cap_near: "Near its legal cap",
+    slot_controlled: "Slot controlled",
+    airside_delay: "Airfield delays",
+    airside_event: "Delays from a temporary event",
+    recent_project: "Capacity just added",
+    short_runway: "Short runway",
+    curfew: "Night curfew",
+    carrier_concentration: "One dominant airline",
+    seasonal: "Seasonal peak",
+    cargo_hub: "Cargo hub",
+    small_base: "Very small airport",
+  } as Record<Flag, string>,
+  flagWhy: Object.fromEntries(flagIds.map((id) => [id, FLAGS[id].reason])) as Record<Flag, string>,
   readAloud: "Read aloud",
   stopReading: "Stop reading",
   terminal: "Same answer from the terminal:",
@@ -143,8 +166,50 @@ const HE_VERDICTS: Record<string, string> = {
   low: "עדיפות נמוכה",
 };
 
+// Keyed by the exact text in src/core/tools. When a tool line changes, its key no longer matches and the line is shown in English: stale, never wrong.
+const HE_ASSUMPTIONS: Record<string, string> = {
+  "US airports only, passenger terminals only. Enplanements are boardings, about half of 'total passengers'.":
+    "שדות תעופה בארצות הברית בלבד, טרמינלים לנוסעים בלבד. הנתון הוא נוסעים עולים, כמחצית מ'סך הנוסעים'.",
+  "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.":
+    "הציון הוא כלי סינון, לא תשואה כספית. בנתונים הציבוריים אין עלויות בנייה, שערים או הכנסות שאינן מחברות תעופה.",
+  "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.":
+    "כל שדה מדורג מול שדות באותה קטגוריית גודל של ה-FAA, בכל ארצות הברית. המשקלות והספים הם שיקול דעת, ולא נבדקו מול נתוני עבר.",
+  "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.":
+    "רמת הוודאות מודדת את שלמות הנתונים, לא את הסיכוי שההשקעה תצליח. נתח החברות מחושב לפי החברה המפעילה, ולכן שותפות אזוריות מסתירות חלק מהריכוזיות.",
+  "Plain arithmetic on numbers already in the question or the tool results. Not a forecast.":
+    "חשבון פשוט על מספרים שכבר מופיעים בשאלה או בתוצאות הכלים. לא תחזית.",
+};
+
 const HE: Labels = {
   assumptions: "הנחות ומגבלות",
+  flags: {
+    cap_binds: "הגיע לתקרה החוקית",
+    cap_near: "קרוב לתקרה החוקית",
+    slot_controlled: "טיסות מוגבלות בסלוטים",
+    airside_delay: "עיכובים בצד האווירי",
+    airside_event: "עיכובים מאירוע זמני",
+    recent_project: "קיבולת נוספה לאחרונה",
+    short_runway: "מסלול קצר",
+    curfew: "הגבלת טיסות לילה",
+    carrier_concentration: "חברת תעופה דומיננטית",
+    seasonal: "שיא עונתי",
+    cargo_hub: "מרכז מטען",
+    small_base: "שדה קטן מאוד",
+  },
+  flagWhy: {
+    cap_binds: "ב-95% או יותר מתקרה חוקית (נוסעים או שערים)",
+    cap_near: "ב-85%-95% מתקרה חוקית (נוסעים או שערים)",
+    slot_controlled: "מספר הטיסות מוגבל בסלוטים",
+    airside_delay: "עיכובי הנחיתות מצביעים על המסלולים ולא על הטרמינל (12 החודשים האחרונים)",
+    airside_event: "עיכובי הנחיתות עוברים את סף הצד האווירי רק בגלל אירוע זמני בתקופה (דגל בלבד)",
+    recent_project: "קיבולת נוספה לאחרונה",
+    short_runway: "המסלול הארוך ביותר קצר מ-6,000 רגל",
+    curfew: "הגבלת טיסות לילה",
+    carrier_concentration: "לחברת תעופה אחת יותר מ-60% מהמושבים (דגל בלבד: כבר נכלל ברכיב תמהיל החברות)",
+    seasonal: "חודש השיא כפול מחודש ממוצע",
+    cargo_hub: "מטען הוא יותר מ-40% מההמראות (דגל בלבד)",
+    small_base: "פחות מ-50,000 נוסעים עולים (דגל בלבד)",
+  },
   readAloud: "הקראה",
   stopReading: "עצור הקראה",
   terminal: "אותה תשובה משורת הפקודה:",
@@ -250,6 +315,13 @@ const HE: Labels = {
   whyWatch: (score, from, to) => `הציון ${score} הוא בטווח ${from}-${to}`,
   whyLow: (score, under) => `הציון ${score} נמוך מ-${under}`,
 };
+
+/**
+ * The assumption lines come from the tools, in English. In a Hebrew answer the fixed lines above are shown in Hebrew,
+ * and `note` says that the rest are in English. English needs neither.
+ */
+export const assumptionsIn = (lang: Lang): { note: string; lines: Record<string, string> } | undefined =>
+  lang === "he" ? { note: "(חלק מהערות הנתונים מופיעות באנגלית)", lines: HE_ASSUMPTIONS } : undefined;
 
 export const labelsFor = (lang: Lang): Labels => (lang === "he" ? HE : EN);
 export const dirFor = (lang: Lang): "rtl" | "ltr" => (lang === "he" ? "rtl" : "ltr");

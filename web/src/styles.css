@@ -194,6 +194,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .callout h3, .callout h4 { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); margin-bottom: var(--s-1); }
 .callout ul { margin: 0; padding-inline-start: 18px; }
 .callout li + li { margin-top: 2px; }
+.callout-note { margin: 0 0 var(--s-1); font-size: var(--t-xs); }
 
 /* ---------- App header ---------- */
 .app-header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
@@ -398,7 +399,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .score { display: flex; align-items: center; gap: var(--s-2); }
 .score-val { min-width: 2.2em; text-align: end; font-weight: 650; font-variant-numeric: tabular-nums; }
 .score .bar { flex: 1; min-width: 24px; }
-.flag { display: inline-block; font-family: var(--mono); font-size: 11px; line-height: 1.5; padding: 0 6px; margin-block: 1px; margin-inline: 0 4px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
+.flag { display: inline-block; font-size: 11px; white-space: nowrap; cursor: help; line-height: 1.5; padding: 0 6px; margin-block: 1px; margin-inline: 0 4px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2); }
 .scroll-hint { display: block; font-size: var(--t-xs); color: var(--text-2); margin: var(--s-1) 0 0; }
 .hub-table td.breakdown-cell { padding: var(--s-2); background: var(--surface-2); }
 .breakdown-cell > .breakdown { position: sticky; inset-inline-start: var(--s-2); width: calc(100cqw - 2 * var(--s-2)); }

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { WEIGHTS } from "../../src/core/scoring/config.js";
+import { FLAGS, WEIGHTS } from "../../src/core/scoring/config.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError, timeoutSignal } from "../../web/src/ask.js";
 import { viewOf } from "../../web/src/view.js";
-import { dirFor, type Labels, labelsFor } from "../../web/src/labels.js";
+import { assumptionsIn, dirFor, flagText, type Labels, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
 import { hasSummary, weightNote } from "../../web/src/rerank.js";
 import type { RankedRow } from "../../web/src/types.js";
@@ -80,6 +80,24 @@ describe("labels", () => {
     for (const rule of rules) expect(he.verdict(rule, "Watchlist"), rule).toMatch(/[\u0590-\u05FF]/);
     expect(he.verdict(undefined, "Watchlist")).toBe("Watchlist");
     expect(en.verdict("strong", "Strong candidate")).toBe("Strong candidate");
+  });
+  it("a flag is shown in words in both languages, with the scoring's reason behind it; an unknown id is shown as it is", () => {
+    for (const id of Object.keys(FLAGS)) {
+      expect(flagText(en, id).label, id).not.toContain("_");
+      expect(flagText(he, id).label, id).toMatch(/[\u0590-\u05FF]/);
+    }
+    expect(flagText(en, "cap_binds")).toEqual({ label: "Legal cap reached", why: FLAGS.cap_binds.reason });
+    expect(flagText(he, "from_a_newer_server")).toEqual({ label: "from_a_newer_server", why: "from_a_newer_server" });
+  });
+  it("Hebrew has its own text for fixed assumption lines and a note for the rest; English has neither", () => {
+    expect(assumptionsIn("en")).toBeUndefined();
+    const local = assumptionsIn("he")!;
+    expect(local.note).toMatch(/[\u0590-\u05FF]/);
+    for (const [line, text] of Object.entries(local.lines)) {
+      expect(line).not.toMatch(/[\u0590-\u05FF]/);
+      expect(text, line).toMatch(/[\u0590-\u05FF]/);
+    }
+    expect(local.lines["a line no tool writes"]).toBeUndefined();
   });
   it("sets the direction from the answer language", () => expect([dirFor("he"), dirFor("en")]).toEqual(["rtl", "ltr"]));
 });

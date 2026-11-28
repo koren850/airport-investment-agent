@@ -162,8 +162,8 @@ export function Breakdown({
             const reported = r.reported.includes(f);
             return (
               <li key={f}>
-                <code>{f}</code>: {t.factor} {reported ? 1 : FLAGS[f].x}
-                {reported && ` ${t.reportedFact}`} - <bdi>{FLAGS[f].reason}</bdi>
+                <strong>{t.flags[f]}</strong> (<code dir="ltr">{f}</code>): {t.factor} {reported ? 1 : FLAGS[f].x}
+                {reported && ` ${t.reportedFact}`} - <bdi>{t.flagWhy[f]}</bdi>
               </li>
             );
           })}
