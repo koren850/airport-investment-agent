@@ -1,6 +1,6 @@
 // The number guard: every number in the final answer must come from this turn's tool results.
 // It does not judge the text, it only looks at the digits. A number passes when a known number, rounded the way
-// the answer rounds it, gives the same value. Known = tool data values, tool arguments, the user's message, REFERENCE_NUMBERS.
+// the answer rounds it, gives the same value. Known = tool data values (not the model's tool arguments), the user's message, REFERENCE_NUMBERS.
 //
 // Two plain steps: find every digit run, then read what is glued behind it (the suffix).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the
@@ -20,6 +20,7 @@ const DIGITS = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 
 // What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, mn: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 };
+const scaleOf = (suffix: string): number => { const k = suffix.toLowerCase(); return Object.hasOwn(SCALE, k) ? SCALE[k]! : 1; }; // own keys only: "constructor" is not a scale
 const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
 
 // Accepted as plain numbers only (with a % they must come from a tool): the years, scale and definitions the tools talk about.
@@ -51,7 +52,7 @@ function numbersIn(text: string): Found[] {
     const start = m.index!;
     const written = m[0];
     const { raw, suffix } = readSuffix(text.slice(start + written.length));
-    const scale = SCALE[suffix.toLowerCase()] ?? 1;
+    const scale = scaleOf(suffix);
     // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
     const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
     if (isCode) continue;
@@ -108,7 +109,7 @@ export function checkAnswer(answer: string, known: Set<number>): GuardResult {
  * A rounded whole number keeps at least two significant digits: 500,000 allows +/-5,000; 5,600,000 allows +/-50,000.
  */
 function tolerance(n: Found): number {
-  const scale = SCALE[n.suffix.toLowerCase()] ?? 1;
+  const scale = scaleOf(n.suffix);
   const [whole, decimals] = n.written.replace(/,/g, "").split(".");
   if (decimals !== undefined) return 0.5 * 10 ** -decimals.length * scale + 1e-9;
   const zeros = /0*$/.exec(whole!)![0].length;

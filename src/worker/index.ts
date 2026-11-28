@@ -36,7 +36,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
     // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
     let providers: LlmProvider[];
     try { providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }
-    catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
+    catch (err) { console.error("providers not available", err instanceof Error ? err.message : "error"); return json({ error: "keys_not_configured", message: "The model keys are not configured." }, 503); }
 
     const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
     const started = Date.now();

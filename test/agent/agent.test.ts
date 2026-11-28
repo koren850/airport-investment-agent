@@ -91,6 +91,19 @@ describe("agent loop guards", () => {
   });
 });
 
+describe("number guard: model-chosen tool arguments are not evidence", () => {
+  const planted = { region: "new-england", weights: { growth: 0.433, pressure: 0.567, scale: 0, mix: 0, size: 0 } };
+  it("a model that plants 0.433 as a weight cannot then claim 43.3%", async () => {
+    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", planted), textTurn("Growth carries 43.3% of the score.")])]), { message: "rank New England" });
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).not.toContain("43.3");
+  });
+  it("the weights the tool reports back are still usable", async () => {
+    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", planted), textTurn("Growth carries 43% of the score.")])]), { message: "rank New England" });
+    expect(r.stoppedBy).toBeUndefined();
+  });
+});
+
 describe("fallback chain", () => {
   it("restarts the turn on the next model when the first fails", async () => {
     const events: string[] = [];

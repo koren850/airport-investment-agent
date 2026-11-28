@@ -11,7 +11,7 @@ import { longHaulShare } from "../scoring/longHaul.js";
 import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
-import { ALIASES, lookupAirport } from "./lookupAirport.js";
+import { aliasOf, lookupAirport } from "./lookupAirport.js";
 
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
@@ -55,7 +55,7 @@ const codes = (max: number) => z.array(code).min(1).max(max);
 /** "LA" -> LAX (said out loud); anything that is not 3 letters/digits is refused before it gets near SQL. */
 function resolveCodes(list: string[], notes: string[]): string[] {
   return list.map((raw) => {
-    const alias = ALIASES[raw.toLowerCase()];
+    const alias = aliasOf(raw);
     if (alias) notes.push(`I took ${raw} as ${alias}.`);
     const c = (alias ?? raw).toUpperCase();
     if (!/^[A-Z0-9]{3}$/.test(c)) throw new ToolError(`"${raw}" is not an airport code. Use a 3-letter IATA code (find one with lookup_airport).`);

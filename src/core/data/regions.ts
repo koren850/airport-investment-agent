@@ -24,7 +24,7 @@ export const REGIONS: Record<string, string[]> = {
 /** "New England", "new_england" and "new-england" all mean the same region. */
 const regionKey = (text: string) => text.trim().toLowerCase().replace(/[\s_]+/g, "-");
 
-export const statesOf = (region: string): string[] | undefined => REGIONS[regionKey(region)];
+export const statesOf = (region: string): string[] | undefined => Object.hasOwn(REGIONS, regionKey(region)) ? REGIONS[regionKey(region)] : undefined; // own keys only: "constructor" is not a region
 
 /** The Census division a state belongs to, for display. */
 export const divisionOf = (state: string | null): string | null =>

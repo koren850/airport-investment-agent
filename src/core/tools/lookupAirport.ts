@@ -30,13 +30,15 @@ FROM airport a`;
 
 // Names people use that the LIKE search would get wrong.
 export const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
+/** The airport an alias stands for. Own keys only: "constructor" and "__proto__" are not aliases. */
+export const aliasOf = (text: string): string | undefined => { const k = text.toLowerCase(); return Object.hasOwn(ALIASES, k) ? ALIASES[k] : undefined; };
 
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
 const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");
 
 async function findAirports(data: DataStore, query: string, limit = 5): Promise<{ matches: AirportFacts[]; assumed?: string }> {
   const q = query.trim();
-  const code = ALIASES[q.toLowerCase()];
+  const code = aliasOf(q);
   const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [(code ?? q).toUpperCase()]);
   if (exact.length) return { matches: withRegion(exact), assumed: code ? `${q} taken as ${code}` : undefined };
   // Any other two-letter query is too vague to search by name.

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
+import { aliasOf, lookupAirport } from "../../src/core/tools/lookupAirport.js";
+import { statesOf } from "../../src/core/data/regions.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
@@ -40,5 +41,16 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
 
   it("% and _ inside a query are plain characters", async () => {
     await expect(lookup("San%Francisco")).rejects.toThrow(/no US commercial airport/);
+  });
+});
+
+describe("alias and region lookups ignore prototype keys", () => {
+  it("only own keys count", async () => {
+    for (const k of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(aliasOf(k)).toBeUndefined();
+      expect(statesOf(k)).toBeUndefined();
+    }
+    expect(aliasOf("LA")).toBe("LAX");
+    expect(statesOf("New England")).toContain("MA");
   });
 });

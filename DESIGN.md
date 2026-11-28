@@ -350,11 +350,13 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 | Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
 | Secrets | Model keys are Worker secrets. `.env` and `.dev.vars` are git-ignored. `gitleaks` is run by hand before a merge to main (it is not in CI) |
 
-**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in its own table of the D1 database. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says questions are logged. The write is best-effort (`waitUntil`), and requests refused by the gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by one admin email only (`#/admin`).
+**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in its own table of the D1 database. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says questions are logged. The write is best-effort (`waitUntil`), and requests refused by the gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by one admin email only (`#/admin`). Audit rows have no automatic retention yet; purge by hand with `npx wrangler d1 execute airport-agent --remote --command "DELETE FROM audit WHERE ts < datetime('now','-30 days')"` (check that `ts` format matches first). Next step: a scheduled 30-day purge.
 
 **Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). Per provider terms (Nov 2026), the paid Gemini tier is not used to improve products; Groq's free tier terms may differ. Voice input uses the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data only. In a regulated enterprise, the same code would run against a paid, no-training model endpoint inside the company's cloud.
 
-**Not built, on purpose:** a CSP, Turnstile, a daily per-user cap. Per-client rate limits do not stop rotation of addresses or accounts; the kill switch is the backstop.
+**Static headers:** `web/public/_headers` sets a CSP (`default-src 'self'`, no inline script), `nosniff`, `no-referrer`, `X-Frame-Options: DENY` and a Permissions-Policy that allows only the microphone.
+
+**Not built, on purpose:** Turnstile, a daily per-user cap. Per-client rate limits do not stop rotation of addresses or accounts; the kill switch is the backstop.
 
 ---
 

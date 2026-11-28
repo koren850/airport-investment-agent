@@ -114,7 +114,7 @@ interface Run {
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
-  known: string[]; // every value whose numbers the answer may use: the question, tool arguments, tool results
+  known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
   deadline: number; // the whole question must be done by then
   guardMode: "warn" | "block";
   lang: Lang;
@@ -192,7 +192,7 @@ async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { se
     const out = (await tool.run(parsed.data, { data: run.data })) as Record<string, unknown>;
     const { full: _full, ...forModel } = out;
     run.toolResults.push({ name: call.name, input: call.input, result: out });
-    run.known.push(...dataOnly(forModel), ...dataOnly(call.input)); // data values only; the tool's own arguments (a threshold, a year) are not inventions
+    run.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
     return result("ok", JSON.stringify(forModel));
   } catch (err) {
     const msg = err instanceof ToolError ? err.message : "internal error";

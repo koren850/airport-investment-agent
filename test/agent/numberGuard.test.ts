@@ -165,3 +165,10 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(bad("LAX handled 2050 flights")).toBe(false);
   });
 });
+
+describe("prototype keys are not scales", () => {
+  it("'constructor' and '__proto__' glued behind a number are plain suffixes", () => {
+    expect(checkAnswer("It has 5000 constructor and 7000 __proto__ gates.", new Set()).unverified).toHaveLength(2);
+    expect(checkAnswer("It has 5000constructor.", new Set([5000])).ok).toBe(true);
+  });
+});

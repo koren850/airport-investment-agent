@@ -129,3 +129,17 @@ describe("/api/me and /api/admin/audit", () => {
     expect((await handle(new Request("https://localhost/api/admin/audit"), env, ctxOf().ctx)).status).toBe(403);
   });
 });
+
+describe("missing model keys", () => {
+  it("returns a fixed message, never the provider error text", async () => {
+    const { env } = makeEnv();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await handle(ask("hello"), env, ctxOf().ctx, { providers: () => { throw new Error("GEMINI_API_KEY is not set"); } });
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { error: string; message: string };
+    expect(body).toEqual({ error: "keys_not_configured", message: "The model keys are not configured." });
+    expect(JSON.stringify(body)).not.toContain("GEMINI");
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
