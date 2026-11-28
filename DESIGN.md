@@ -21,7 +21,7 @@ spreadsheet. I assume this takes days, and the result is hard to repeat or to ch
 The decision I support is narrow: **where to spend due-diligence time.** The agent gives a shortlist of airports worth
 a closer look for terminal expansion. It does not make the investment decision and it does not estimate a return.
 
-Good looks like this: the analyst asks a question and gets a ranked, explained answer in seconds, with its sources.
+Good looks like this: the analyst asks a question and gets a ranked, explained answer in about ten seconds, with its sources.
 Every number in the answer can be traced to a tool result and a public file.
 
 Why an agent and not a dashboard:
@@ -43,7 +43,7 @@ Why an agent and not a dashboard:
 **Out of scope**
 
 - Other countries and contact details. The agent says so and does not guess.
-- Airside projects. An airport limited by its airfield or by a legal cap is flagged and marked down, and its verdict
+- Airside projects. An airport limited by its airfield or by law (a passenger cap or flight slots) is flagged and marked down, and its verdict
   says it is not a terminal play ([4.3](#43-constraint-multiplier-only-verified-facts-move-a-score)).
 - NPV, construction cost, gate counts, terminal area and non-airline revenue: not in public data
   ([8](#8-known-limits-and-next-steps)).
@@ -53,7 +53,7 @@ Why an agent and not a dashboard:
 - It is a screening score, not a financial return ([4](#4-scoring-methodology)).
 - The weights and cut-offs are my judgement, not backtested. The weights can be changed in the chat or with sliders on
   the page ([4.8](#48-sensitivity-to-the-weights-and-the-cut-offs)).
-- The data is a snapshot: FAA boardings and T-100 flights for CY2025, on-time data for the 12 months Oct 2025 to
+- The data is a snapshot: FAA boardings and T-100 flights for CY2025 (monthly T-100 figures to Aug 2026), on-time data for the 12 months Oct 2025 to
   Sep 2026, the FAA forecast issued in March 2026.
 
 **How uncertainty is communicated**
@@ -62,7 +62,7 @@ Why an agent and not a dashboard:
 - Each score has a range and a confidence figure. Confidence is data completeness, not the chance that the investment
   works; under 0.5 the airport is not ranked ([4.4](#44-confidence-and-range)).
 - The number guard: an answer with a figure that is not in this turn's tool results, the user's message or a short
-  reference list is not shown ([docs/number-guard.md](docs/number-guard.md)).
+  reference list is not shown (whole numbers up to 12 are not checked) ([docs/number-guard.md](docs/number-guard.md)).
 
 ## 3. Architecture
 
