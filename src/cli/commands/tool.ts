@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";
 
@@ -5,6 +6,8 @@ import type { DataStore } from "../../core/index.js";
 export async function toolCommand(tools: ToolDef[], data: DataStore, name: string, json: string): Promise<void> {
   const tool = tools.find((t) => t.name === name);
   if (!tool) throw new Error(`unknown tool "${name}". Tools: ${tools.map((t) => t.name).join(", ")}`);
-  const input = tool.schema.parse(JSON.parse(json));
+  const parsed = tool.schema.safeParse(JSON.parse(json));
+  if (!parsed.success) throw new Error(`Invalid input for ${name}:\n${z.prettifyError(parsed.error)}`);
+  const input = parsed.data;
   console.log(JSON.stringify(await tool.run(input, { data }), null, 2));
 }

@@ -1,5 +1,6 @@
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";
+import { WEIGHTS } from "../../core/scoring/config.js";
 
 interface ScoreTableRow {
   iata: string;
@@ -18,7 +19,16 @@ interface ScoreTableRow {
 export const signed = (n: number): string => `${n < 0 ? "-" : "+"}${Math.abs(n).toLocaleString("en-US")}`;
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 
-const WEIGHT_NAMES = ["growth", "pressure", "scale", "mix", "size"];
+const WEIGHT_NAMES = Object.keys(WEIGHTS);
+/** The command-line flag behind each field of the tool's input, for error messages. */
+const FLAG_OF: Record<string, string> = {
+  region: "--region",
+  state: "--state",
+  airports: "--airports",
+  minHub: "--min-hub",
+  sortBy: "--sort",
+  weights: "--weights",
+};
 
 /** "growth=0.4,mix=0.1" -> { growth: 0.4, mix: 0.1 }. Weights are re-scaled to sum 1 by the tool. A bad pair is an error with a readable message. */
 export function parseWeights(text?: string): Record<string, number> | undefined {
@@ -39,7 +49,7 @@ export function parseWeights(text?: string): Record<string, number> | undefined 
 /** airport score --region new-england | --state CA | --airports SNA,BOS [--min-hub S] [--sort enplanements] [--weights growth=0.4,...]: the ranking as a table, grouped by hub class. */
 export async function scoreCommand(tools: ToolDef[], data: DataStore, opts: Record<string, string | boolean | undefined>): Promise<void> {
   const tool = tools.find((t) => t.name === "score_airports")!;
-  const input = tool.schema.parse({
+  const parsed = tool.schema.safeParse({
     region: opts.region,
     state: opts.state,
     airports: (opts.airports as string | undefined)?.split(","),
@@ -47,7 +57,10 @@ export async function scoreCommand(tools: ToolDef[], data: DataStore, opts: Reco
     sortBy: opts.sort,
     weights: parseWeights(opts.weights as string | undefined),
   });
-  const out = (await tool.run(input, { data })) as { full: { rows: ScoreTableRow[]; minHub: string }; assumptions: string[] };
+  // one line per refused flag, named as it was typed: "--sort: Invalid option: ..."
+  if (!parsed.success)
+    throw new Error(parsed.error.issues.map((i) => `${FLAG_OF[String(i.path[0])] ?? i.path.join(".")}: ${i.message}`).join("\n"));
+  const out = (await tool.run(parsed.data, { data })) as { full: { rows: ScoreTableRow[]; minHub: string }; assumptions: string[] };
   for (const hub of Object.keys(HUBS)) {
     const rows = out.full.rows.filter((r) => r.hub === hub);
     if (!rows.length) continue;

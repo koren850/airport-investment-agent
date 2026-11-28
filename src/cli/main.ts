@@ -25,14 +25,16 @@ const [command, ...args] = positionals;
 const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../../data/serving.sqlite"));
 const tools = airportTools();
 
+/** The model chain of --model (or MODEL_CHAIN), built only for the commands that call a model. FAULT injects a failure for the fallback drill. */
+const providers = () =>
+  withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
+
 try {
   if (command === "ask" && args[0]) {
-    const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
-    await askCommand({ providers, tools, data }, args.join(" "), values.trace ?? false);
+    await askCommand({ providers: providers(), tools, data }, args.join(" "), values.trace ?? false);
   } else if (command === "chat") {
-    const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
     const rl = createInterface({ input: process.stdin, output: process.stderr, prompt: "> " });
-    await chatCommand({ providers, tools, data }, rl, values.trace ?? false, {
+    await chatCommand({ providers: providers(), tools, data }, rl, values.trace ?? false, {
       reply: console.log,
       info: console.error,
       ready: process.stdin.isTTY ? () => rl.prompt() : undefined,

@@ -1,6 +1,7 @@
 import { ask, formatEvent, type AskDeps, trimHistory, type ChatTurn } from "../../core/index.js";
 import { errorMessage } from "../../core/errorMessage.js";
 import { MAX_MESSAGE_CHARS } from "../../limits.js";
+import { costLine } from "./ask.js";
 
 /** airport chat: a REPL that keeps the conversation and sends it as `history`. One line per question, /exit to quit. */
 export async function chatCommand(
@@ -33,9 +34,7 @@ export async function chatCommand(
       continue;
     } // one bad turn does not end the session
     out.reply(r.reply);
-    out.info(
-      `\n[${r.provider}] ${r.steps} step(s), ${r.toolCalls.length} tool call(s), ${r.usage.inputTokens + r.usage.outputTokens} tokens, finish=${r.finish}, ${r.latencyMs} ms\n`,
-    );
+    out.info(`\n${costLine(r)}\n`);
     out.ready?.();
     history.push({ role: "user", content: message }, { role: "assistant", content: r.reply });
   }
