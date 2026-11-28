@@ -22,10 +22,13 @@ describe("judge", () => {
     expect((await judgeAnswer(judgeSaying("nope", reply([1, 1, 1, 1, 1])), { question: "q", answer: "a" })).total).toBe(5);
     await expect(judgeAnswer(judgeSaying("nope"), { question: "q", answer: "a" })).rejects.toThrow("judge_error");
   });
-  it("reads the calibration skeleton with 6 slots (4 real, 2 bad)", () => {
+  it("reads the calibration file: 6 real answers from the final run, each with a question, a reference and the model family", () => {
     const items = loadItems("evals/calibration.json");
     expect(items).toHaveLength(6);
-    expect(items.filter((i) => i.by === "hand")).toHaveLength(2);
+    for (const i of items) {
+      expect(["a", "b"]).toContain(i.by);
+      expect(i.question && i.reference && i.answer && !/PASTE/.test(i.answer + i.reference)).toBe(true);
+    }
   });
   it("waits on a 429 and asks again, without using up the bad-JSON retry", async () => {
     let n = 0;

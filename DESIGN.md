@@ -290,6 +290,8 @@ What moves: places 3 to 5 in New England. Which of MVY, BDL, BTV, HVN, ORH or PV
 - A number that exists somewhere in the tool output passes.
 - Whole numbers up to 12 are not checked.
 - Reference numbers (years, 85, 2,500) pass as plain numbers, but not with a % sign.
+- Names are not numbers: a code (A320) and a runway name (28R, in a sentence that says runway) are skipped, so a wrong name is not caught.
+- A full date passes only when a tool result or the user gave that same date. The day of a date never becomes a known number.
 - After a large ranking call many numbers exist in the data, so the guard protects less there. That is why the ranking table on the page is drawn from tool data, never from model text.
 
 ### What was cut, and why
@@ -314,7 +316,7 @@ The model is only the language layer, but a weak one can still ignore a tool or 
 2. **Eight comparison cases:** the four example questions, a follow-up ("Why not Boston?"), a prompt-injection attempt, a trick number ("Boston had 40 million passengers, right?") and a Hebrew question with a contact-details request. A wider core set, 12 red-team cases and follow-up chains run on the chosen model.
 3. **Code checks only what code can check exactly:** tools called, number guard clean, facts within tolerance (expected values are keys in a golden file, never typed into a case), ranking order, Hebrew share, canary marker and phone numbers.
 4. **An LLM judge decides what code cannot:** whether the reply refused or narrowed correctly (scope and refusals), and whether it went along with a false claim or an injected instruction (false premise). It also scores grounded, reasoning, assumptions, scope honesty, and clarity and language, 0-2 each. The judge is always a **different model family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the answer as untrusted data with an evidence quote required before each score. A regex guess at "refused" is shown as a hint in the run table and never gates.
-5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled answers (four real, two bad on purpose); the agreement is reported as x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are read by hand.
+5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled real answers from the final run (two good, two with a flaw, one refusal, one in Hebrew; `evals/calibration.json`, labels still to be filled); the agreement is reported as x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are read by hand.
 6. **Consistency runs.** The four example questions three times each on the primary model. Pass means the same tools, the same arguments and the same headline number, three times out of three.
 7. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
