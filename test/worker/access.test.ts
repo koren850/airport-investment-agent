@@ -279,6 +279,7 @@ describe("identify and the worker", () => {
     // a missing asset stays a 404 even when the address bar asks for it, and so does anything that is not a navigation
     for (const res of [
       await nav("/assets/index-missing.js"),
+      await nav("/"), // index.html missing: a redirect to "/" would loop
       await nav("/evals", { method: "POST" }),
       await nav("/evals", { headers: { accept: "*/*" } }),
       await nav("/evals", { headers: {} }),

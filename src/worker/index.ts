@@ -32,7 +32,11 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
   // A person who typed a page address (/evals: the pages are hash routes) is sent to the page instead of being shown that JSON.
   // Never under /assets/: a missing script or stylesheet must stay a 404.
   if (!pathname.startsWith("/api/")) {
-    const asPage = req.method === "GET" && (req.headers.get("accept") ?? "").includes("text/html") && !pathname.startsWith("/assets/");
+    const asPage =
+      req.method === "GET" &&
+      (req.headers.get("accept") ?? "").includes("text/html") &&
+      !pathname.startsWith("/assets/") &&
+      pathname !== "/"; // "/" here means index.html is missing: a 302 to "/" would loop
     if (!asPage) return json({ error: "not_found" }, 404);
     const view = PAGES[pathname.replace(/\/+$/, "")];
     return new Response(null, { status: 302, headers: { location: view ? `/#/${view}` : "/", "cache-control": "no-store" } });

@@ -515,7 +515,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .app-header-inner { padding: 6px var(--s-3); gap: var(--s-1); flex-wrap: nowrap; }
   .brand { min-width: 44px; min-height: 44px; justify-content: center; flex: none; }
   .brand-text, .user-email { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-  .app-nav { margin: 0; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; } /* 320 px with three links: the links scroll, the page does not */
+  .app-nav { margin: 0; min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; padding-block: 5px; } /* 320 px with three links: the links scroll, the page does not */
   .app-nav::-webkit-scrollbar { display: none; }
   .app-nav a { flex: none; }
   .app-nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 10px; }
