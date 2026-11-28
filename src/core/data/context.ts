@@ -70,10 +70,9 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "new main terminal started opening on 14 Aug 2024; the airport says it has double the capacity",
   },
   {
-    // A checkpoint is processing capacity, not gates: the Great Hall programme rebuilt the terminal's security and check-in space.
-    iata: "DEN", field: "projectYear", value: 2025, asOf: "2025-08",
+    // A note, not a projectYear: a checkpoint is processing capacity, not gates, so it is not what recent_project means (BOS: new gates). Shown as context, factor 1.
+    iata: "DEN", field: "note", value: "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; this is security processing capacity, not new gates, so it is not counted as a recent project", asOf: "2025-08",
     sourceUrl: "https://www.flydenver.com/press-release/den-celebrates-opening-of-east-security-checkpoint/", quality: "primary", verified: true,
-    note: "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; this is terminal processing capacity, not new gates",
   },
   {
     iata: "MCO", field: "projectYear", value: 2026, asOf: "2026-07",

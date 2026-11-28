@@ -275,7 +275,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.sensitivity.map((s) => s.sharePct)).toEqual([14.3, 10.1, 2.8]);
   });
 
-  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly thirteen airports", async () => {
+  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly twelve airports", async () => {
     const scores = (rs: ReturnType<typeof rankAirports>) =>
       Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
     const without = scores(rankAirports(await loadMetrics(data, [])));
@@ -295,11 +295,10 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const changed = Object.keys(live)
       .filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c]))
       .sort();
-    expect(changed).toEqual(["BOS", "DCA", "DEN", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SLC", "SNA"]);
+    expect(changed).toEqual(["BOS", "DCA", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SLC", "SNA"]);
     expect(Object.fromEntries(changed.map((c) => [c, [without[c]![0], live[c]![0]]]))).toEqual({
       BOS: [44, 31],
       DCA: [24, 18],
-      DEN: [73, 51],
       IAD: [64, 45],
       JFK: [62, 46],
       LGA: [36, 19],
@@ -363,7 +362,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const line = o.assumptions.find((a) => a.includes("hand-made list"))!;
     expect(line).toContain("a hand-made list of 15 airports");
     expect(line).toContain("17 of its 18 rows were checked against its primary source");
-    expect(line).toContain("Recent projects are known for 11 airports (BOS, LGA, SLC, MCI, PIT, PDX, DEN, MCO, IAD, ORF, BNA)");
+    expect(line).toContain("Recent projects are known for 10 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO, IAD, ORF, BNA)");
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {

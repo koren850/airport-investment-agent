@@ -22,7 +22,7 @@ was read at its `sourceUrl` on 28 Nov 2026). The one unverified row (BNA) is sho
 | MCI | recent project | new single terminal, 40 gates, opened 28 Feb 2023 | Kansas City Aviation Dept, news release |
 | PIT | recent project | new landside terminal opened 18 Nov 2025 | Blue Sky News, the airport's own news site |
 | PDX | recent project | new main terminal started opening 14 Aug 2024 | Port of Portland newsroom |
-| DEN | recent project | Great Hall: East Security Checkpoint (17 lanes) opened 5 Aug 2025, West in Feb 2024 | Denver International Airport, press release |
+| DEN | note (no factor) | Great Hall: East Security Checkpoint (17 lanes) opened 5 Aug 2025, West in Feb 2024; processing capacity, not gates | Denver International Airport, press release |
 | MCO | recent project | new wing of Terminal C opened (release of 1 Jul 2026); Terminal C itself opened in 2022 | Greater Orlando Aviation Authority, press release |
 | IAD | recent project | Concourse E, 14 new gates, in service from 10 Nov 2026 | Metropolitan Washington Airports Authority, news |
 | ORF | recent project | three-gate expansion of Concourse A opened (release of 17 Apr 2026) | Norfolk Airport Authority, press release |
@@ -31,8 +31,7 @@ was read at its `sourceUrl` on 28 Nov 2026). The one unverified row (BNA) is sho
 | SFO | note (no factor) | parallel runways 750 ft apart: about 45 arrivals an hour, about 36 in low visibility | SFO, runway constraints |
 | SFO | note (no factor) | Runway 1 Right closed from 30 Mar 2026, reopening expected by 29 Sep 2026; with a new FAA arrival procedure arrivals fell from a maximum of 54 to 36 an hour (45-48 expected after) | SFO press release, 16 Sep 2026 |
 
-So seed-list facts now move 13 scores: SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, DEN 73 to
-51, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
+So seed-list facts now move 12 scores: SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
 exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
 (`src/core/data/context.ts`), not in the database.
 
@@ -40,9 +39,10 @@ exactly this set, and another shows that the same rows marked unverified change 
 (2023 or later, today). The rows above come from a check of the large and medium hubs at the top of the national
 ranking, each on the airport's own site. Checked with nothing found that opened since 2022: RDU, SJU, DJT, IND, BOI,
 RIC, MIA (RSW and CHS could not be read on the airport's site, so they are unknown, not clear). SEA's C Concourse
-expansion (June 2026) added lounge and dining floors and no gates, so it is not counted; DEN's checkpoints are counted
-because they are processing capacity. Every other airport is **not checked**: the ranking says in one line that recent
-projects are known for 11 airports, so a missing flag is never read as "nothing opened".
+expansion (June 2026) added lounge and dining floors and no gates, so it is not counted. DEN's new security checkpoints
+(2024 and 2025) are processing capacity, not gates or a terminal, so they are a note with no factor and DEN stays at 73.
+Every other airport is **not checked**: the ranking says in one line that recent
+projects are known for 10 airports, so a missing flag is never read as "nothing opened".
 
 **The SNA cap is the one in force now.** The cap is stepped: 11.8M through 2025, then 12.2M for 2026-2030, or 12.5M only
 if 11.21M was served in 2021-2025 and mitigation conditions are met. A forward-looking screen should use the cap that
@@ -151,9 +151,9 @@ on growth and pressure is a stated thesis, not a fitted value.
 `config.ts`): the x0.70 flags and the x0.75 flags by a fifth either way, the two airside thresholds by a fifth, the
 verdict limits by 5 points. "Top 10" is the 65 large and medium hubs ranked together, the classes the flags act on.
 The New England top 3 never changes. The top 10 loses one member in two cases: at 4.8 NAS minutes DJT turns airside
-(SEA enters), and at 30% late ORD is no longer airside and enters (JAX leaves). The verdict limits change labels only:
-at 70 / 55 five of the top 10 (RSW, IND, BOI, RIC, MIA) read "Watchlist", and at 60 / 45 JAX reads "Strong candidate".
-At x0.84 nine flagged hubs leave "Capacity just added" or "airside"; at x0.90 JFK is no longer "constrained by law".
+(JAX enters), and at 30% late ORD is no longer airside and enters (MIA leaves). The verdict limits change labels only:
+at 70 / 55 five of the top 10 (RSW, IND, BOI, RIC, MIA) read "Watchlist"; at 60 / 45 no top-10 label changes.
+At x0.84 eight flagged hubs leave "Capacity just added" or "airside"; at x0.90 JFK is no longer "constrained by law".
 
 ## Why Bangor beats Boston
 

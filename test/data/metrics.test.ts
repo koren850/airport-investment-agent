@@ -102,9 +102,12 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(get(live, "SFO").nasPerArrOutsideEvent).toBeCloseTo(7.14, 2);
   });
 
-  it("recent projects: a terminal opened in the last 3 years reads 'Capacity just added' (DEN 73 to 51); a reported one (BNA) changes nothing", () => {
-    expect(scoreAirport(get(live, "DEN"))).toMatchObject({ score: 51, multiplier: 0.7, flags: ["recent_project"], rule: "recent_project", verdict: "Capacity just added" });
-    expect(scoreAirport(get(asReported, "DEN"))).toMatchObject({ score: 73, verdict: "Strong candidate", reported: ["recent_project"] });
+  it("recent projects: a terminal opened in the last 3 years reads 'Capacity just added' (MCO 66 to 46); a reported one (BNA) and a note (DEN) change nothing", () => {
+    expect(scoreAirport(get(live, "MCO"))).toMatchObject({ score: 46, multiplier: 0.7, flags: ["recent_project"], rule: "recent_project", verdict: "Capacity just added" });
+    expect(scoreAirport(get(asReported, "MCO"))).toMatchObject({ score: 66, verdict: "Strong candidate", reported: ["recent_project"] });
+    // DEN's new security checkpoints are a note: processing capacity, not gates
+    expect(scoreAirport(get(live, "DEN"))).toMatchObject({ score: 73, multiplier: 1, flags: [], verdict: "Strong candidate" });
+    expect(get(live, "DEN").notes!.join(" ")).toContain("not counted as a recent project");
     expect(scoreAirport(get(live, "BNA"))).toMatchObject({ score: 63, multiplier: 1, flags: ["recent_project"], reported: ["recent_project"] });
   });
 

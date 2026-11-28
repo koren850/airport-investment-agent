@@ -134,12 +134,12 @@ The multiplier is the product of every flag that applies.
 **Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list. A row not
 marked `verified` still produces a flag and text ("reported, not verified"), but its factor is **1.0**: an unchecked
 claim can inform the reader; it cannot move a ranking. Today the list has 18 rows on 15 airports, 17 of them verified
-against a primary source, and they move 13 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
-31, LGA 36 to 19, DCA 24 to 18, and eight more through `recent_project` alone: DEN 73 to 51, MCO 66 to 46, IAD 64 to
+against a primary source, and they move 12 scores (a test pins exactly this set): SNA 43 to 29, JFK 62 to 46, BOS 44 to
+31, LGA 36 to 19, DCA 24 to 18, and seven more through `recent_project` alone: MCO 66 to 46, IAD 64 to
 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. The airside thresholds are judgement, set
 after looking at the data. Rows, sources and thresholds: [docs/scoring.md](docs/scoring.md#seed-list).
 
-**Coverage is stated, not implied.** Recent projects are known for 11 airports (BOS, LGA, SLC, MCI, PIT, PDX, DEN, MCO,
+**Coverage is stated, not implied.** Recent projects are known for 10 airports (BOS, LGA, SLC, MCI, PIT, PDX, MCO,
 IAD, ORF, and BNA as "reported"): the large and medium hubs at the top of the national ranking were each checked on the
 airport's own site. No flag on any other airport means "not checked", not "nothing opened", and every ranking says so
 in one line with these counts.
@@ -244,24 +244,24 @@ airside thresholds by a fifth either way, the verdict limits by 5 points. The ta
 | Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |
 |---|---|---|---|---|---|---|
 | x0.70 flags (airside_delay, recent_project) | 0.56 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
-| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 9/65 |
+| x0.70 flags (airside_delay, recent_project) | 0.84 | 0/10 | 0/10 | 0/3 | 0/3 | 8/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.60 | 0/10 | 0/10 | 0/3 | 0/3 | 0/65 |
 | x0.75 flags (cap_near, slot_controlled) | 0.90 | 0/10 | 0/10 | 0/3 | 0/3 | 1/65 |
 | airside: NAS delay minutes per arrival | 4.8 | 1/10 | 1/10 | 0/3 | 0/3 | 3/65 |
 | airside: NAS delay minutes per arrival | 7.2 | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 20% | 0/10 | 0/10 | 0/3 | 0/3 | 2/65 |
 | airside: share of arrivals late | 30% | 1/10 | 0/10 | 0/3 | 0/3 | 4/65 |
-| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 1/10 | 0/3 | 0/3 | 9/65 |
+| verdict limits (Strong / Watchlist) | 60 / 45 | 0/10 | 0/10 | 0/3 | 0/3 | 9/65 |
 | verdict limits (Strong / Watchlist) | 70 / 55 | 0/10 | 5/10 | 0/3 | 0/3 | 13/65 |
 
-Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arrivals late, verdict limits 65 / 50; production weights. Top 10 = the 65 large and medium hubs ranked together (RDU, SJU, DJT, CHS, RSW, IND, BOI, RIC, MIA, JAX); NE top 3 = New England, all hub classes (BGR, PWM, MVY). replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.
+Base: x0.70 and x0.75 multipliers, airside test 6.0 NAS minutes and 25% of arrivals late, verdict limits 65 / 50; production weights. Top 10 = the 65 large and medium hubs ranked together (RDU, SJU, DEN, DJT, CHS, RSW, IND, BOI, RIC, MIA); NE top 3 = New England, all hub classes (BGR, PWM, MVY). replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.
 <!-- cutoffs:end -->
 
 **Stable:** the New England top 3 never changes, and no multiplier change touches the top 10, because none of its
 members carries a flag. **Moves:** the airside thresholds decide single airports at the edge (at 4.8 NAS minutes DJT
 turns airside and leaves the top 10; at 30% late ORD is no longer airside and enters it), and the verdict limits move
 labels, not order: at 70 / 55 five of the top 10 read "Watchlist" in place of "Strong candidate". Relaxing x0.70 to
-x0.84 lifts nine flagged hubs out of "Capacity just added" or "airside". So a verdict within 5 points of a limit, or an
+x0.84 lifts eight flagged hubs out of "Capacity just added" or "airside". So a verdict within 5 points of a limit, or an
 airside flag near a threshold, is a close call and should be read as one.
 
 **Why Bangor beats Boston.** Scores are percentiles within the hub class. BGR is second of the 254 non-hubs that have
@@ -358,9 +358,10 @@ switch is the backstop.
   row shows its place inside its hub class and its added boardings, and `prizeNote` states the size gap.
 - **Judgement, no backtest.** Weights, the airside thresholds and the multipliers are stated as judgement; 4.8 shows
   which results depend on them.
-- **Seed list is short:** 15 airports; recent projects are known for 11. Others may have caps, curfews or recent
-  projects the agent does not know, and it says so with these counts. What counts as "capacity" is a judgement: DEN's
-  new security checkpoints are counted (processing capacity), SEA's 2026 lounge and dining floors are not.
+- **Seed list is short:** 15 airports; recent projects are known for 10. Others may have caps, curfews or recent
+  projects the agent does not know, and it says so with these counts. What counts as "capacity" is a judgement: new
+  gates and new terminals are counted; DEN's new security checkpoints (processing capacity) and SEA's 2026 lounge and
+  dining floors are not, and DEN's are shown as a note.
 - **Proxies.** Unmet demand is an upper bound that includes weak demand, not only capacity. Delay data covers reporting
   carriers and cannot separate the runway from weather exactly; SFO's airside flag is not applied because it fails
   outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so regional partners hide some concentration.
