@@ -28,6 +28,9 @@ describe("progress lines", () => {
       "Checking demand signals at SFO",
     );
     expect(progressLine(tool("calculate", { a: 1, op: "add", b: 2 }), "en")).toBe("Calculating");
+    const five = { codes: ["LAX", "SNA", "SFO", "OAK", "SJC"] };
+    expect(progressLine(tool("get_delay_stats", {}, five), "en")).toBe("Checking delays at LAX, SNA, SFO and 2 more");
+    expect(progressLine(tool("get_delay_stats", {}, five), "he")).toBe("בודק עיכובים ב-LAX, SNA, SFO ועוד 2");
   });
 
   it("never shows what the model typed: a code in the input alone is not shown ('Looking up AIR' is impossible)", () => {

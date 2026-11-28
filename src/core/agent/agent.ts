@@ -360,14 +360,11 @@ async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: bo
   }
 }
 
-/** The airports a tool result is about (up to 3 codes), for the progress line. Read from the result the database gave, never from what the model typed. */
+/** The airports a tool result is about, for the progress line. Read from the result the database gave, never from what the model typed. */
 function codesOf(out: Record<string, unknown> = {}): string[] {
   const about = (out.matches ?? out.airports ?? [out]) as { iata?: unknown; airport?: unknown }[];
   if (!Array.isArray(about)) return [];
-  return about
-    .map((a) => a?.iata ?? a?.airport)
-    .filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{3}$/.test(c))
-    .slice(0, 3);
+  return about.map((a) => a?.iata ?? a?.airport).filter((c): c is string => typeof c === "string" && /^[A-Z0-9]{3}$/.test(c));
 }
 
 /** Writes one finished tool call into the run: the call list, the trace, and (when it worked) the evidence the answer may quote. */

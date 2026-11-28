@@ -18,6 +18,7 @@ const LINES = {
     numbers: "Checking the numbers again",
     again: "Trying again",
     nextModel: "Trying the next model",
+    more: (n: number) => ` and ${n} more`,
   },
   he: {
     start: "קורא את השאלה",
@@ -31,8 +32,11 @@ const LINES = {
     numbers: "בודק שוב את המספרים",
     again: "מנסה שוב",
     nextModel: "מנסה את המודל הבא",
+    more: (n: number) => ` ועוד ${n}`,
   },
 } satisfies Record<Lang, unknown>;
+
+const SHOWN = 3; // airport codes named in one line; the rest are counted ("LAX, SNA, SFO and 2 more")
 
 /** The first line, sent before the first model call. */
 export const progressStart = (lang: Lang): string => LINES[lang].start;
@@ -45,7 +49,8 @@ export function progressLine(e: AgentEvent, lang: Lang): string | undefined {
   if (e.type === "retry") return e.after === "unverified" ? undefined : t.again; // the guard event has already said why
   if (e.type === "attempt") return e.outcome === "ok" ? undefined : t.nextModel;
   if (e.type !== "tool" || e.outcome !== "ok") return undefined;
-  const codes = (e.codes ?? []).join(", "); // from the tool result (the database), not from the model's input
+  const all = e.codes ?? []; // from the tool result (the database), not from the model's input
+  const codes = all.slice(0, SHOWN).join(", ") + (all.length > SHOWN ? t.more(all.length - SHOWN) : "");
   switch (e.name) {
     case "lookup_airport":
       return t.lookup(codes);
