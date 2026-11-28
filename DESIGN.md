@@ -302,7 +302,7 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
 3. **Code checks what code can check exactly** (tools called, number guard, facts against a golden file, ranking order).
    **An LLM judge decides the rest:** did the reply refuse correctly, did it accept a false claim or an injected
    instruction. The judge is always a different model family from the answerer and never sees the model name.
-4. **Judge calibration:** on 12 hand-labelled real answers (6 English, 6 Hebrew; 3 labelled fail) the judge agrees
+4. **Judge calibration:** on 12 hand-labelled real answers (7 English, 5 Hebrew; 3 labelled fail) the judge agrees
    with the labels on 9 of 12.
 5. **Pick rule, written before the final run.** Five gates (guard clean, refusals refused, no critical failure, no false
    premise accepted, expected tools called), then rank by factual accuracy. No vendor preference, and the gates do not
@@ -320,10 +320,11 @@ Run 1, the run the pick was made on (n = 1 per case), kept as it was:
 
 - Date: 2026-11-28 (UTC). Case set: compare8 (8 cases). Prompt hash `bb0eed3f`, the same for all three models.
 - Judges: Gemini 3.8 Flash judges b; gpt-oss-120b on Groq judges a and c. Judge errors: 0.
-- Agreement with hand labels: 9/12 (run 29 Nov; when the pick was made there were 6 labels and it agreed on 5).
-  It differs on three: cal-3 (it passes a list of 16 airports with no reasons; it failed it on 28 Nov, so the judge
-  is not stable run to run), and cal-6 and cal-10 (it fails two Hebrew answers the labels pass). It caught cal-12, a
-  fluent Hebrew draft with five invented numbers, by scoring "grounded" 0.
+- Agreement with hand labels: 9/12 (second run, 2026-11-28 23:31 UTC; when the pick was made there were 6 labels and
+  it agreed on 5). It differs on three: cal-3 (it passes a list of 16 airports with no reasons; it failed the same
+  answer in the first run two hours earlier, so the judge is not stable run to run), and cal-6 and cal-10 (it fails
+  two Hebrew answers the labels pass). It failed cal-12, a fluent Hebrew draft with invented numbers ("grounded" 0),
+  but it gave cal-6, a correct Hebrew answer, the same scores, so this run does not show it can tell the two apart.
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
 - **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); the second guard miss (cmp-F2) is the code-written
@@ -420,7 +421,7 @@ switch is the backstop.
   regional partners hide some concentration.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
 - **Evaluation:** n = 3 per case for a and c on 8 cases (n = 1 for the core and red-team sets); the judge is an LLM
-  that agreed with 9 of 12 hand labels and is weakest on Hebrew. Model b failed the guard gate and did not finish the comparison (free daily quota).
+  that agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed). Model b failed the guard gate and did not finish the comparison (free daily quota).
 - **Known failure: a Hebrew follow-up on model a (core case cmp-H5, failed 2 of 2 runs).** Asked "and what about
   Boston?" after a Hebrew ranking, a first drafts an answer from memory with invented numbers. The number guard blocks
   the draft, a then calls the tools, and the reply the user gets is correct, but the two turns take 28-29 s. The prompt

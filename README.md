@@ -102,7 +102,7 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 - **The number guard checks the value only,** not the unit or the sign, and a number that happens to exist in the tool
   output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
-- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 9 of 12 hand labels (weakest on Hebrew).
+- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed).
 
 The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
 [docs/number-guard.md](docs/number-guard.md).

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { judgeAnswer, loadItems } from "../../evals/judge.js";
 import { buildJudgePrompt } from "../../prompts/judge.js";
@@ -43,6 +44,8 @@ describe("judge", () => {
     const items = loadItems("evals/calibration.json");
     expect(items).toHaveLength(12);
     expect(new Set(items.map((i) => i.id)).size).toBe(12);
+    // a label added without a judge rerun leaves the published agreement stale
+    expect(JSON.parse(readFileSync("evals/results/final/calibration.json", "utf8")).of).toBe(items.filter((i) => i.label).length);
     for (const i of items) {
       expect(typeof i.label?.pass).toBe("boolean");
       expect(["a", "b"]).toContain(i.by);

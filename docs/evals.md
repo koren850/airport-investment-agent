@@ -26,7 +26,7 @@ by measurement.
    family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the
    answer as untrusted data with an evidence quote required before each score.
 5. **Judge calibration.** The judge was run on 12 hand-labelled real answers (`evals/calibration.json`): good answers,
-   answers with a flaw, refusals, 6 in Hebrew, and one Hebrew draft with invented numbers that the guard blocked. It
+   answers with a flaw, refusals, 5 in Hebrew, and one Hebrew draft with invented numbers that the guard blocked. It
    agrees with the labels on 9 of 12; it fails two Hebrew answers the labels pass (cal-6, cal-10) and passes one list
    with no reasons (cal-3).
 6. **Pick rule, written before the final run:**
@@ -59,10 +59,11 @@ This table is the record of the pre-registered run and is not rewritten by the r
 
 - Date: 2026-11-28 (UTC). Case set: compare8 (8 cases). Prompt hash `bb0eed3f`, the same for all three models.
 - Judges: Gemini 3.8 Flash judges b; gpt-oss-120b on Groq judges a and c. Judge errors: 0.
-- Agreement with hand labels: 9/12 (run 29 Nov; when the pick was made there were 6 labels and it agreed on 5).
-  It differs on three: cal-3 (it passes a list of 16 airports with no reasons; it failed it on 28 Nov, so the judge
-  is not stable run to run), and cal-6 and cal-10 (it fails two Hebrew answers the labels pass). It caught cal-12, a
-  fluent Hebrew draft with five invented numbers, by scoring "grounded" 0.
+- Agreement with hand labels: 9/12 (second run, 2026-11-28 23:31 UTC; when the pick was made there were 6 labels and
+  it agreed on 5). It differs on three: cal-3 (it passes a list of 16 airports with no reasons; it failed the same
+  answer in the first run two hours earlier, so the judge is not stable run to run), and cal-6 and cal-10 (it fails
+  two Hebrew answers the labels pass). It failed cal-12, a fluent Hebrew draft with invented numbers ("grounded" 0),
+  but it gave cal-6, a correct Hebrew answer, the same scores, so this run does not show it can tell the two apart.
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
 - **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); the second guard miss (cmp-F2) is the code-written
