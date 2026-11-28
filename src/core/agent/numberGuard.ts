@@ -15,9 +15,8 @@ const UNIT = "%|(?:[kKmM]|bn|BN|Bn|[bB]|[xX]|min)\\b|\\s[KMB]\\b|\\s?(?:million|
 const NUMBER = new RegExp(`(?<![A-Za-z\\d.,]|[A-Za-z]-)(\\d[\\d,]*(?:\\.\\d+)?)(${UNIT})?(?![A-Za-z\\d])`, "gu");
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 }; // x and min are plain
 
-// Years: an integer 1990-2040 is skipped only when a year word stands right before it ("in 2025", "CY 2025", "ב-2025").
-// Anything else ("LAX handled 2050 flights") is a normal number and must come from a tool. A deliberate, simple tolerance.
-const YEAR_WORD = /(?:\b(?:in|since|by|from|until|through|to|during|before|after|vs|and|between|FY|CY|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|with|than|for|of|on|at|per)\.?|[(\-–—/]|ב-?|מ-?|עד|מאז)\s*$/i;
+// Years: a whole number 1990-2040 is read as a year and skipped ("2019 levels", "in 2025", "ב-2025").
+// Known tolerance: "2030 flights" would pass. Anything outside the range ("2050 flights") must come from a tool.
 
 // Scale words in the tool descriptions, not data: "15 minutes late", "a score out of 100". Only without a unit,
 // so "15% cancelled" and "100% late" are still checked.
@@ -25,9 +24,9 @@ const DEFINITION_NUMBERS = new Set([15, 100]);
 
 const stripCommas = (s: string) => s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 
-// Keys that hold prose for the reader (assumptions, notes, caveats, links). A number inside them is not a data value,
-// so it must not make a model's number look verified.
-const PROSE_KEYS = new Set(["assumptions", "sources", "notes", "caveat", "url", "source", "assumed"]);
+// Keys that hold method text or links (assumptions, caveats, sources). A number inside them is not a data value,
+// so it must not make a model's number look verified. Notes and context ARE data: "12.5M passenger cap" is a fact the tool returned.
+const PROSE_KEYS = new Set(["assumptions", "sources", "caveat", "url", "source", "assumed"]);
 
 /** The values of a tool result as text: no field names (del15Pct is not the number 15) and no prose fields. */
 export function dataOnly(result: unknown): string {
@@ -45,7 +44,11 @@ export function dataOnly(result: unknown): string {
 /** All numbers in the given texts (tool data, tool inputs, the user's question), as positive values. */
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
-  for (const t of texts) for (const m of stripCommas(t).matchAll(/\d+(?:\.\d+)?/g)) found.add(Number(m[0]));
+  for (const t of texts)
+    for (const m of stripCommas(t).matchAll(/(\d+(?:\.\d+)?)\s?(million|billion|thousand|[KMB]\b)?/g)) {
+      found.add(Number(m[1]));
+      if (m[2]) found.add(Number(m[1]) * (SCALE[m[2].toLowerCase()] ?? 1)); // "12.5M" in a note also counts as 12,500,000
+    }
   return found;
 }
 
@@ -56,7 +59,7 @@ export function checkAnswer(answer: string, known: Set<number>): GuardResult {
     const written = m[1]!.replace(/,$/, "");
     const unit = m[2]?.trim();
     const whole = /^\d+$/.test(written) && !unit;
-    const isYear = whole && Number(written) >= 1990 && Number(written) <= 2040 && YEAR_WORD.test(text.slice(Math.max(0, m.index - 12), m.index));
+    const isYear = whole && Number(written) >= 1990 && Number(written) <= 2040;
     const isSmall = whole && (Number(written) <= SMALL_COUNT || DEFINITION_NUMBERS.has(Number(written)));
     if (isYear || isSmall) continue;
     if (!isDerivable(written, unit, known)) unverified.push(m[0].trim());

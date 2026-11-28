@@ -56,9 +56,14 @@ describe("number guard", () => {
 });
 
 describe("number guard: units, years and prose fields", () => {
-  it("dataOnly drops assumptions, sources and notes", () => {
-    const text = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["curfew 2200"] });
-    expect([...collectNumbers([text])]).toEqual([1234]);
+  it("dataOnly drops assumptions and sources but keeps notes (facts the tool returned)", () => {
+    const text = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["cap 12.5M passengers"] });
+    expect([...collectNumbers([text])].sort((a, b) => a - b)).toEqual([12.5, 1234, 12_500_000]);
+  });
+
+  it("years 1990-2040 are skipped; a year-like count outside that range is checked", () => {
+    expect(unverified("traffic is below 2019 levels")).toEqual([]);
+    expect(unverified("LAX handled 2050 flights")).toEqual(["2050"]);
   });
 
   it("a number glued to a unit is checked: 45min, 30k, 1.5x, $12m", () => {
