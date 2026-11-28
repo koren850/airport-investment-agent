@@ -34,7 +34,7 @@ const merge = (row: RankedRow, r: ScoreResult): RankedRow => ({
   subs: r.subs,
 });
 
-/** The sorts a score_airports result can come in. "growth2019" (fastest growing since 2019) is sorted by the tool, not by rankAirports. */
+/** The sorts a score_airports result can come in. "growth2019" (fastest growing since 2019) lands with PR #52, where the tool sorts it itself, not rankAirports. */
 export type PageSort = Sort | "growth2019";
 
 /**
@@ -58,7 +58,7 @@ export function rerank(
     NOW_YEAR,
     sortBy === "growth2019" ? "score" : sortBy,
   );
-  // As the tool does: a stable sort, so equal or missing growth keeps the score order, and missing growth goes last.
+  // The same sort as the tool's in PR #52: stable, so equal or missing growth keeps the score order, and missing growth goes last.
   const growth = (r: ScoreResult) => byIata.get(r.iata)?.metrics?.cagr19 ?? -Infinity;
   if (sortBy === "growth2019") ranked.sort((a, b) => growth(b) - growth(a));
   const inClass = national && classRanks(rankAirports(national, w));

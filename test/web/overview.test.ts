@@ -3,7 +3,17 @@ import { buildOverview, readOverview, serialise } from "../../scripts/build-over
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
-import { askAbout, fillQuestion, loadOverview, overviewRows, topPerClass } from "../../web/src/national.js";
+import {
+  askAbout,
+  fillQuestion,
+  forgetNational,
+  loadOverview,
+  nationalData,
+  nationalNow,
+  overviewRows,
+  placeInTable,
+  topPerClass,
+} from "../../web/src/national.js";
 import { rerank } from "../../web/src/rerank.js";
 import type { RankedRow } from "../../web/src/types.js";
 import { join } from "node:path";
@@ -63,6 +73,44 @@ describe("rank within the hub class", () => {
   it("without the national metrics the place is left out, never counted inside the region", async () => {
     const { full } = await regional({ region: "new-england" });
     for (const r of rerank(full.rows, { ...WEIGHTS, growth: 0.5 })) expect([r.classRank, r.classSize]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("the national file, loaded once for the page", () => {
+  const file = { airports: [] };
+  const loader = (fails: number) => {
+    let calls = 0;
+    const load = async () => {
+      if (++calls <= fails) throw new Error("down");
+      return file;
+    };
+    return { load, calls: () => calls };
+  };
+  it("is fetched once, and is then at hand without waiting", async () => {
+    forgetNational();
+    const l = loader(0);
+    expect(nationalNow()).toBeUndefined();
+    await nationalData(l.load);
+    await nationalData(l.load);
+    expect([l.calls(), nationalNow()]).toEqual([1, file]);
+  });
+  it("a failed load is tried once more", async () => {
+    forgetNational();
+    const l = loader(1);
+    expect(await nationalData(l.load)).toBe(file);
+    expect(l.calls()).toBe(2);
+  });
+  it("two failures are reported, nothing is kept, and the next call starts again", async () => {
+    forgetNational();
+    const l = loader(2);
+    await expect(nationalData(l.load)).rejects.toThrow("down");
+    expect(nationalNow()).toBeUndefined();
+    expect(await nationalData(l.load)).toBe(file);
+    forgetNational();
+  });
+  it("without it a table counts inside itself, each class from 1", () => {
+    const ranks = placeInTable([row("AAA", "L"), row("BBB", "M"), row("CCC", "L"), row("EEE", "M"), row("FFF", "L")]);
+    expect([...ranks.values()]).toEqual([1, 1, 2, 2, 3]);
   });
 });
 

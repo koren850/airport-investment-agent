@@ -382,7 +382,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
     linear-gradient(to left, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 100% 0 / 10px 100% no-repeat scroll;
 }
 .hub-table { table-layout: fixed; width: 100%; min-width: 800px; font-size: var(--t-sm); }
-.hub-table .rank-col { width: 44px; } .hub-table .score-col { width: 116px; } .hub-table .verdict-col { width: 158px; }
+.hub-table .rank-col { width: 52px; } .hub-table .score-col { width: 116px; } .hub-table .verdict-col { width: 158px; }
 .hub-table .range-col { width: 76px; } .hub-table .conf-col { width: 104px; } .hub-table .added-col { width: 132px; }
 .hub-table caption { text-align: start; font-weight: 650; font-size: var(--t-sm); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); color: var(--text); }
 .hub-table td, .hub-table th { padding: 7px var(--s-3); text-align: start; vertical-align: top; }
@@ -393,7 +393,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .hub-table tbody tr + tr > td { border-top: 1px solid var(--border); }
 .hub-table tr.is-selected > td { background: var(--accent-tint); }
 .hub-table tr.row { scroll-margin: 90px 0 220px; }
-.hub-table .rank { color: var(--text-3); }
+.hub-table .rank { color: var(--text-3); white-space: nowrap; overflow-wrap: normal; } /* "254" stays on one line */
 .hub-table .name { color: var(--text-2); }
 .score { display: flex; align-items: center; gap: var(--s-2); }
 .score-val { min-width: 2.2em; text-align: end; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -505,8 +505,10 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   /* Range and Confidence give way so Verdict sits next to Score; the rest scrolls. */
   .hub-table { min-width: 540px; }
   /* #, Airport, Score and Verdict together (300 px) fit a 375 px phone; added boardings and flags scroll. */
-  .hub-table .rank-col { width: 32px; } .hub-table .airport-col { width: 88px; } .hub-table .score-col { width: 44px; } .hub-table .verdict-col { width: 136px; } .hub-table .added-col { width: 118px; }
+  .hub-table .rank-col { width: 38px; } .hub-table .airport-col { width: 88px; } .hub-table .score-col { width: 42px; } .hub-table .verdict-col { width: 132px; } .hub-table .added-col { width: 118px; }
   .hub-table th { font-size: 11px; letter-spacing: 0; }
+  /* The caption is as wide as the box, not as the (wider) table, so a long one wraps instead of running out of sight. */
+  .hub-table caption { position: sticky; inset-inline-start: 0; width: 100cqw; }
   .hub-table .name { display: block; }
   .hub-table .opt { display: none; }
   .score .bar { display: none; }

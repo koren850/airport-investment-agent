@@ -4,7 +4,7 @@ import type { AirportMetrics } from "../../src/core/scoring/score";
 import { Breakdown } from "./Breakdown";
 import { dirFor, type Labels, type Lang, labelsFor } from "./labels";
 import { groupOf } from "./mapGroups";
-import { HUB_ORDER, nationalData } from "./national";
+import { HUB_ORDER, nationalData, nationalNow, placeInTable } from "./national";
 import { hasSummary, rerank } from "./rerank";
 import type { RankedRow, ScoreFull } from "./types";
 import { UsMap } from "./UsMap";
@@ -118,8 +118,9 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
   const canRerank = serverRows.every((r) => r.metrics);
   const changed = (Object.keys(weights) as (keyof Weights)[]).some((k) => weights[k] !== serverWeights[k]);
   // The place inside the hub class is national. At the server's weights it comes with the rows; at other weights it is computed
-  // from the metrics of every hub airport (the overview file, already loaded by the landing page), and blank until those are here.
-  const [national, setNational] = useState<AirportMetrics[]>();
+  // from the metrics of every hub airport (the overview file: the landing page has loaded it, so it is here on the first slider move).
+  // Without that file the table counts inside itself, and its caption no longer says "nationally".
+  const [national, setNational] = useState<AirportMetrics[] | undefined>(() => nationalNow()?.airports.map((a) => a.metrics));
   useEffect(() => {
     if (!changed || national) return;
     let live = true;
@@ -134,6 +135,8 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
     () => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights, national) : serverRows),
     [serverRows, weights, sortBy, serverWeights, canRerank, changed, national],
   );
+  const nationalRank = !changed || national !== undefined;
+  const inTable = useMemo(() => placeInTable(rows), [rows]);
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
   return (
     <div dir={dirFor(lang)} className="ranking">
@@ -172,7 +175,8 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                 <col />
               </colgroup>
               <caption>
-                {t.hubs[hub]} <small className="caption-note">{t.classNote(group.length, group.find((r) => r.classSize)?.classSize)}</small>
+                {t.hubs[hub]}{" "}
+                <small className="caption-note">{t.classNote(group.length, nationalRank, group.find((r) => r.classSize)?.classSize)}</small>
               </caption>
               <thead>
                 <tr>
@@ -181,7 +185,7 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                       key={h}
                       scope="col"
                       className={cls(opt && "opt", numeric && "num")}
-                      {...(h === "#" ? { title: t.rankTitle, "aria-label": t.rankTitle } : {})}
+                      {...(h === "#" ? { title: t.rankTitle(nationalRank), "aria-label": t.rankTitle(nationalRank) } : {})}
                     >
                       {h}
                     </th>
@@ -193,7 +197,7 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
                   <Fragment key={r.iata}>
                     <tr id={`${uid}-${r.iata}`} className={cls("row", r.iata === selected && "is-selected")}>
                       <td className="num rank" title={r.classRank && r.classSize ? t.rankOf(r.classRank, r.classSize) : undefined}>
-                        {r.classRank}
+                        {nationalRank ? r.classRank : inTable.get(r.iata)}
                       </td>
                       <td>
                         {canRerank ? (

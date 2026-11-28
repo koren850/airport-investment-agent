@@ -77,12 +77,34 @@ const isData = (x: unknown): x is OverviewData =>
   (x as OverviewData).airports.every((a) => typeof a?.iata === "string" && a.metrics);
 
 let shared: Promise<OverviewData> | undefined;
-/** The overview file, fetched once for the page: the landing page draws it, and a re-ranked answer needs it for the national place in the class. A failed load is tried again next time. */
-export const nationalData = (): Promise<OverviewData> =>
-  (shared ??= loadOverview().catch((e: unknown) => {
-    shared = undefined;
-    throw e;
-  }));
+let loaded: OverviewData | undefined;
+/**
+ * The overview file, fetched once for the page: the landing page draws it, and a re-ranked answer needs it for the national place in the class.
+ * A failed load is tried once more straight away; if that fails too the caller is told, and the next call starts again.
+ */
+export const nationalData = (load: () => Promise<OverviewData> = loadOverview): Promise<OverviewData> =>
+  (shared ??= load()
+    .catch(() => load())
+    .then(
+      (data) => (loaded = data),
+      (e: unknown) => {
+        shared = undefined;
+        throw e;
+      },
+    ));
+/** The overview file if it is already here, without waiting: so a table can use it in the same render. */
+export const nationalNow = (): OverviewData | undefined => loaded;
+/** For tests: forget the loaded file. */
+export const forgetNational = () => {
+  shared = undefined;
+  loaded = undefined;
+};
+
+/** Place of each row among the rows of its own hub class, in the order given (1 = first): what a table can say when the national place is not known. */
+export function placeInTable(rows: Pick<RankedRow, "iata" | "hub">[]): Map<string, number> {
+  const seen: Record<string, number> = {};
+  return new Map(rows.map((r) => [r.iata, (seen[r.hub] = (seen[r.hub] ?? 0) + 1)]));
+}
 
 /** Reads /overview.json. A missing file is answered with index.html (the SPA fallback, status 200), so check the type and the shape, not only the status. */
 export async function loadOverview(fetchFn: typeof fetch = fetch): Promise<OverviewData> {

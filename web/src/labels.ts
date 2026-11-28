@@ -35,10 +35,11 @@ const EN = {
   // ranking: tiles, tables
   na: "n/a",
   hubs: { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" } as Record<string, string>,
-  classNote: (n: number, size?: number) =>
-    `${n} ${n === 1 ? "airport" : "airports"}, ranked within this class nationally${size ? ` (of ${size})` : ""}`,
+  /** `national` is false when the national place is not known: the table then counts inside itself and must not say "nationally". */
+  classNote: (n: number, national: boolean, size?: number) =>
+    `${n} ${n === 1 ? "airport" : "airports"}, ranked within this class${national ? ` nationally${size ? ` (of ${size})` : ""}` : ""}`,
   rankOf: (rank: number, size: number) => `${rank} of ${size} in this hub class, nationally`,
-  rankTitle: "National rank within the hub class",
+  rankTitle: (national: boolean): string => (national ? "National rank within the hub class" : "Rank within the hub class, in this table"),
   colAirport: "Airport",
   colScore: "Score",
   colVerdict: "Verdict",
@@ -167,9 +168,10 @@ const HE: Labels = {
 
   na: "אין נתון",
   hubs: { L: "שדות מרכזיים גדולים", M: "שדות מרכזיים בינוניים", S: "שדות מרכזיים קטנים", N: "שדות שאינם מרכזיים" },
-  classNote: (n, size) => `${n === 1 ? "שדה אחד" : `${n} שדות`}, דירוג ארצי בתוך הקטגוריה${size ? ` (מתוך ${size})` : ""}`,
+  classNote: (n, national, size) =>
+    `${n === 1 ? "שדה אחד" : `${n} שדות`}, ${national ? `דירוג ארצי בתוך הקטגוריה${size ? ` (מתוך ${size})` : ""}` : "דירוג בתוך הקטגוריה"}`,
   rankOf: (rank, size) => `${rank} מתוך ${size} בקטגוריית הגודל, בדירוג ארצי`,
-  rankTitle: "דירוג ארצי בתוך קטגוריית הגודל",
+  rankTitle: (national) => (national ? "דירוג ארצי בתוך קטגוריית הגודל" : "דירוג בתוך קטגוריית הגודל, בטבלה זו"),
   colAirport: "שדה תעופה",
   colScore: "ציון",
   colVerdict: "הערכה",
