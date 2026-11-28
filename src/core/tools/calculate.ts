@@ -24,11 +24,11 @@ const MAX_RESULT = 1e15; // above this a double no longer holds every whole numb
 export const calculate = defineTool({
   name: "calculate",
   description:
-    "Arithmetic on two numbers. op is one of: add (a + b); subtract (a - b); multiply (a x b); divide (a / b); " +
-    "share = what percent a is of b, the answer is a percent ('what share of 400 is 100' is a = 100, b = 400 -> 25); " +
-    "percent_of = a percent of the amount b, the answer is an amount ('25% of 400' is a = 25, b = 400 -> 100); never use percent_of for a share; " +
+    "Arithmetic on two numbers, a and b. op: add, subtract, multiply, divide; " +
+    "share = what percent a is of b ('what share of 400 is 100': a = 100, b = 400 -> 25); " +
+    "percent_of = a percent of the amount b ('25% of 400': a = 25, b = 400 -> 100; never for a share); " +
     "percent_change = the change from a to b, in percent; " +
-    "add_percent = a plus b percent ('20% more than a' is b = 20, '20% less' is b = -20). " +
+    "add_percent = a plus b percent ('20% less' is b = -20). " +
     "For the share of one airport in a total of several, first add the others up, then call share with that total as b. " +
     "a and b must be numbers from the user's question or from an earlier tool result in this turn: look the numbers up first, then calculate in the next step.",
   schema: z.object({ a: z.number(), op: z.enum(Object.keys(OPS) as [Op, ...Op[]]), b: z.number() }).strict(),

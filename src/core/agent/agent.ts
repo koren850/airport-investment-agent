@@ -80,7 +80,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     onEvent,
   };
   const specs = deps.tools.map(toSpec);
-  const system = buildSystemPrompt();
+  const system = buildSystemPrompt(lang); // a Hebrew question also gets the Hebrew terms
   const attempts: string[] = [];
 
   const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched

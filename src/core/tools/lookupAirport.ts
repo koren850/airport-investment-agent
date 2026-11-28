@@ -134,12 +134,11 @@ async function sourceMeta(data: DataStore, source: string) {
 export const lookupAirport = defineTool({
   name: "lookup_airport",
   description:
-    "Find a US airport by IATA code (e.g. 'SFO'), name, city or 'city state' ('Portland Maine'). Returns location, state, region, FAA hub class, " +
-    "FAA enplanements (boardings) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, rounded, an estimate: use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. Use it to resolve names like 'Santa Ana' to codes. " +
-    "Four metro areas return all their airports: Bay Area (SFO, OAK, SJC), New York (JFK, LGA, EWR), Washington DC (DCA, IAD, BWI), Chicago (ORD, MDW).",
-  schema: z
-    .object({ query: z.string().min(2).max(80).describe("IATA code, airport name, city, 'city state' or one of the four metro areas") })
-    .strict(),
+    "Find a US airport by IATA code ('SFO'), name, city or 'city state' ('Portland Maine'); it resolves names like 'Santa Ana' to codes. " +
+    "Returns state, region, FAA hub class, boardings (FAA enplanements) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, an estimate: " +
+    "use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. " +
+    "A metro area (Bay Area, New York, Washington DC, Chicago) returns all its airports.",
+  schema: z.object({ query: z.string().min(2).max(80) }).strict(),
   async run({ query }, { data }) {
     const { matches, assumed } = await findAirports(data, query);
     if (!matches.length) throw new ToolError(`no US commercial airport matches "${query}"`);

@@ -98,7 +98,7 @@ async function sources(data: DataStore, ...tables: [string, string?][]): Promise
 }
 
 // ---- inputs -----------------------------------------------------------------------------------------
-const code = z.string().trim().min(2).max(4).describe("IATA code like 'SFO' (or a name like 'LA' that maps to one airport)");
+const code = z.string().trim().min(2).max(4).describe("IATA code ('SFO'), or a name that means one airport ('LA')");
 const codes = (max: number) => z.array(code).min(1).max(max);
 
 /** "LA" -> LAX (said out loud); anything that is not 3 letters/digits is refused before it gets near SQL. */
@@ -227,17 +227,20 @@ function rowsForModel<R extends { hub: string; type: string }>(rows: R[], nation
 export const scoreAirports = defineTool({
   name: "score_airports",
   description:
-    "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights applied, in whole percents). " +
-    "A score compares an airport with its own hub class only: each row has classRank of classSize (national place in the class), topByClass lists the best of each class when classes are mixed, and prizeNote sets the leader's added boardings next to the largest in the list. " +
-    "Each row also has growthSince2019PctPerYear (boardings 2019-2025, compound, per year), loadFactorPct (2025) and departuresDelayedPct (15+ minutes late, last 12 months): filter or compare the rows on these yourself. " +
+    "Rank US hub airports as terminal-investment candidates: each row has a score 0-100 with a range, a confidence, a verdict, flags and added boardings to 2035. " +
+    "A score compares an airport with its own hub class only (classRank of classSize); mixed results carry topByClass (the best of each class) and prizeNote (the leader's added boardings next to the largest in the list). " +
+    "Rows also have growth since 2019, load factor and the share of departures delayed: filter or compare the rows on these yourself. " +
     "Filter by region, state (2 letters) or airports[] (max 10). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), " +
-    "'southeast', 'west coast', 'pacific northwest', or one of four metro areas ('Bay Area', 'New York', 'Washington DC', 'Chicago': their airports); the result says which states or airports were used. " +
-    "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity, or every airport when 30 or fewer match (minHub 'L': all large hubs). " +
-    "sortBy: 'enplanements' lists the busiest airports, 'growth2019' the fastest growing since 2019 (past growth), 'addedEnplanements' the largest forecast added boardings to 2035 (a forecast, not past growth); these return the first rows in that order (15 nationwide, 30 with a filter). weights overrides growth/pressure/scale/mix/size as shares of 1 (defaults: " +
-    `${Object.entries(WEIGHTS)
+    "'southeast', 'west coast', 'pacific northwest', or a metro area ('Bay Area', 'New York', 'Washington DC', 'Chicago'); the result says which states or airports were used, " +
+    "and `scope` how many airports are shown out of how many. " +
+    "With a filter it returns every airport (up to 30). With no filter it ranks the nation, small hubs and larger: the top 5 of each hub class " +
+    "plus every airport that is not a terminal opportunity, or every airport when 30 or fewer match (minHub 'L': all large hubs). " +
+    "sortBy: 'enplanements' = the busiest, 'growth2019' = the fastest growing since 2019 (past growth), 'addedEnplanements' = the largest forecast added boardings to 2035 (a forecast, not past growth); " +
+    "these return the first 15 rows nationwide, 30 with a filter. " +
+    `weights: shares of 1 (defaults ${Object.entries(WEIGHTS)
       .map(([k, x]) => `${k} ${x}`)
-      .join(", ")}; 'growth twice as heavily' is twice its default share): ` +
-    " a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
+      .join(", ")}; 'growth twice as heavily' is twice its default share). ` +
+    "A share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest; the result's weightsPct are the shares applied.",
   schema: z
     .object({
       region: z.string().trim().max(40).optional(),
@@ -390,9 +393,9 @@ export const scoreAirports = defineTool({
 export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
-    `Delay and congestion for 1-10 airports over the last 12 months (${OTP_WINDOW_LABEL}): share of flights 15+ min late, cancellations, taxi-out, ` +
-    "NAS delay minutes per arrival, a congestion index (indexOutOf100: 0-100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale) with its components, and `context`: hand-made notes (caps, curfews, slots, projects), each marked verified or reported, listed separately. " +
-    "`ties` names airports whose delay rates are too close to rank; `temporaryEvent` appears when a known one-off event (a runway closure) inflates the window. Not for one month.",
+    `Delay and congestion for 1-10 airports over the last 12 months (${OTP_WINDOW_LABEL}; not for one month): flights 15+ min late, cancellations, taxi-out, ` +
+    "NAS delay minutes per arrival, a congestion index (indexOutOf100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale), " +
+    "`context` notes (caps, curfews, slots, projects; each verified or reported), `ties` (delay rates too close to rank) and `temporaryEvent` (a known one-off event, like a runway closure, inflates the window).",
   schema: z.object({ airports: codes(10) }).strict(),
   async run({ airports }, { data }) {
     const notes: string[] = [];
@@ -430,8 +433,8 @@ export const getDelayStats = defineTool({
 export const getRouteMix = defineTool({
   name: "get_route_mix",
   description:
-    `Share of an airport's scheduled passenger departures that are long-haul. Default: ${LONG_HAUL_MI} miles or more, ${DATA_YEAR}, domestic + international. ` +
-    "Always returns 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share over all flight classes (withCargoSharePct: adds all-cargo and charter passenger flights), and top long-haul destinations.",
+    `Long-haul share of an airport's scheduled passenger departures (default: ${LONG_HAUL_MI} miles or more, ${DATA_YEAR}, domestic + international). ` +
+    "Also returns the 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share with all-cargo and charter flights included, and the top long-haul destinations.",
   schema: z
     .object({
       airport: code,
@@ -471,7 +474,7 @@ export const getUnmetDemandProxies = defineTool({
   name: "get_unmet_demand_proxies",
   description:
     "Evidence for unmet demand at one airport: gap to its size-class peers since 2019 (an upper bound), load factor and months of 85%+ full planes, " +
-    "flights and seats vs 2019 (percent change), and arrival delays by month, plus the flags that may explain it. Demand cannot be observed, so this gives a range, never one number.",
+    "flights and seats vs 2019, arrival delays by month, and the flags that may explain it. Demand cannot be observed, so this gives a range, never one number.",
   schema: z.object({ airport: code }).strict(),
   async run({ airport }, { data }) {
     const notes: string[] = [];
