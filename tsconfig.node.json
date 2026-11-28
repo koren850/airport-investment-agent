@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src/cli", "etl", "evals", "scripts", "test"]
+  "include": ["src/cli", "etl", "evals", "scripts", "test", "worker-configuration.d.ts"]
 }
