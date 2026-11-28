@@ -81,6 +81,24 @@ export function dataOnly(result: unknown): string[] {
   return values;
 }
 
+/**
+ * Digits in any script become 0-9 before anything is read: fullwidth "４３" (NFKC), Arabic-Indic "٤٣", Devanagari; Arabic % and separators too.
+ * Unicode decimal digits come in runs of ten in order, so the value is the distance from the start of the run, modulo 10.
+ * Other numeric signs (superscripts, subscripts, fractions, circled numbers) get a space in front first, so "21¹" reads as 21 and 1, not 211.
+ * Applied to the answer, the tool data, the user's message and links alike, so both sides of the comparison are written the same way.
+ * Known limits: a zero-width space inside a number splits it into two numbers, and CJK numerals (二十一) are not digits and are not read.
+ */
+function asciiDigits(text: string): string {
+  const isDigit = (cp: number) => /\p{Nd}/u.test(String.fromCodePoint(cp));
+  return text.replace(/\p{No}/gu, " $&").normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
+    const cp = d.codePointAt(0)!;
+    if (cp < 128) return d;
+    let zero = cp;
+    while (isDigit(zero - 1)) zero--;
+    return String((cp - zero) % 10);
+  });
+}
+
 // A link: http(s)://... or a bare www. host, up to whitespace or a closing ) ] > " '. Sentence punctuation and markdown marks (* _ ` ~) at the end are not part of it.
 const URL = /(?:https?:\/\/|www\.)[^\s)\]>"']+/gi;
 const linksIn = (text: string): { url: string; start: number }[] =>
@@ -88,7 +106,7 @@ const linksIn = (text: string): { url: string; start: number }[] =>
 
 /** Every link in a tool result or a message, prose fields (sources, url) included: these are the links an answer may quote. */
 export function collectUrls(value: unknown, into = new Set<string>()): Set<string> {
-  if (typeof value === "string") for (const l of linksIn(value)) into.add(l.url);
+  if (typeof value === "string") for (const l of linksIn(asciiDigits(value))) into.add(l.url);
   else if (Array.isArray(value)) value.forEach((v) => collectUrls(v, into));
   else if (value && typeof value === "object") Object.values(value).forEach((v) => collectUrls(v, into));
   return into;
@@ -98,26 +116,11 @@ export function collectUrls(value: unknown, into = new Set<string>()): Set<strin
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
   for (const t of texts)
-    for (const n of numbersIn(t.replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
+    for (const n of numbersIn(asciiDigits(t).replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
       found.add(Number(n.written.replace(/,/g, "")));
       found.add(n.value);
     }
   return found;
-}
-
-/**
- * Digits in any script become 0-9, so a number cannot slip past the digit pattern: fullwidth "４３" (NFKC), Arabic-Indic "٤٣", Devanagari.
- * Unicode decimal digits come in runs of ten in order, so the value is the distance from the start of the run. Arabic % and separators too.
- */
-function asciiDigits(text: string): string {
-  const isDigit = (cp: number) => /\p{Nd}/u.test(String.fromCodePoint(cp));
-  return text.normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
-    const cp = d.codePointAt(0)!;
-    if (cp < 128) return d;
-    let zero = cp;
-    while (cp - zero < 9 && isDigit(zero - 1)) zero--;
-    return String(cp - zero);
-  });
 }
 
 /** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */

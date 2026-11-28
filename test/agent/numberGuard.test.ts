@@ -189,6 +189,29 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("BOS had ٥٬٦١٢٬٠٨٨ boardings.")).toEqual([]);
   });
 
+  it("non-ASCII digits in the user's message or the tool data are known numbers; links are compared after the same normalisation", () => {
+    const seen = collectNumbers(["compare with ٣٥٫٥٪ and ４３ flights", JSON.stringify({ n: "७७" })]);
+    expect([seen.has(35.5), seen.has(43), seen.has(77)]).toEqual([true, true, true]);
+    expect(checkAnswer("35.5% and 43 flights, 77 routes", seen).unverified).toEqual([]);
+    expect(checkAnswer("٣٥٫٥٪", seen).unverified).toEqual([]);
+    const urls = collectUrls({ sources: [{ url: "https://e.org/data/１９８７.zip" }] });
+    expect([...urls]).toEqual(["https://e.org/data/1987.zip"]);
+    expect(checkAnswer("https://e.org/data/1987.zip and https://e.org/data/１９８７.zip", known, urls).unverified).toEqual([]);
+  });
+
+  it("superscripts, fractions and circled numbers do not glue onto the digits next to them", () => {
+    expect(unverified("a rate of 21¹, see the note; 21%¹ of departures")).toEqual([]); // 21 (20.99 rounded) and a footnote 1, not 211
+    expect(unverified("about 3½ hours")).toEqual([]); // 3, 1, 2: small counts
+    expect(unverified("10² routes")).toEqual([]); // 10 and 2, not 102
+    expect(unverified("airport ⑬ on the list")).toEqual(["13"]); // a circled 13 is the number 13, and it is not in the data
+    expect(unverified("35⁵% late")).toEqual(["35"]); // 35 is checked on its own
+  });
+
+  it("a long run of digit blocks still maps each digit to 0-9", () => {
+    expect(unverified("𝟛𝟝.𝟝% and ３５.５%")).toEqual(["35.5%", "35.5%"]); // mathematical digits (NFKC) and fullwidth
+    expect(unverified("߃߅.߅%")).toEqual(["35.5%"]); // NKo
+  });
+
   it("an exact 1 in the data is not 100%; a real fraction and a real 100 still are", () => {
     const pct = (a: string, ...xs: number[]) => checkAnswer(a, new Set(xs)).ok;
     expect(pct("100% of flights", 1)).toBe(false);
