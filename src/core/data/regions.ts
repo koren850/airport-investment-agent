@@ -1,5 +1,5 @@
 // US Census divisions (state lists) and the four Census regions built from them. Data only.
-export const DIVISIONS: Record<string, string[]> = {
+const DIVISIONS: Record<string, string[]> = {
   "new-england": ["CT", "ME", "MA", "NH", "RI", "VT"],
   "middle-atlantic": ["NJ", "NY", "PA"],
   "east-north-central": ["IL", "IN", "MI", "OH", "WI"],
@@ -22,7 +22,7 @@ export const REGIONS: Record<string, string[]> = {
 };
 
 /** "New England", "new_england" and "new-england" all mean the same region. */
-export const regionKey = (text: string) => text.trim().toLowerCase().replace(/[\s_]+/g, "-");
+const regionKey = (text: string) => text.trim().toLowerCase().replace(/[\s_]+/g, "-");
 
 export const statesOf = (region: string): string[] | undefined => REGIONS[regionKey(region)];
 

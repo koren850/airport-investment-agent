@@ -11,7 +11,7 @@ const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US")
 const cell = { padding: "2px 8px", textAlign: "left" } as const;
 
 // Everything here comes from the score_airports tool result, never from the model's text.
-export function Dashboard({ rows }: { rows: Row[] }) {
+function Dashboard({ rows }: { rows: Row[] }) {
   const strong = rows.filter((r) => r.verdict === "Strong candidate");
   const tiles: [string, string][] = [
     ["Airports ranked", num(rows.length)],

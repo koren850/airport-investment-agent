@@ -2,7 +2,7 @@ import { detectLang, fixedReply, type AgentEvent, type AskResult, type Lang } fr
 
 // What /api/ask sends back: the answer plus everything the page draws from (never from the model's words).
 export interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
-export interface Attempt { model: string; ms: number; tokens: number; outcome: string } // no provider error detail: that stays in the server log
+interface Attempt { model: string; ms: number; tokens: number; outcome: string } // no provider error detail: that stays in the server log
 
 export function buildResponse(message: string, r: AskResult, events: AgentEvent[]) {
   const attempts: Attempt[] = events.flatMap((e) =>

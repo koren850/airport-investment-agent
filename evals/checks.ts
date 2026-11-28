@@ -35,7 +35,7 @@ const WORD_SCALE: Record<string, number> = { thousand: 1e3, אלף: 1e3, million
 const LETTER_SCALE: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9 }; // upper case; a lower-case m counts only when glued to the digits ("21m")
 
 /** A curly quote is a straight quote for every regex below. */
-export const plain = (text: string): string => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+const plain = (text: string): string => text.replace(/[\u2018\u2019\u02bc]/g, "'");
 
 export interface NumberMention {
   value: number;
@@ -44,7 +44,7 @@ export interface NumberMention {
 }
 
 /** Every number in a text, with its position. "21.0 million" -> 21000000 (tol 50000), "21,021,153" -> 21021153, "14.3%" -> 14.3. */
-export function numberMentions(text: string): NumberMention[] {
+function numberMentions(text: string): NumberMention[] {
   const out: NumberMention[] = [];
   for (const m of text.matchAll(/(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(\s?)(\p{L}+)?/gu)) {
     const digits = m[1]!.replace(/,/g, "");

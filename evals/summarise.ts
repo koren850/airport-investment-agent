@@ -10,17 +10,17 @@ export function mostCommon(values: string[]): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
 }
 
-export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-export const round1 = (x: number) => Math.round(x * 10) / 10;
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const round1 = (x: number) => Math.round(x * 10) / 10;
 /** The true middle: the average of the two middle values when there is an even number. */
-export function median(xs: number[]): number {
+function median(xs: number[]): number {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length >> 1;
   return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
-export function frac(rows: Row[], check: keyof Row["checks"]): Frac | null {
+function frac(rows: Row[], check: keyof Row["checks"]): Frac | null {
   const have = rows.filter((r) => r.checks[check] !== undefined);
   return have.length ? { ok: have.filter((r) => r.checks[check]).length, of: have.length } : null;
 }

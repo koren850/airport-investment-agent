@@ -14,9 +14,9 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 export const UA = "Mozilla/5.0 (compatible; airport-agent/0.1)";
-export const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
 export const RAW_DIR = join(APP_DIR, "data/raw");
-export const DB_PATH = join(APP_DIR, "data/snapshot.sqlite");
+const DB_PATH = join(APP_DIR, "data/snapshot.sqlite");
 mkdirSync(RAW_DIR, { recursive: true });
 
 export function log(...a: unknown[]) {

@@ -36,7 +36,7 @@ export const SEED_CONTEXT: ContextRow[] = [
   },
 ];
 
-export const ROW_TEXT = (r: ContextRow) => `${r.iata} ${r.field}: ${r.note ?? r.value} (${r.verified ? "verified" : "reported, not verified"}, ${r.sourceUrl})`;
+const ROW_TEXT = (r: ContextRow) => `${r.iata} ${r.field}: ${r.note ?? r.value} (${r.verified ? "verified" : "reported, not verified"}, ${r.sourceUrl})`;
 
 /** Facts for one airport, and which of them are not verified. Notes carry no fact. */
 export function factsFor(rows: ContextRow[], iata: string): { facts: Facts; unverified: (keyof Facts)[]; notes: string[] } {

@@ -34,7 +34,7 @@ export const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "sant
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
 const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");
 
-export async function findAirports(data: DataStore, query: string, limit = 5): Promise<{ matches: AirportFacts[]; assumed?: string }> {
+async function findAirports(data: DataStore, query: string, limit = 5): Promise<{ matches: AirportFacts[]; assumed?: string }> {
   const q = query.trim();
   const code = ALIASES[q.toLowerCase()];
   const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [(code ?? q).toUpperCase()]);

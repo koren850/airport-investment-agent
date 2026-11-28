@@ -4,7 +4,7 @@ import type { DataStore } from "../data/store.js";
 
 // Every tool is read-only: fixed SQL, typed input (zod, checked BEFORE the tool runs), and a result that carries its sources.
 
-export interface ToolContext {
+interface ToolContext {
   data: DataStore;
 }
 

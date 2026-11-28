@@ -4,7 +4,7 @@ import { percentile } from "./score.js";
 
 // Delay statistics (E1) and a congestion index. Operational only: legal limits are shown next to it, never mixed in.
 
-export interface DirStats { flights: number; cancelPct: number; del15Pct: number; avgDelayMin: number | null; avgTaxiMin: number | null; nasMinPerFlight: number | null }
+interface DirStats { flights: number; cancelPct: number; del15Pct: number; avgDelayMin: number | null; avgTaxiMin: number | null; nasMinPerFlight: number | null }
 export interface DelayStats { airport: string; window: string; months: number; dep?: DirStats; arr?: DirStats }
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

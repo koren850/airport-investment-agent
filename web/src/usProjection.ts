@@ -36,7 +36,7 @@ function albers({ parallel1, parallel2, lon0, lat0 }: Conic) {
 }
 
 /** Scale and offset that fit projected points with these extents into a box, centred and keeping the shape. */
-export function fitToBox(ext: { x0: number; x1: number; y0: number; y1: number }, box: Box) {
+function fitToBox(ext: { x0: number; x1: number; y0: number; y1: number }, box: Box) {
   const k = Math.min(box.w / (ext.x1 - ext.x0), box.h / (ext.y1 - ext.y0));
   return { k, ox: box.x + (box.w - k * (ext.x1 - ext.x0)) / 2 - k * ext.x0, oy: box.y + (box.h - k * (ext.y1 - ext.y0)) / 2 - k * ext.y0 };
 }

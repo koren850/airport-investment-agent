@@ -46,4 +46,4 @@ export function currentUtterance<T>() {
 
 export const speechLangOf = (lang: "he" | "en"): SpeechLang => (lang === "he" ? "he-IL" : "en-US");
 
-export const NO_HEBREW_NOTE = "No Hebrew voice is installed in this browser, so the answer is read with a default voice and may sound wrong. Add a Hebrew voice in the system speech settings.";
+const NO_HEBREW_NOTE = "No Hebrew voice is installed in this browser, so the answer is read with a default voice and may sound wrong. Add a Hebrew voice in the system speech settings.";
