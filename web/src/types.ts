@@ -14,7 +14,7 @@ export interface Row {
   verdict: string;
   flags: string[];
   addedBoardingsTo2035?: number;
-  type?: "terminal" | "airside" | "constrained-by-law";
+  type?: OpportunityType;
   lat?: number;
   lon?: number;
   reported?: string[];
