@@ -3,8 +3,8 @@
 ## What this is
 
 - A chat agent for analysts at a US airport-modernisation investor. It answers questions such as "Which airports in New England are strong candidates for terminal expansion?" in English or Hebrew, by text or voice.
-- **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure that is not in this turn's tool results.
-- Every answer states its time window, definitions, assumptions and what the data cannot show.
+- **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure whose value is not in this turn's tool results, the user's own message, or a short reference list.
+- Every tool result carries its time window, definitions and assumptions, and the page shows them under the answer.
 - Live: https://airport-agent.example.workers.dev (behind Cloudflare Access: enter your email and the one-time code you receive).
 - **Start with [DESIGN.md](DESIGN.md)**: scoring methodology, architecture, key trade-offs, model evaluation, security.
 
@@ -12,8 +12,7 @@
 
 - **Planned and specified by the author:** the scoring spec (inputs, weights, constraint multipliers, verdict rules), the architecture, the model and eval method, and the security model.
 - **Code generated with AI coding agents** working to that spec, in small pull requests.
-- **Every PR was reviewed by an independent AI reviewer and by the author.** Tests and evals gate every merge.
-- the author owns the repository and can explain every file.
+- **Every PR was reviewed by an independent AI reviewer and by the author.** Typecheck, tests and the mock eval (`npm run check`) run before every merge.
 
 ## Run
 
@@ -58,8 +57,7 @@ npm run evals:publish                 # newest results -> web/public/evals/summa
 
 ## Data
 
-`data/snapshot.sqlite` is built once by the fetch scripts (slow hosts, 40-100 KB/s) and read at runtime
-(read-only). 
+The fetch scripts build `data/snapshot.sqlite` once (slow hosts, 40-100 KB/s); it is a build-time input and is not in git. The build scripts reduce it to `data/serving.sqlite` (in git), which the CLI reads at runtime (read-only) and which is loaded into D1 for the Worker.
 
 ```bash
 npm run data:fetch   # every source: OurAirports, FAA enplanements + TAF, BTS Socrata, T-100, On-Time (slow)
@@ -87,9 +85,9 @@ T-100 `class`: F scheduled passenger, L non-scheduled passenger, G/P cargo. Pass
   token (RS256, audience, issuer, expiry) on every `/api/*` route except `GET`/`HEAD /api/health`. It fails closed: with
   `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` empty every call is 403. For local dev put `ACCESS_DISABLED=true` in `.dev.vars` (see
   `.dev.vars.example`); it is honoured only for requests to `localhost` / `127.0.0.1`.
-- **Logging.** Questions are stored with the reviewer's email for this demo review, in the D1 table `audit` (question cut to 1000
+- **Logging.** Questions are stored with the signed-in email, in the D1 table `audit` (question cut to 1000
   characters, language, model, latency, outcome, steps, tool names). Only the new message is logged, not the earlier turns of the conversation. Nothing else is stored: no answers, no IP
-  address. The page footer says so: "Access is restricted. Questions are logged for this demo review." Worker logs
+  address. The page footer says questions are logged. The write is best-effort and refused requests are not logged. Worker logs
   (`console`) never contain message text.
 - `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover the last 7 days).
 - Apply the table once: `npx wrangler d1 migrations apply airport-agent --remote`.
@@ -110,14 +108,18 @@ npm run live:check -- --max 1   # confirm
 ```
 src/limits.ts           every limit in one file
 src/core/               runtime-neutral TypeScript: no node: import, no process (test/unit/neutral.test.ts)
-  agent/                ask() loop + fallback, tool definitions, audit log, number guard (stub)
-  llm/                  provider interface, mock model, makeProviders (MODEL_CHAIN)
-  tools/                lookup_airport + the tool list
-  scoring/              score, congestion, long-haul (stubs)
-  data/store.ts         DataStore { all(sql, params) }
-src/cli/                Node only: main.ts (ask, tool), nodeStore.ts (node:sqlite)
-prompts/                system prompt
+  agent/                ask() loop + fallback, tool definitions, trace, number guard
+  llm/                  provider interface, mock model, OpenAI-compatible adapter, makeProviders (MODEL_CHAIN)
+  tools/                the 5 tools (lookup_airport, score_airports, get_delay_stats, get_route_mix, get_unmet_demand_proxies)
+  scoring/              score, congestion, long-haul, unmet-demand proxies, config (every weight and threshold)
+  data/                 DataStore { all(sql, params) }, metrics loader, regions, seed list
+src/cli/                Node only: ask, tool, score (ranking table), nodeStore.ts (node:sqlite)
+src/worker/             Cloudflare Worker: gate, Access check, audit log, D1 store, /api routes
+web/                    React page: chat, ranking table, US map, score breakdown, voice, #/evals, #/admin
+migrations/             D1 migrations (audit table)
+prompts/                system prompt (8 rules) and judge prompt
 etl/fetch/              build-time download scripts -> data/snapshot.sqlite
-evals/                  scenario runner + cases
+etl/build-*.ts          snapshot -> data/serving.sqlite (percentiles computed here)
+evals/                  eval runner, checks, judge, compare, cases
 test/                   vitest
 ```

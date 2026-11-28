@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Airport Investment Intelligence Agent (home assignment)",
+  "description": "Airport Investment Intelligence Agent",
   "scripts": {
     "airport": "tsx --env-file-if-exists=.env src/cli/main.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",

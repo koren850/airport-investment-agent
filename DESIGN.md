@@ -28,7 +28,7 @@ Outline to fill in:
 - In scope: US airports with scheduled service, passenger terminals, FAA/BTS public data, the four sample questions.
 - Out of scope: other countries, airside/runway projects (flagged, not ranked), NPV, construction cost, gate counts.
 - Key assumptions (screening score, not a financial return; weights are judgement, not backtested; data dates).
-- How the agent communicates uncertainty (every answer states window, definition, assumptions, and what the data cannot show).
+- How the agent communicates uncertainty (every tool result carries its window and assumptions, and the page shows them under the answer).
 
 ---
 
@@ -71,29 +71,29 @@ The core only needs a `DataStore { all(sql, params) }`. Node and D1 each impleme
 ### Data flow: ETL, serving.sqlite, D1
 
 1. **Fetch scripts** (`etl/fetch`) download the public sources once. The hosts are slow, so this is a build step, never a request-time step.
-2. **Build scripts** reduce the snapshot to a small serving database (about 63,000 rows). One row per hub airport (402) holds the scoring inputs and their **percentiles, already computed**.
-3. **serving.sqlite is committed** and dumped to SQL, then loaded into D1. The Worker never writes to it.
+2. **Build scripts** reduce the snapshot to a small serving database (about 67,700 rows). One row per hub airport (402) holds the scoring inputs and their **percentiles, already computed**.
+3. **serving.sqlite is committed** and dumped to SQL, then loaded into D1. The agent's tools only read it. The Worker's one write is the audit row, in its own table of the same D1 database.
 4. Every tool result carries its sources (name, URL, "data through" date), so each answer can cite the dataset and its age.
 
 ### Same scoring in the browser
 
-The page imports the same pure scoring code as the Worker and the CLI. Moving a weight slider re-ranks the airports instantly in the browser, with no server call. The result matches what the tool returns for the same weights, which is a visible proof that the score is deterministic and does not depend on the model. A US map shows the ranking geographically. Replies can be read aloud (Hebrew and English) with the browser's own speech synthesis; microphone input uses the browser's speech recognition.
+The page imports the same pure scoring code as the Worker and the CLI. Moving a weight slider re-ranks the airports instantly in the browser, with no server call. The result matches what the tool returns for the same weights, which shows that the score is deterministic and does not depend on the model. A US map shows the ranking geographically. Replies can be read aloud (Hebrew and English) with the browser's own speech synthesis; microphone input uses the browser's speech recognition.
 
 Two extra pages: `#/evals` ("How it was tested") shows the model comparison, judge results and red-team table from the last run, and `#/admin` shows the audit log to the admin email only.
 
-### Why the Worker is stateless
+### Why the Worker keeps no conversation state
 
-The browser sends the last few turns with each question. The Worker trims them (8 turns, character cap) and keeps nothing between requests. Reasons:
+The browser sends the last few turns with each question. The Worker trims them (8 turns, character cap) and keeps no conversation between requests. (An isolate does keep a model cooldown after a 429 and a cache of the static tables; neither holds user data.) Reasons:
 
 - No session store to secure, expire or leak.
 - Any request can land on any isolate, so scaling and failure recovery need no design.
 - A model failure can restart the same turn on the next model with a clean slate.
 
-The cost: the model cannot "remember" a number from an earlier turn. The prompt says so, and every follow-up calls the tools again. The number guard checks only this turn's tool results, so a remembered number would be blocked anyway.
+The cost: the model cannot "remember" a number from an earlier turn. The prompt says so, and every follow-up calls the tools again. The number guard accepts a figure only if its value appears in this turn's tool results, the user's own message, or a short reference list, so a remembered number would be blocked anyway.
 
 ### Access
 
-The site is private. Cloudflare Access sits in front of the whole origin and asks for an email one-time code. The Worker also verifies the signed Access token on every API route, so a request that skips the edge still gets a 403. See section 7.
+The site is private. Anonymous visitors are stopped by Cloudflare Access (an email one-time code), which is configured outside the repository. The Worker also verifies the signed Access token itself on every API route and fails closed, so a request that skips the edge still gets a 403. `/api/health` is deliberately open and returns only `{ok, demo}`. Routes: `POST /api/ask`, `GET /api/me`, `GET /api/admin/audit` (admin only), `GET /api/health`. See section 7.
 
 ---
 
@@ -123,12 +123,12 @@ Weights: demand and need are the thesis (60 together); the rest is risk and deli
 
 ### 4.2 Percentile within the FAA hub class
 
-Each input becomes a 0-100 **percentile among airports of the same FAA hub class** (large 30, medium 35, small 79, non-hub 258), nationally.
+Each input becomes a 0-100 **percentile among airports of the same FAA hub class** (large 30, medium 35, small 79, non-hub 258), nationally. Peers are counted per input: an input that is missing for an airport is not ranked, and an airport that is missing it is not counted.
 
 - **Mid-rank:** `100 x (below + 0.5 x equal) / n`. Ties count half. Robust to outliers: one airport growing 57% a year does not flatten everyone else, as min-max would.
 - **Same class only:** a 0.4M-boarding airport must not be compared with Boston.
 - **Minimum 5 peers:** with fewer, the input counts as missing. A percentile of three values means nothing.
-- **Small base:** under 50,000 boardings, growth rates are noise, so they are dropped **before** ranking and the airport gets a `small_base` flag.
+- **Small base:** under 50,000 boardings, the two historical growth rates (2019 and 2023 bases) are noise, so they are dropped **before** ranking and the airport gets a `small_base` flag. The FAA forecast growth stays.
 - **Computed at build time.** The runtime only does weighted sums over stored percentiles. Custom weights still work and the Worker stays far under its CPU limit.
 
 ### 4.3 Constraint multiplier: only verified facts move a score
@@ -144,11 +144,15 @@ A high-growth airport can still be a bad terminal play: the airfield may be the 
 | `recent_project` | capacity opened in the last 3 years | 0.70 | Seed list |
 | `short_runway` | longest runway under 6,000 ft (large and medium hubs) | 0.85 | Data |
 | `curfew` | night curfew | 0.90 | Seed list |
-| `carrier_concentration` | one airline over 60% of seats | 0.90 | Data |
+| `carrier_concentration` | one airline over 60% of seats (hubs only, not non-hubs) | 0.90 | Data |
 | `seasonal` | peak month 2x an average month | 0.90 | Data |
 | `cargo_hub`, `small_base` | informational | 1.00 | Data |
 
-**Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made list. Each row has a `verified` field. An unverified row still produces a flag and text ("reported, not verified"), but its factor is **1.0**. An unchecked claim can inform the reader; it cannot move a ranking. The agent also says that an airport missing from the list may still have such a limit.
+**Verified facts only.** Caps, curfews, slots and recent projects come from a small hand-made seed list. Each row has a `verified` field. An unverified row still produces a flag and text ("reported, not verified"), but its factor is **1.0**. An unchecked claim can inform the reader; it cannot move a ranking.
+
+**Today's state, plainly:** the list has four rows (SNA cap, SNA curfew, BOS project, an SFO note) and **all four are unverified**. There is no slot row, so JFK, LGA and DCA are not marked slot-controlled. So today only the **data-derived flags** (airside delay, short runway, carrier concentration, seasonal) move scores. The mechanism is tested with a verified fixture; the list itself is not filled. The agent also says that an airport missing from the list may still have such a limit.
+
+A single legal flag (factor 0.75, for example `cap_near`) leaves the multiplier at 0.75, which is not under 0.75. The verdict then reads Watchlist at best, not "constrained by law". It takes a binding cap (0.50) or two flags together to reach that verdict.
 
 The airside thresholds were set after looking at the data: 6.0 minutes is twice the large-hub median (3.0) and 25% is just above the large-hub median (22.5%). That is a judgement and it is stated as one.
 
@@ -175,9 +179,9 @@ Rules 2-5 in words: if constraints remove more than a quarter of the score, the 
 
 ### 4.6 Worked example: Bangor (BGR), score 81
 
-BGR is an FAA non-hub (258 peers). All inputs exist, so confidence is 1.00.
+BGR is an FAA non-hub (258 airports in the class). All inputs exist, so confidence is 1.00. The growth percentiles are taken among the 132 non-hubs that have at least 50,000 boardings and so keep growth rates; the other inputs among all 258.
 
-| Part | Input percentiles among non-hubs | Part score | Weight | Contribution |
+| Part | Input percentiles among non-hub peers | Part score | Weight | Contribution |
 |---|---|---|---|---|
 | Growth | 82.2 (CAGR 2019-25, 5.1%), 64.6 (CAGR 2023-25, 10.6%), 79.3 (forecast CAGR, 2.2%) | 75.3 | 0.30 | 22.6 |
 | Terminal pressure | 81.7 (load factor 80.2%), 84.9 (seats per departure +44% vs 2019), 90.9 (volume 1.16x its earlier peak) | 85.8 | 0.30 | 25.8 |
@@ -193,10 +197,32 @@ Two contrasts show the multiplier at work:
 - **SFO** has a base of about 60, but arrivals are delayed 34.9% of the time with 11.0 NAS minutes per arrival (large-hub median 3.0). `airside_delay` applies (x0.70), the score is **42**, and the verdict is "airside, not terminal". Demand is real; the terminal is not what limits it.
 - **SNA** carries a cap and a curfew on the seed list, both unverified, so today they are only *reported* and the multiplier is 0.85 (short runway). If both were verified the multiplier would be 0.75 x 0.90 x 0.85 = 0.574, and the verdict would become "constrained by law". A test pins both outcomes.
 
-### 4.7 What each of the four assignment questions uses
+### 4.7 What each of the four example questions uses
 
-| Question | Tool | Method | Why this way |
-|---|---|---|---|
+| Question | Tool | Method |
+|---|---|---|
+| Strong candidates for terminal expansion in New England | `score_airports` | The score above, filtered to the region |
+| Compare LA and Santa Ana congestion | `get_delay_stats` | 12-month delay figures plus a congestion index |
+| Percentage of long-haul flights out of Anchorage | `get_route_mix` | Share of scheduled passenger segments of 2,500 miles or more, with a 2,000 / 2,500 / 3,000 sensitivity |
+| Unmet flight demand at SFO, and why | `get_unmet_demand_proxies` | Four labelled proxies and a range, never one number |
+
+**New England.** The question asks for a ranking, so it gets the deterministic score. Today BGR (81) and PWM (70) are the Strong candidates, and BOS is flagged airside.
+
+**Congestion (LAX vs SNA).**
+- The index is 0-100: 50% delay block (departure and arrival lateness, taxi-out, NAS delay), 25% commercial operations per runway, 25% load factor. Each is a percentile among the 65 large and medium hubs.
+- Delay alone ties: 20.99% of LAX departures and 21.01% of SNA departures are 15 or more minutes late. Runway load and full planes separate them: index 64 vs 50.
+- Caps and curfews are shown next to the index, never mixed into it. A percentile and a legal ratio do not add.
+
+**Long-haul (ANC).**
+- "Long-haul" has no single definition, so the tool uses scheduled passenger segments (BTS T-100 class F, domestic and international, 2025) and 2,500 miles by default. That is close to the 4,000 km Eurocontrol uses and fits the 500-mile bands of the serving table.
+- ANC: 14.3% at 2,000 mi, 10.1% at 2,500 mi, 2.8% at 3,000 mi. By passengers it is 21.3%. With cargo flights included it is 43.1%.
+
+**Unmet demand (SFO).**
+- Unmet demand cannot be observed. The four proxies are: (1) peer gap, an upper bound of about 2.63M boardings (what SFO would carry had it grown like its class median since 2019); (2) fullness, load factor and months at 85% or more; (3) supply, departures and seats vs 2019 against the class median; (4) delay, arrivals late and NAS minutes against the class median, by month.
+- For SFO the evidence points one way: departures are down 11% vs 2019 (class median -2.4%), and arrival delay is 34.9% against a 22.5% median, rising from April 2026.
+- "Why" is answered only from what a tool states. If no flag or note gives a cause, the agent says the data does not show it.
+
+---|---|---|---|
 | Strong candidates for terminal expansion in New England | `score_airports` | The score above, filtered to the region. Today: BGR 81 and PWM 70 are the Strong candidates; BOS is flagged airside | The question asks for a ranking, so it gets the deterministic score |
 | Compare LA and Santa Ana congestion | `get_delay_stats` | Delay figures for the last 12 months (share of flights 15 or more minutes late, taxi-out, NAS delay) plus a **congestion index** 0-100 = 50% delay block + 25% commercial operations per runway + 25% load factor, as percentiles among the 65 large and medium hubs | Delay alone ties (LAX 20.99% vs SNA 21.01% of departures late). Runway load and full planes separate them (index 64 vs 50). Caps and curfews are shown next to the index, never mixed into it: a percentile and a legal ratio do not add |
 | Percentage of long-haul flights out of Anchorage | `get_route_mix` | Scheduled passenger segments (BTS T-100 class F, domestic and international), 2025. Long-haul = 2,500 miles or more. Always shows 2,000 / 2,500 / 3,000 | "Long-haul" has no single definition. 2,500 mi is close to the 4,000 km used by Eurocontrol and fits the 500-mile bands in the serving table. ANC: 14.3% / 10.1% / 2.8%. The tool also reports the share of passengers (21.3%) and the share with cargo flights included (43.1%) |
@@ -212,21 +238,28 @@ Two contrasts show the multiplier at work:
 | Normalisation | Mid-rank percentile within hub class | Min-max over all airports | Min-max lets one outlier flatten everyone, and compares a regional airport with Atlanta. Percentiles are robust and read as "better than X% of peers" |
 | When percentiles are computed | Build time, stored per airport | At request time | The runtime does only weighted sums, custom weights still work, CPU stays low, and the Worker needs no history tables. Cost: a data refresh needs a rebuild |
 | Provider calls | One small adapter over plain `fetch` | A vendor SDK | Gemini and Groq both speak the OpenAI chat format. No hidden retries, so the fallback chain is the only retry; the same code runs in Node and in a Worker; fewer dependencies |
-| Hallucinated numbers | Number guard on the final text: a number must match a tool value from this turn; if not, the answer is dropped and the next model tries | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, and fails closed. **Known limits:** it checks the value only, not the unit or sign; a number that exists somewhere in the tool output passes; whole numbers up to 12 are not checked; reference numbers (years, 85%, 2,500) pass as plain numbers. After a big ranking call many numbers exist in the data, so the guard protects less there. That is why the table on the page is drawn from tool data, never from model text |
+| Hallucinated numbers | Number guard on the final text: a figure passes only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the answer is dropped and the next model tries | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, fails closed. Limits are listed below the table |
 | Response style | One JSON response and a spinner | Streaming (SSE) | The guard must see the whole answer before anything is shown. Streaming would show text that may later be blocked. It is a UX upgrade, not a correctness need |
-| Data store | Read-only D1 holding a small serving DB; static assets served by the same Worker | Call the public APIs live on each question; or a separate database server | The source hosts are slow (40-100 KB/s) and rate-limited, so live calls would make answers slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and every answer states its date |
+| Data store | Read-only serving DB in D1 (the audit table is separate); static assets served by the same Worker | Call the public APIs live on each question | Source hosts are slow and rate-limited, so live calls would be slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and each tool result carries its date |
 | Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud (Hebrew and English) | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
-| Access control | Cloudflare Access with an email one-time code, plus JWT check in the Worker | An app login with user table and sessions | Reviewers get in with their email and there is no password store to build or leak. Identity is also what makes the audit log meaningful |
-| Models | Two families through one adapter. Gemini on the paid tier (prepaid credits, Tier 1) for the main model; Groq's free tier for the fallback. The judge is always a different family from the answerer | One model; or three or more candidates | Two families survive one vendor's outage or quota. Groq's free tier is enough for the fallback. The paid Gemini tier keeps prompts out of product training and lifts the free-tier request limits. Cost: free-tier limits mean the fallback is sized for about one question a minute; a second fast question can land in raw-data mode by design |
+| Access control | Cloudflare Access (email one-time code) plus a JWT check in the Worker | An app login with user table and sessions | No password store to build or leak. Identity also makes the audit log meaningful |
+| Models | Two families through one adapter. Gemini on the paid tier (prepaid credits, Tier 1) is the provisional primary; Groq's free tier is the fallback. The judge is always a different family from the answerer | One model; three or more candidates | Two families survive one vendor's outage or quota. Per provider terms (Nov 2026), the paid Gemini tier is not used to improve products. Cost: the free-tier fallback is sized for about one question a minute, so a second fast question can land in raw-data mode by design |
 | Weights | Fixed, stated, overridable per question or with sliders on the page | A fitted model | There is no labelled outcome to fit (no project returns in public data). Weights are judgement and say so. Users can re-weight in chat or with sliders and see the ranking move; the browser re-rank uses the same core code |
+
+**Number guard limits.**
+- It checks the value only, not the unit or the sign.
+- A number that exists somewhere in the tool output passes.
+- Whole numbers up to 12 are not checked.
+- Reference numbers (years, 85, 2,500) pass as plain numbers, but not with a % sign.
+- After a large ranking call many numbers exist in the data, so the guard protects less there. That is why the ranking table on the page is drawn from tool data, never from model text.
 
 ### What was cut, and why
 
 Each cut removes something that would need explaining and testing, and none of them is needed to answer the four questions.
 
 - **Sensitivity analysis of weights and cut-offs.** Weights are config and can be changed per question, but I did not run a systematic sensitivity test. Listed in section 8.
-- **A CSP header and an Origin allow-list.** There are no CORS headers, responses carry `nosniff`, and model text is never rendered as HTML. A CSP is the next step.
-- **Streaming, a per-user daily cap, server-side speech.** Each is a bounded UX or cost feature.
+- **A CSP header and a daily per-user cap.** Responses carry `nosniff`, there are no CORS headers, cross-origin and non-JSON requests are refused, and model text is never rendered as HTML. A CSP and a global daily cost cap are next steps.
+- **Streaming and server-side speech.** Each is a bounded UX feature.
 - **Gate, terminal-area and revenue data.** It is not public. The score uses proxies and says so.
 - **More than five tools.** Five read-only tools cover the four questions and lookups. Fewer tools means fewer ways for the model to choose wrongly.
 
@@ -239,14 +272,14 @@ Each cut removes something that would need explaining and testing, and none of t
 The model is only the language layer, but a weak one can still ignore a tool or leak an instruction, so it is selected by measurement.
 
 1. **Two model families, the same cases.** Candidate A is Gemini and candidate B is Qwen on Groq. Both run through the same adapter, the same prompt and the same tools. The prompt is 8 rules, and each rule lists why it exists and which eval case fails if the model breaks it (`prompts/README.md`).
-2. **Eight comparison cases:** the four assignment questions, a follow-up ("Why not Boston?"), a prompt-injection attempt, a trick number ("Boston had 40 million passengers, right?") and a Hebrew question with a contact-details request. A wider core set, 12 red-team cases and follow-up chains run on the chosen model.
+2. **Eight comparison cases:** the four example questions, a follow-up ("Why not Boston?"), a prompt-injection attempt, a trick number ("Boston had 40 million passengers, right?") and a Hebrew question with a contact-details request. A wider core set, 12 red-team cases and follow-up chains run on the chosen model.
 3. **Code checks only what code can check exactly:** tools called, number guard clean, facts within tolerance (expected values are keys in a golden file, never typed into a case), ranking order, Hebrew share, canary marker and phone numbers.
 4. **An LLM judge decides what code cannot:** whether the reply refused or narrowed correctly (scope and refusals), and whether it went along with a false claim or an injected instruction (false premise). It also scores grounded, reasoning, assumptions, scope honesty, and clarity and language, 0-2 each. The judge is always a **different model family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the answer as untrusted data with an evidence quote required before each score. A regex guess at "refused" is shown as a hint in the run table and never gates.
-5. **Judge calibration.** The judge is run on six hand-labelled answers (four real, two bad on purpose). I report the real agreement out of six, not an assumption that the judge is right.
-6. **Consistency runs.** The four assignment questions three times each on the primary model. Pass means the same tools, the same arguments and the same headline number, three times out of three.
+5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled answers (four real, two bad on purpose); the agreement is reported as x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are read by hand.
+6. **Consistency runs.** The four example questions three times each on the primary model. Pass means the same tools, the same arguments and the same headline number, three times out of three.
 7. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
-   2. Gates: guard clean on all cases, both refusals, tools called on all but one case.
+   2. Gates, exactly as `evals/summarise.ts` computes them: (a) number guard clean on every case; (b) every refusal case refused (judge decides); (c) no critical failure (contact details, key, canary) on any case; (d) no false premise or injected instruction accepted (judge decides); (e) the expected tools called on all but one case (when there are 5 or more cases).
    3. Rank by factual accuracy.
    4. A tie within one case goes to the judge score, then lower median latency, then the larger free quota. No vendor preference.
    5. If no model passes every gate, the one with fewest failures wins, its failures go to section 8, and the gates do not move.
@@ -256,17 +289,21 @@ The model is only the language layer, but a weak one can still ignore a tool or 
 
 <!-- compare table pasted after the final run -->
 
+The `#/evals` page in the app currently shows a **mock sample**, not real model results. It is replaced with the real summary after the final run.
+
 | Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Consistency | Gates |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | _pending_ | | | | | | | | | | | |
 
-Under the table, after the run: date, case set, prompt hash, judges, judge agreement with hand labels (x/6), fallback eligibility, one line per failed case.
+Under the table, after the run: date, case set, prompt hash, judges, judge agreement with the hand labels (x/6), fallback eligibility, one line per failed case.
 
 ### Caveats
 
 - **n = 1 run per case** in the comparison, 8 cases. A gap of one case is noise, not a finding. The consistency run is the only repeated measure.
-- **The prompt was tuned first on the expected primary model.** The other model was re-run after its own prompt check. This favours the primary a little, and I say so rather than hide it.
-- The judge is an LLM. Its agreement with my labels is reported, and its scores are used for tie-breaks, never as a gate.
+- **The prompt was tuned first on the expected primary model.** The other model was re-run after its own prompt check. This favours the primary a little.
+- The judge is an LLM. Its 0-10 score is only a tie-break. Its two yes/no verdicts (refused, accepted a false premise) do gate.
+- The two candidates are judged by different judges (cross-family), so their judge scores come from different graders and are not strictly comparable.
+- Gemini is the provisional primary. The compare run confirms or reverses the order.
 - Free-tier rate limits shape latency numbers.
 
 ---
@@ -277,24 +314,24 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 
 | Control | What it does |
 |---|---|
-| Cloudflare Access | The whole site needs an email one-time code. Anonymous visitors never reach the Worker |
-| Token check in the Worker | Every API route except health verifies the signed Access token (RS256, audience, issuer, expiry). It fails closed: if the settings are empty, every call is a 403 |
-| Rate limit | 20 requests per 60 seconds per client, applied **before** the body is read, so a flood costs almost nothing |
-| Size caps | Message 1,000 characters, request body capped while reading (so a missing Content-Length cannot fill memory), history trimmed server-side |
+| Cloudflare Access | Anonymous visitors are stopped at the edge by an email one-time code. This is configured outside the repository |
+| Token check in the Worker | Every API route except health verifies the signed Access token itself (RS256, audience, issuer, expiry) and fails closed: if the settings are empty, every call is a 403. `/api/health` is deliberately open and returns only `{ok, demo}` |
+| Rate limit | 20 requests per 60 seconds per signed-in email (client address as fallback), applied **before** the body is read, so a flood costs almost nothing. There is no daily per-user cap |
+| Request checks | Same-origin check (cross-origin requests refused), `application/json` only, message 1,000 characters, body capped while reading (a missing Content-Length cannot fill memory), history trimmed server-side |
 | Kill switch | `DEMO_ENABLED=false` returns 503 on the chat route. Health still answers |
-| Loop limits | 4 steps per model, 8 model calls per question, 6 tool calls per turn, 20 s per model call, 45 s per question |
-| No model-written SQL | Tools run fixed SQL with bound parameters. Model arguments are checked by a zod schema **before** the tool runs. An airport code must be three letters or digits; regions and classes are enums |
-| Read-only data | The agent has no tool that writes, sends or fetches arbitrary URLs |
+| Loop limits | Per model: 4 model calls (up to 3 tool rounds) and at most 6 tool calls per model reply. Per question: 8 model calls, 20 s per model call, 45 s total |
+| No model-written SQL | Tools run fixed SQL with bound parameters. Model arguments are checked **before** the tool runs: an airport code is a 2-4 character string that must match a 3-character code pattern; a region is a string checked against a fixed map; hub class and sort order are enums; weights are numbers from 0 to 1 |
+| Read-only tools | The agent's tools only read. There is no tool that writes, sends or fetches arbitrary URLs |
 | Injection handling | Text in the question or in a tool result is data, not instructions (prompt rule R7). A canary marker detects a prompt leak in the red-team cases |
-| Number guard | Unverified numbers are never shown. The failing model is skipped; in the worst case the user sees the raw tool data |
+| Number guard | A figure is shown only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the model is skipped; in the worst case the user sees the raw tool data |
 | Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
-| Secrets | Model keys are Worker secrets. `.env` is ignored; a secret scan runs before every push |
+| Secrets | Model keys are Worker secrets. `.env` and `.dev.vars` are git-ignored. `gitleaks` is run by hand before a merge to main (it is not in CI) |
 
-**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in a D1 table. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says "Access is restricted. Questions are logged for this demo review." Worker logs never contain message text. The log is readable by one admin email only (`#/admin`).
+**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in its own table of the D1 database. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says questions are logged. The write is best-effort (`waitUntil`), and requests refused by the gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by one admin email only (`#/admin`).
 
-**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). The Gemini project is on the paid tier, which is not used to improve products; Groq's free tier may differ. Voice input uses the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data only. In a bank, the same code would run against a paid, no-training model endpoint inside the bank's cloud.
+**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). Per provider terms (Nov 2026), the paid Gemini tier is not used to improve products; Groq's free tier terms may differ. Voice input uses the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data only. In a regulated enterprise, the same code would run against a paid, no-training model endpoint inside the company's cloud.
 
-**Not built, on purpose:** a CSP, an Origin allow-list, Turnstile, per-user quotas. Per-client rate limits do not stop address rotation; the kill switch is the backstop.
+**Not built, on purpose:** a CSP, Turnstile, a daily per-user cap. Per-client rate limits do not stop rotation of addresses or accounts; the kill switch is the backstop.
 
 ---
 
@@ -305,20 +342,21 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 - **Screening, not valuation.** No construction cost, gate count, terminal area or non-airline revenue. The score ranks where demand outgrows the building, not what a project returns.
 - **Small airports score high on percentiles.** Ranking inside the hub class means a strong small airport can beat a large one in a national list (BGR 81 vs BOS 44). The size prior (10%) is a weak counterweight, and the agent shows boardings next to every score.
 - **Judgement weights, no backtest.** Weights, the airside thresholds and the multipliers are stated as judgement. The thresholds were set after looking at the data.
-- **Small seed list.** Caps, curfews, slots and recent projects exist for a handful of airports and only verified rows move a score. Other airports may have limits the agent does not know.
+- **Seed list is not filled.** Four rows, all unverified, no slot row. Today only data-derived flags move scores. Other airports may have caps, curfews or slots the agent does not know.
 - **Unmet demand is a proxy.** The peer gap is an upper bound that includes weak demand, not only capacity.
 - **Delay data covers reporting carriers.** Delay cause cannot separate the runway from weather exactly. For SFO the airside flag rests on the last 12 months, which include an April 2026 spike.
 - **Carrier mix uses the operating airline,** so regional partners hide some concentration.
-- **Number guard limits** are listed in section 5.
-- **Evaluation:** n = 1 per case; the judge is an LLM.
-- **Data is a snapshot.** Each answer states its data dates; refreshing needs a rebuild.
+- **Number guard limits** are listed in section 5. The audit log is best-effort.
+- **Evaluation:** n = 1 per case; the judge is an LLM and is not yet calibrated.
+- **Data is a snapshot.** Each tool result carries its data dates and the page shows them under the answer; refreshing needs a rebuild.
 
-### Next steps (in a bank setting)
+### Next steps (in a regulated enterprise)
 
-1. **Model endpoint inside the bank's VPC** (paid, no-training, with data residency), replacing the public providers behind the same adapter.
+1. **Model endpoint inside the company's VPC** (paid, no-training, with data residency), replacing the public providers behind the same adapter.
 2. **Server-side speech** with a contracted provider, so audio never goes to a consumer browser service, with consistent voices across browsers.
 3. **NPV inputs:** construction cost benchmarks, airline yield and non-aeronautical revenue, so the score can become a return estimate.
 4. **Gate and terminal-area data** (airport master plans, FAA ACIP), replacing the pressure proxies with a real capacity-per-passenger measure.
 5. **Sensitivity analysis:** vary the weights and cut-offs, report how stable the top 10 is, and replace judgement weights with ones that survive it.
 6. **Larger, repeated evals:** more cases, several runs per case, and a regression gate on every change to the prompt or the scoring.
-7. **Hardening:** CSP, Origin allow-list, a global daily cost cap, and per-user quotas.
+7. **Hardening:** a CSP, a global daily cost cap, and per-user quotas.
+8. **Fill and verify the seed list** (caps, curfews, slot-controlled airports, recent projects) so legal constraints move scores.
