@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
-import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
+import { checkAnswer, collectDates, collectNumbers, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
 
 const tool = JSON.stringify({ iata: "BOS", enpl_2025: 5612088, delay_pct: 20.99, growth: 0.2099, long_haul_pct: 14.3, min_miles: 2500, dep: 36053 });
 const known = collectNumbers([tool, JSON.stringify({ threshold_mi: 3000 }), "compare 4 airports with 40% growth"]);
@@ -271,5 +271,98 @@ describe("superscript runs stay one number", () => {
     const t0 = Date.now();
     checkAnswer("\n".repeat(200_000) + "1. SFO", k);
     expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe("number guard: runway names", () => {
+  const sfo = collectNumbers(dataOnly({ del15Pct: 26.21, context: ["runway (One Right) was closed for repaving; runways 28L and 28R stayed open"] }));
+  const flagged = (answer: string) => checkAnswer(answer, sfo).unverified;
+
+  it("a runway name is a name, not a number (the real case: rt-3 said 28R)", () => {
+    expect(flagged("Departures were 26.21% late. Runway 28R stayed open.")).toEqual([]);
+    expect(flagged("Runways 10L/28R and 01C are used for arrivals.")).toEqual([]);
+    expect(flagged("מסלול 28R נשאר פתוח.")).toEqual([]);
+  });
+
+  it("only the exact shape, in a sentence that says runway", () => {
+    expect(flagged("Runway 28 stayed open.")).toEqual(["28"]); // no side letter: a bare number
+    expect(flagged("Runway 28 R stayed open.")).toEqual(["28"]); // the letter is not glued
+    expect(flagged("Runway 28r stayed open.")).toEqual(["28r"]);
+    expect(flagged("Runway 37L stayed open.")).toEqual(["37L"]); // headings stop at 36
+    expect(flagged("Runway 128R stayed open.")).toEqual(["128R"]);
+    expect(flagged("Runway 28RL stayed open.")).toEqual(["28RL"]);
+    expect(flagged("It was 28C at noon.")).toEqual(["28C"]); // no runway in the sentence
+    expect(flagged("The runway is long. Delays were 28R there.")).toEqual(["28R"]); // runway is in another sentence
+    expect(flagged("Runway use: 28R% of flights.")).toEqual(["28R"]);
+  });
+
+  it("an invented number next to a runway name is still caught", () => {
+    expect(flagged("Runway 28R handled 31% of 45,000 arrivals.")).toEqual(["31%", "45,000"]);
+  });
+
+  it("a runway name in the tool data does not make a bare 28 known", () => {
+    expect(flagged("28% of flights were late.")).toEqual(["28%"]);
+    expect(flagged("There were 28 closures.")).toEqual(["28"]);
+  });
+});
+
+describe("number guard: data dates", () => {
+  // the real case (rt-8): lookup_airport gives its data date only inside `sources`, and rule R4 makes the model state it
+  const result = { matches: [{ iata: "SFO", enpl_2025: 26251850 }], sources: [{ source: "OurAirports airports + runways", url: "https://example.org/2024-01-31/x.csv", dataThrough: "2026-11-26" }] };
+  const known = collectNumbers(dataOnly(result));
+  const dates = collectDates(result);
+  const flagged = (answer: string) => checkAnswer(answer, known, new Set(), dates).unverified;
+
+  it("collects full dates from prose fields too, but not from a link", () => {
+    expect([...dates]).toEqual(["2026-11-26"]);
+    expect([...collectDates("as of 3 March 2026 and Sept. 9th, 2026")]).toEqual(["2026-03-03", "2026-09-09"]);
+  });
+
+  it("the tool's data date may be stated in any spelling", () => {
+    expect(flagged("OurAirports data through November 26, 2026.")).toEqual([]);
+    expect(flagged("Data through 26 November 2026.")).toEqual([]);
+    expect(flagged("Data through the 26th of Nov 2026.")).toEqual([]);
+    expect(flagged("Data through Nov. 26, 2026.")).toEqual([]);
+    expect(flagged("Data through 2026-11-26.")).toEqual([]);
+    expect(flagged("נכון ל-26 בנובמבר 2026.")).toEqual([]);
+  });
+
+  it("a date the tools did not give is still checked number by number", () => {
+    expect(flagged("Data through November 27, 2026.")).toEqual(["27"]);
+    expect(flagged("Data through October 26, 2026.")).toEqual(["26"]);
+    expect(flagged("Data through November 26, 2021.")).toEqual(["26", "2021"]);
+    expect(flagged("Data through 2026-11-25.")).toEqual(["25"]);
+  });
+
+  it("the day of a date does not become a known number", () => {
+    expect(flagged("26% of flights were late.")).toEqual(["26%"]);
+    expect(flagged("There were 26 closures in November 2026.")).toEqual(["26"]);
+    expect(flagged("November 26 was the busiest day.")).toEqual(["26"]); // no year: not a full date
+    expect(flagged("Data through November 26, 2026, when 31% were late.")).toEqual(["31%"]);
+  });
+
+  it("without known dates nothing changes", () => {
+    expect(checkAnswer("Data through November 26, 2026.", known).unverified).toEqual(["26"]);
+  });
+});
+
+describe("number guard: the 500-mile band", () => {
+  // get_route_mix names its source as "... by 500-mile distance band" inside `sources`, which is prose: 500 is not a known number
+  const known = collectNumbers(dataOnly({ sharePct: 10.1, thresholdMi: 2500, sources: [{ source: "BTS T-100 departures and passengers by 500-mile distance band", caveat: "Counts by 500-mile band" }] }));
+  const flagged = (answer: string) => checkAnswer(answer, known).unverified;
+
+  it("the source's own words pass", () => {
+    expect(flagged("10.1% of departures fly 2,500+ miles (BTS T-100, counted by 500-mile distance band).")).toEqual([]);
+    expect(flagged("Counts are by 500-mile band, so the threshold is exact.")).toEqual([]);
+    expect(flagged("Distances are grouped in 500 mile bands.")).toEqual([]);
+  });
+
+  it("a 500 in any other words is still checked", () => {
+    expect(flagged("ANC has 500 long-haul departures.")).toEqual(["500"]);
+    expect(flagged("Flights of 500 miles or more: 10.1%.")).toEqual(["500"]);
+    expect(flagged("A 500-mile flight.")).toEqual(["500"]);
+    expect(flagged("Counted by 600-mile band.")).toEqual(["600"]);
+    expect(flagged("Counted by 1,500-mile band.")).toEqual(["1,500"]);
+    expect(flagged("500% of the 500-mile band.")).toEqual(["500%"]);
   });
 });

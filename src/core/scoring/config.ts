@@ -59,6 +59,7 @@ export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMi
 // Fixed defaults of the tools (the model cannot forget them)
 export const LONG_HAUL_MI = 2500;
 export const LONG_HAUL_SENSITIVITY = [2000, 2500, 3000];
+export const DISTANCE_BAND_MI = 500; // T-100 distances are counted in bands this wide, so a threshold must be a multiple of it
 
 // Numbers the tools talk about but do not always return as data: the years they cover, the score scale, the
 // delay and full-flight definitions, the long-haul thresholds. The number guard accepts them as plain numbers only (with a % they must come from a tool).

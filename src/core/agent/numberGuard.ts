@@ -1,12 +1,13 @@
 // The number guard: every number in the final answer must come from this turn's tool results, the user's message or the reference list.
 // It does not judge the text, it only looks at the digits. A number passes when a known number, rounded the way
 // the answer rounds it, gives the same value. Known = tool data values (not the model's tool arguments), the user's message, REFERENCE_NUMBERS.
+// Names and whole dates are read as what they are: a runway name ("28R") is a name, and a full date must be a date the tools gave.
 //
 // Two plain steps: find every digit run, then read what is glued behind it (the suffix).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the
 // tool output passes), and bare whole numbers up to SMALL_COUNT are not checked at all.
 
-import { REFERENCE_NUMBERS } from "../scoring/config.js";
+import { DISTANCE_BAND_MI, REFERENCE_NUMBERS } from "../scoring/config.js";
 
 export interface GuardResult {
   ok: boolean;
@@ -27,6 +28,10 @@ const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
 // Years are otherwise ordinary numbers: "2021" must come from a tool.
 const REFERENCE = new Set(REFERENCE_NUMBERS);
 
+// "500-mile band": how the T-100 source counts distance. The tools say it only in `sources` (prose), and an answer that names its source repeats it.
+// It is a definition, accepted in exactly these words; a 500 anywhere else is checked like any number.
+const DISTANCE_BAND = new RegExp(`(?<![\\d.,])${DISTANCE_BAND_MI}[- ]mile(?: distance)? bands?(?!\\p{L})`, "giu");
+
 interface Found {
   written: string; // "5,612,088"
   value: number; // 5612088, scaled when a suffix says so
@@ -45,6 +50,21 @@ function readSuffix(after: string): { raw: string; suffix: string } {
   return { raw, suffix: PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word };
 }
 
+/**
+ * A runway is named by its heading and its side: "28R", "10L", "01C". That is a name, not a quantity, like the code A320.
+ * Only this exact shape is a name: a heading from 1 to 36 in one or two digits, one capital L, R or C glued behind it and nothing glued after,
+ * in a sentence that says runway. "28" alone, "28 R", "28r", "37L", "28R%" and a "28C" with no runway in the sentence are still numbers.
+ * The same rule reads the tool data, so a runway name in a note never makes a bare 28 known.
+ */
+const RUNWAY_WORD = /\brunways?\b|\brwys?\b|מסלול/i;
+function isRunwayName(text: string, start: number, written: string, suffix: string): boolean {
+  if (!/^(?:0?[1-9]|[12]\d|3[0-6])$/.test(written) || !/^[LRC]$/.test(suffix)) return false;
+  if (/[\p{L}\p{N}.,]$/u.test(text.slice(0, start)) || /^[\p{L}\p{N}%]/u.test(text.slice(start + written.length + 1))) return false; // part of a longer token
+  const from = Math.max(text.lastIndexOf("\n", start), ...[". ", "! ", "? "].map((end) => text.lastIndexOf(end, start))) + 1;
+  const ends = ["\n", ". ", "! ", "? "].map((end) => text.indexOf(end, start)).filter((i) => i >= 0);
+  return RUNWAY_WORD.test(text.slice(from, ends.length ? Math.min(...ends) : text.length));
+}
+
 /** Every number in the text, with its suffix. */
 function numbersIn(text: string): Found[] {
   const out: Found[] = [];
@@ -55,7 +75,7 @@ function numbersIn(text: string): Found[] {
     const scale = scaleOf(suffix);
     // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
     const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
-    if (isCode) continue;
+    if (isCode || isRunwayName(text, start, written, suffix)) continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
     const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
     const length = written.length + (isEnding ? 0 : raw.length);
@@ -112,6 +132,37 @@ export function collectUrls(value: unknown, into = new Set<string>()): Set<strin
   return into;
 }
 
+// Dates. A tool gives its data date as "2026-11-26" inside `sources`, and the answer must state it (rule R4) in words: "November 26, 2026".
+// Sources are prose, so their numbers stay unknown: a 26 from a date must not make "26%" pass. Instead a whole date is compared as a date:
+// day, month and year written together in the answer are accepted only when a tool result (or the user) gave that same date.
+const MONTHS_EN = ["jan(?:uary)?", "feb(?:ruary)?", "mar(?:ch)?", "apr(?:il)?", "may", "june?", "july?", "aug(?:ust)?", "sep(?:t(?:ember)?)?", "oct(?:ober)?", "nov(?:ember)?", "dec(?:ember)?"];
+const MONTHS_HE = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
+const MONTH = `(${[...MONTHS_EN, ...MONTHS_HE].join("|")})(?!\\p{L})`;
+const monthNumber = (word: string): number => 1 + MONTHS_EN.findIndex((en, i) => new RegExp(`^(?:${en}|${MONTHS_HE[i]})$`, "i").test(word));
+const DATE_SHAPES: { shape: RegExp; read: (m: RegExpMatchArray) => [year: string, month: number, day: string] }[] = [
+  { shape: /(?<![\d.,-])(\d{4})-(\d{2})-(\d{2})(?![\d-])/g, read: (m) => [m[1]!, Number(m[2]), m[3]!] }, // 2026-11-26
+  { shape: new RegExp(`(?<![\\d.,])(\\d{1,2})(?:st|nd|rd|th)?(?: of)? [בל]?${MONTH}\\.?,? (\\d{4})(?!\\d)`, "giu"), read: (m) => [m[3]!, monthNumber(m[2]!), m[1]!] }, // 26 November 2026, 26 בנובמבר 2026
+  { shape: new RegExp(`(?<!\\p{L})${MONTH}\\.? (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})(?!\\d)`, "giu"), read: (m) => [m[3]!, monthNumber(m[1]!), m[2]!] }, // November 26, 2026
+];
+
+/** Every full date in the text, as "2026-11-26", with where it is written. */
+function datesIn(text: string): { date: string; start: number; length: number }[] {
+  return DATE_SHAPES.flatMap(({ shape, read }) =>
+    [...text.matchAll(shape)].map((m) => {
+      const [year, month, day] = read(m);
+      return { date: `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`, start: m.index!, length: m[0].length };
+    }),
+  );
+}
+
+/** Every full date in a tool result or a message, prose fields (sources.dataThrough) included: these are the dates an answer may state. */
+export function collectDates(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === "string") for (const d of datesIn(asciiDigits(value).replace(URL, " "))) into.add(d.date); // a date in a link's path is not data
+  else if (Array.isArray(value)) value.forEach((v) => collectDates(v, into));
+  else if (value && typeof value === "object") Object.values(value).forEach((v) => collectDates(v, into));
+  return into;
+}
+
 /** All numbers in the given texts (tool values, the user's question), as positive values. "12.5M" in a note counts as 12.5 and as 12,500,000. */
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
@@ -123,11 +174,16 @@ export function collectNumbers(texts: string[]): Set<number> {
   return found;
 }
 
-/** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */
-export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set()): GuardResult {
+/**
+ * knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit.
+ * knownDates: full dates they gave ("2026-11-26"). Only those are skipped; any other date is checked number by number.
+ */
+export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set(), knownDates: ReadonlySet<string> = new Set()): GuardResult {
   let text = asciiDigits(answer).replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
   // a quoted source link is not a claim: blank it (same length, so positions hold). An invented link stays, so "https://x.com/43%" is still checked.
   for (const l of linksIn(text)) if (knownUrls.has(l.url)) text = text.slice(0, l.start) + " ".repeat(l.url.length) + text.slice(l.start + l.url.length);
+  text = text.replace(DISTANCE_BAND, (m) => " ".repeat(m.length));
+  for (const d of datesIn(text)) if (knownDates.has(d.date)) text = text.slice(0, d.start) + " ".repeat(d.length) + text.slice(d.start + d.length);
   const unverified: string[] = [];
   for (const n of numbersIn(text)) {
     const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;

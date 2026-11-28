@@ -120,6 +120,27 @@ describe("number guard: links", () => {
   });
 });
 
+describe("number guard: data dates", () => {
+  // lookup_airport gives the OurAirports data date only inside `sources` (prose), and rule R4 asks the model to state it
+  const lookup = toolTurn("lookup_airport", { query: "SFO" });
+  const dataDate = async () => {
+    const r = await ask(baseDeps([scripted("s", [lookup, textTurn("ok")])]), { message: "Who runs SFO?" });
+    const sources = r.toolResults[0]!.result.sources as { dataThrough?: string }[];
+    return new Date(`${sources.map((x) => x.dataThrough).find((d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? ""))}T00:00:00Z`);
+  };
+  const written = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }); // "November 26, 2026"
+  it("the data date a tool gave can be stated in words", async () => {
+    const r = await ask(baseDeps([scripted("s", [lookup, textTurn(`The data does not show who runs SFO. OurAirports data through ${written(await dataDate())}.`)])]), { message: "Who runs SFO?" });
+    expect(r.stoppedBy).toBeUndefined();
+  });
+  it("another date is still blocked", async () => {
+    const other = await dataDate();
+    other.setUTCDate(other.getUTCDate() === 20 ? 21 : 20); // a day above the small-count limit, so the guard reads it
+    const r = await ask(baseDeps([scripted("s", [lookup, textTurn(`OurAirports data through ${written(other)}.`)])]), { message: "Who runs SFO?" });
+    expect(r.stoppedBy).toBe("data_mode");
+  });
+});
+
 describe("fallback chain", () => {
   it("restarts the turn on the next model when the first fails", async () => {
     const events: string[] = [];
