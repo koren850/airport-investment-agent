@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Ranking } from "./Ranking";
 import type { Answer, Row, Turn } from "./types";
 import { useSpeechInput } from "./voice/useSpeechInput";
+import { useSpeechOutput } from "./voice/useSpeechOutput";
 
 // The four questions of the assignment, a Hebrew one and a what-if. One click each.
 const EXAMPLES = [
@@ -24,7 +25,9 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hebrew, setHebrew] = useState(true);
-  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", setInput);
+  const voice = useSpeechOutput();
+  const spoken = useRef(false); // the question in the box came from the microphone
+  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(t); });
   // The server gets only the plain text of earlier turns, so follow-ups work.
   const history: Turn[] = items.flatMap((i) => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]);
 
@@ -38,6 +41,8 @@ export function App() {
       if (!res.ok) throw new Error(body.message ?? `Request failed (${res.status})`);
       setItems([...items, { question: message, answer: body }]);
       setInput("");
+      if (voice.voiceMode && spoken.current) voice.speak(body.reply, body.lang);
+      spoken.current = false;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
@@ -55,12 +60,19 @@ export function App() {
         ))}
       </div>
 
-      {items.map((it, i) => <Exchange key={i} {...it} />)}
+      {voice.supported && (
+        <p style={{ fontSize: 13 }}>
+          <label><input type="checkbox" checked={voice.voiceMode} onChange={(e) => voice.setVoiceMode(e.target.checked)} /> Voice mode: read the answer aloud after a spoken question</label>
+          {voice.speaking && <button onClick={voice.stop} style={{ marginLeft: 8 }}>Stop</button>}
+          {voice.note && <span role="status" style={{ display: "block", color: "#8a5a00" }}>{voice.note}</span>}
+        </p>
+      )}
+      {items.map((it, i) => <Exchange key={i} {...it} voice={voice.supported ? voice : undefined} />)}
       {busy && <p>Thinking...</p>}
       {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <input value={input} dir="auto" onChange={(e) => setInput(e.target.value)} placeholder="Ask about US airports" style={{ flex: 1 }} />
+        <input value={input} dir="auto" onChange={(e) => { spoken.current = false; setInput(e.target.value); }} placeholder="Ask about US airports" style={{ flex: 1 }} />
         {mic.supported && (
           <>
             <button type="button" onClick={() => setHebrew(!hebrew)} title="Speech language">{hebrew ? "עב" : "EN"}</button>
@@ -74,12 +86,13 @@ export function App() {
   );
 }
 
-function Exchange({ question, answer: a }: Item) {
+function Exchange({ question, answer: a, voice }: Item & { voice?: ReturnType<typeof useSpeechOutput> }) {
   const rows = rowsOf(a);
   return (
     <section style={{ borderTop: "1px solid #ddd", marginTop: 16, paddingTop: 8 }}>
       <p dir="auto" style={{ fontWeight: 600, whiteSpace: "pre-wrap" }}>{question}</p>
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{a.reply}</p>
+      {voice && <button onClick={() => voice.speak(a.reply, a.lang)} aria-label="Read the answer aloud">Read aloud</button>}
       {rows.length > 0 && <Ranking rows={rows} />}
       {a.assumptions.length > 0 && (
         <>
