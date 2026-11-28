@@ -9,14 +9,12 @@ import { buildSafeResponse } from "./response.js";
 /** Tests replace the model chain; production uses the real one. */
 export interface Deps { providers?: (env: Env) => LlmProvider[]; verifier?: ReturnType<typeof makeAccessVerifier> }
 
-export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
+async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
 
-  // Health has no gate and calls no model: it answers even when the switch is off.
-  if (pathname === "/api/health" && req.method === "GET") {
-    const row = await env.DB.prepare("SELECT data_through AS dataThrough FROM source_meta WHERE source = 'faa_enplanements_cy2025'").first<{ dataThrough: string }>();
-    return json({ ok: true, commit: env.COMMIT, demo: env.DEMO_ENABLED === "true", ...row });
-  }
+  // Health has no gate and calls no model or database: it answers even when the switch is off. Nothing in it is secret.
+  if (pathname === "/api/health" && req.method === "HEAD") return new Response(null, { status: 200, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+  if (pathname === "/api/health" && req.method === "GET") return json({ ok: true, demo: env.DEMO_ENABLED === "true" });
 
   // Every other API route needs a verified Cloudflare Access identity.
   const who = pathname.startsWith("/api/") ? await identify(req, env, deps.verifier) : null;
@@ -46,12 +44,23 @@ export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext,
     let result: AskResult | undefined;
     const store = d1Store(env.DB, env.COMMIT);
     const run = async () => (result = await ask({ providers, tools: airportTools(), data: store, system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
+    // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
     const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
+    for (const e of events) if (e.type === "attempt" && e.detail) console.warn("model attempt", e.provider, e.outcome, e.detail);
     audit({ lang: body.lang, model: body.model, outcome: result ? (result.stoppedBy ?? result.finish) : "error", steps: body.steps, tools: result?.toolCalls.map((t) => t.name).join(",") ?? "" });
     return json({ ...body, d1Queries: store.queries }); // d1Queries: reads this request cost
   }
 
   return json({ error: "not_found" }, 404);
+}
+
+/** One top-level catch: whatever goes wrong, the client gets the same short JSON, and the cause stays in the server log. */
+export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
+  try { return await route(req, env, ctx, deps); }
+  catch (e) {
+    console.error("unhandled", e instanceof Error ? `${e.name}: ${e.message}` : "error");
+    return json({ error: "internal" }, 500);
+  }
 }
 
 export default {

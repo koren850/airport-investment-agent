@@ -13,7 +13,7 @@ export interface Row {
   addedBoardingsTo2035?: number;
 }
 export interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
-export interface Attempt { model: string; ms: number; tokens: number; outcome: string; detail?: string }
+export interface Attempt { model: string; ms: number; tokens: number; outcome: string }
 export interface ToolResult { name: string; input: unknown; result: { full?: { rows?: Row[] } } }
 
 export interface Answer {

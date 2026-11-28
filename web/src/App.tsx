@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { clientHistory, cliLine } from "./ask";
 import { Ranking } from "./Ranking";
 import type { Answer, Row, Turn } from "./types";
 import { useSpeechInput } from "./voice/useSpeechInput";
@@ -14,7 +15,6 @@ const EXAMPLES = [
   "What if growth weighs 40%?",
 ];
 
-const cli = (q: string) => `npm run airport -- ask "${q.replaceAll('"', '\\"')}" --trace`;
 // The last score_airports result of the turn: the table is drawn from it.
 const rowsOf = (a: Answer): Row[] => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full?.rows ?? [];
 type Item = { question: string; answer: Answer };
@@ -28,8 +28,8 @@ export function App() {
   const voice = useSpeechOutput();
   const spoken = useRef(false); // the question in the box came from the microphone
   const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(t); });
-  // The server gets only the plain text of earlier turns, so follow-ups work.
-  const history: Turn[] = items.flatMap((i) => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]);
+  // The server gets only the plain text of the last few turns, each cut to the cap the server enforces too, so follow-ups work and the body stays small.
+  const history = clientHistory(items.flatMap((i): Turn[] => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]));
 
   async function send(message: string) {
     if (!message.trim() || busy) return;
@@ -37,8 +37,10 @@ export function App() {
     setError("");
     try {
       const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }) });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.message ?? `Request failed (${res.status})`);
+      // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
+      const body: Answer & { message?: string } = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
+      if (!body || typeof body.reply !== "string") throw new Error("Unexpected answer from the server. Reload the page and try again.");
       setItems([...items, { question: message, answer: body }]);
       setInput("");
       if (voice.voiceMode && spoken.current) voice.speak(body.reply, body.lang);
@@ -101,7 +103,7 @@ function Exchange({ question, answer: a, voice }: Item & { voice?: ReturnType<ty
           <ul>{a.assumptions.map((s) => <li key={s}>{s}</li>)}</ul>
         </>
       )}
-      <p style={{ fontSize: 13 }}>Same answer from the terminal: <code>{cli(question)}</code></p>
+      <p style={{ fontSize: 13 }}>Same answer from the terminal: <code>{cliLine(question)}</code></p>
       <details>
         <summary>Sources, model and trace</summary>
         <h4>Sources</h4>

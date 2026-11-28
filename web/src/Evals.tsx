@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { loadSummary, MISSING } from "./loadSummary";
 import type { CaseResult, EvalSummary, Frac } from "../../evals/summaryTypes";
 
 // "How it was tested": reads /evals/summary.json (made by `npm run evals:publish`) and draws plain tables.
@@ -14,13 +15,12 @@ export function Evals() {
   const [data, setData] = useState<EvalSummary | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    fetch("/evals/summary.json")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`summary.json: ${r.status}`))))
+    loadSummary()
       .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load the results"));
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not load the test results."));
   }, []);
 
-  if (error) return <main style={page}><p role="alert" style={{ color: "crimson" }}>{error}</p></main>;
+  if (error) return <main style={page}><p role={error === MISSING ? "status" : "alert"} style={{ color: error === MISSING ? "#555" : "crimson" }}>{error}</p></main>;
   if (!data) return <main style={page}><p>Loading...</p></main>;
   const models = data.models.map((m) => m.model);
 
@@ -30,7 +30,7 @@ export function Evals() {
       {data.sample && <p role="note" style={{ background: "#fff3cd", padding: 8 }}><strong>Sample (mock).</strong> These numbers come from the offline mock model, which does not call a tool or answer for real. They show how the page works, not how a real model performs.</p>}
       <p style={{ fontSize: 13 }}>
         Run of {data.runDate}, case set {data.tag}, prompt hash <code>{data.promptHash}</code>. <strong>n = 1 run per case</strong>, so a gap of one case between models is noise.
-        {" "}Method: <a href={`${REPO}/blob/main/prompts/README.md`}>prompts/README.md</a> and <a href={`${REPO}/blob/main/DESIGN.md`}>DESIGN.md</a>.
+        {" "}Method: <a href={`${REPO}/blob/main/prompts/README.md`}>prompts/README.md</a> and <a href={`${REPO}/blob/main/docs/PLAN.md`}>docs/PLAN.md</a>.
       </p>
 
       <h2>Model comparison</h2>

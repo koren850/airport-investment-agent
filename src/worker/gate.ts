@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HISTORY_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
+import { HISTORY_CHARS, HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
 
 // Everything a request must pass before it may cost a model call. No CORS headers anywhere: only our own page may call us.
 
@@ -13,14 +13,36 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 const Body = z.object({
   message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),
-  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4_000) })).max(30).default([]),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]), // the body cap bounds the size; trimHistory cuts
 });
 
-/** The last few turns, then the oldest dropped until the text fits the budget. */
+/** The last few turns, each cut to its cap, the oldest dropped until the text fits the budget; never starts with an assistant turn. */
 export function trimHistory(history: ChatTurn[]): ChatTurn[] {
-  const kept = history.slice(-HISTORY_TURNS);
+  const kept = history.slice(-HISTORY_TURNS).map((t) => ({ role: t.role, content: t.content.slice(0, HISTORY_TURN_CHARS) }));
   while (kept.reduce((n, t) => n + t.content.length, 0) > HISTORY_CHARS) kept.shift();
+  while (kept[0]?.role === "assistant") kept.shift();
   return kept;
+}
+
+/** The rate-limit key: an IPv4 address as it is, an IPv6 address reduced to its /64 (one subscriber owns a whole /64). */
+export function limiterKey(ip: string): string {
+  const v = ip.trim().toLowerCase();
+  if (!v.includes(":")) return v;
+  const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) return mapped[1]!;
+  const [head = "", tail] = v.split("::");
+  const front = head ? head.split(":") : [];
+  const back = tail === undefined ? [] : tail ? tail.split(":") : [];
+  const groups = tail === undefined ? front : [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
+  return `${groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":")}::/64`;
+}
+
+/** Only our own page may call us: a cross-origin Origin or a Sec-Fetch-Site other than same-origin is refused. */
+export function sameOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (origin !== null && origin !== new URL(req.url).origin) return false;
+  const site = req.headers.get("sec-fetch-site");
+  return site === null || site === "same-origin";
 }
 
 /** Reads the body but gives up past the cap, so a request with no Content-Length cannot fill memory. */
@@ -47,9 +69,12 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
 export async function gateChat(req: Request, env: Env): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
   if (env.DEMO_ENABLED !== "true") return fail("demo_off", "The demo is switched off.", 503);
   if (req.method !== "POST") return fail("method_not_allowed", "Use POST.", 405);
-  if (!req.headers.get("content-type")?.includes("application/json")) return fail("bad_content_type", "Send JSON.", 415);
+  if (req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return fail("bad_content_type", "Send JSON.", 415);
+  if (!sameOrigin(req)) return fail("forbidden_origin", "Cross-origin requests are not allowed.", 403);
+  const ip = req.headers.get("cf-connecting-ip");
+  if (!ip) return fail("bad_request", "Missing client address.", 400);
 
-  const { success } = await env.CHAT_LIMITER.limit({ key: req.headers.get("cf-connecting-ip") ?? "unknown" });
+  const { success } = await env.CHAT_LIMITER.limit({ key: limiterKey(ip) });
   if (!success) return fail("rate_limited", "Too many questions. Please wait a minute.", 429);
 
   if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return fail("too_large", "Request body is too large.", 413);

@@ -2,8 +2,9 @@
 
 export const MAX_MESSAGE_CHARS = 1_000; // one user message
 export const MAX_BODY_BYTES = 32 * 1024; // request body
-export const HISTORY_TURNS = 8; // history kept by the server
-export const HISTORY_CHARS = 6_000;
+export const HISTORY_TURNS = 8; // history kept by the server (and sent by the page)
+export const HISTORY_TURN_CHARS = 3_000; // one history turn; longer turns are cut, not rejected
+export const HISTORY_CHARS = 6_000; // all kept history together
 
 export const AUDIT_QUESTION_CHARS = 1_000; // question text stored in the audit log
 export const AUDIT_ROWS = 200; // rows the admin page reads
@@ -18,7 +19,8 @@ export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for t
 export const ANSWER_TARGET_TOKENS = 900; // a prompt rule, measured on the visible answer
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it
 
-export const RATE_LIMIT = { requests: 20, perSeconds: 60 }; // per IP, enforced by the Worker
+// Per client (IPv4 address, or IPv6 /64). wrangler.jsonc "ratelimits" must say the same: test/worker/limits.test.ts checks it.
+export const RATE_LIMIT = { requests: 20, perSeconds: 60 };
 
 // Per model family. Gemini 3.8 cannot turn thinking off, the others can be told how much to think.
 export const REASONING_EFFORT = { gemini: "low", gptoss: "low", qwen: "none" } as const;
