@@ -5,7 +5,7 @@ import { casesByTag } from "../../evals/cases.js";
 import { ask, AuditLog, airportTools, buildSystemPrompt, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
-import { MAX_STEPS } from "../../src/limits.js";
+import { GUARD_MODE, MAX_STEPS } from "../../src/limits.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
@@ -84,5 +84,17 @@ describe("fallback chain", () => {
 
   it("a bug that is not an LlmError is not hidden by the fallback", async () => {
     await expect(ask(baseDeps([scripted("a", [new TypeError("bug")]), scripted("b", [textTurn("x")])]), { message: "hi" })).rejects.toThrow("bug");
+  });
+});
+
+describe("guard default", () => {
+  it("ask() blocks unverified numbers when deps.guardMode is not passed", async () => {
+    expect(GUARD_MODE).toBe("block");
+    const events: string[] = [];
+    const lie = textTurn("SFO had 31,000,000 boardings.");
+    const r = await ask({ providers: [scripted("s", [toolTurn("lookup_airport", { query: "SFO" }), lie])], tools: airportTools(), data }, { message: "hi" }, (e) => e.type === "guard" && events.push(`blocked=${e.blocked}`));
+    expect(events).toEqual(["blocked=true"]);
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).not.toContain("31,000,000");
   });
 });

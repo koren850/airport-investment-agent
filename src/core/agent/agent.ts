@@ -7,7 +7,7 @@ import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec,
 import { AuditLog } from "./audit.js";
 import { detectLang, fixedReply, type Lang } from "../lang.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
-import { checkAnswer, collectNumbers } from "./numberGuard.js";
+import { checkAnswer, collectNumbers, dataOnly } from "./numberGuard.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
@@ -167,7 +167,7 @@ async function execute(call: ToolCall, tools: Map<string, ToolDef>, data: DataSt
     run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: Date.now() - t0 });
     if (outcome === "ok") {
       if (!run.toolOutputs.includes(content)) run.toolOutputs.push(content); // two attempts may fetch the same data
-      run.known.push(content, JSON.stringify(call.input)); // the tool's own arguments (a threshold, a year) are not inventions
+      run.known.push(dataOnly(JSON.parse(content)), JSON.stringify(call.input)); // data fields only, no prose; the tool's own arguments (a threshold, a year) are not inventions
     }
     return { role: "tool", tool_call_id: call.id, content };
   };

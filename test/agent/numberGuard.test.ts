@@ -1,5 +1,9 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkAnswer, collectNumbers } from "../../src/core/agent/numberGuard.js";
+import { nodeStore } from "../../src/cli/nodeStore.js";
+import { AuditLog } from "../../src/core/index.js";
+import { getDelayStats } from "../../src/core/tools/airportTools.js";
+import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
 
 const tool = JSON.stringify({ iata: "BOS", enpl_2025: 5612088, delay_pct: 20.99, growth: 0.2099, long_haul_pct: 14.3, min_miles: 2500, dep: 36053 });
 const known = collectNumbers([tool, JSON.stringify({ threshold_mi: 3000 }), "compare 4 airports with 40% growth"]);
@@ -48,5 +52,42 @@ describe("number guard", () => {
 
   it("an answer with no digits is fine", () => {
     expect(checkAnswer("The data does not show the cause.", new Set()).ok).toBe(true);
+  });
+});
+
+describe("number guard: units, years and prose fields", () => {
+  it("dataOnly drops assumptions, sources and notes", () => {
+    const text = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["curfew 2200"] });
+    expect([...collectNumbers([text])]).toEqual([1234]);
+  });
+
+  it("a number glued to a unit is checked: 45min, 30k, 1.5x, $12m", () => {
+    expect(unverified("about 45min per flight")).toEqual(["45min"]);
+    expect(unverified("30k passengers")).toEqual(["30k"]);
+    expect(unverified("1.5x the level")).toEqual(["1.5x"]);
+    expect(unverified("roughly $12m a year")).toEqual(["12m"]);
+  });
+
+  it("units are case-insensitive and still derivable from the data", () => {
+    expect(unverified("BOS handled 5.6m boardings and 36k departures.")).toEqual([]);
+  });
+
+  it("a year is skipped only next to a year word; a far-away year is a number", () => {
+    expect(unverified("In 2025 and since 1999, from Oct 2025 to Sep 2026; ב-2025")).toEqual([]);
+    expect(unverified("BOS handled 2050 flights")).toEqual(["2050"]);
+  });
+
+  // The four wrong claims from the review, after a get_delay_stats call on LAX and SNA (real data).
+  const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
+  it("catches invented delay numbers after get_delay_stats LAX/SNA", async () => {
+    const input = getDelayStats.schema.parse({ airports: ["LAX", "SNA"] });
+    const out = (await getDelayStats.run(input, { data, audit: new AuditLog() })) as Record<string, unknown>;
+    const { full: _full, ...forModel } = out;
+    const seen = collectNumbers([dataOnly(forModel), JSON.stringify(input)]);
+    const bad = (a: string) => checkAnswer(a, seen).ok;
+    expect(bad("about 45min per flight and 30k passengers, 1.5x the SNA level, roughly $12m a year")).toBe(false);
+    expect(bad("100% of SNA flights were late")).toBe(false);
+    expect(bad("15% of LAX flights were cancelled")).toBe(false);
+    expect(bad("LAX handled 2050 flights")).toBe(false);
   });
 });
