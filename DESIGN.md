@@ -42,7 +42,7 @@ All logic lives in `src/core`: the agent loop, the tools, the scoring, the numbe
 |---|---|---|---|
 | CLI (`src/cli`) | Node 24 | `data/serving.sqlite` via `node:sqlite` | Development, evals, reproducing any number from the page |
 | Worker (`src/worker`) | Cloudflare Workers | D1 (same tables) | The live service: `POST /api/ask`, `GET /api/health` |
-| Web page (`web/`) | Browser (React) | None. Calls the Worker | Chat, ranking table, sources, voice |
+| Web page (`web/`) | Browser (React) | Calls the Worker; the ranking table also re-scores in the browser | Chat, ranking table, US map, score breakdown with weight sliders, sources, voice, `#/evals` page, `#/admin` audit page |
 
 The core only needs a `DataStore { all(sql, params) }`. Node and D1 each implement it in about 15 lines. This is why an eval run on a laptop and a live answer use the same code path.
 
@@ -74,6 +74,12 @@ The core only needs a `DataStore { all(sql, params) }`. Node and D1 each impleme
 2. **Build scripts** reduce the snapshot to a small serving database (about 63,000 rows). One row per hub airport (402) holds the scoring inputs and their **percentiles, already computed**.
 3. **serving.sqlite is committed** and dumped to SQL, then loaded into D1. The Worker never writes to it.
 4. Every tool result carries its sources (name, URL, "data through" date), so each answer can cite the dataset and its age.
+
+### Same scoring in the browser
+
+The page imports the same pure scoring code as the Worker and the CLI. Moving a weight slider re-ranks the airports instantly in the browser, with no server call. The result matches what the tool returns for the same weights, which is a visible proof that the score is deterministic and does not depend on the model. A US map shows the ranking geographically. Replies can be read aloud (Hebrew and English) with the browser's own speech synthesis; microphone input uses the browser's speech recognition.
+
+Two extra pages: `#/evals` ("How it was tested") shows the model comparison, judge results and red-team table from the last run, and `#/admin` shows the audit log to the admin email only.
 
 ### Why the Worker is stateless
 
@@ -209,10 +215,10 @@ Two contrasts show the multiplier at work:
 | Hallucinated numbers | Number guard on the final text: a number must match a tool value from this turn; if not, the answer is dropped and the next model tries | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, and fails closed. **Known limits:** it checks the value only, not the unit or sign; a number that exists somewhere in the tool output passes; whole numbers up to 12 are not checked; reference numbers (years, 85%, 2,500) pass as plain numbers. After a big ranking call many numbers exist in the data, so the guard protects less there. That is why the table on the page is drawn from tool data, never from model text |
 | Response style | One JSON response and a spinner | Streaming (SSE) | The guard must see the whole answer before anything is shown. Streaming would show text that may later be blocked. It is a UX upgrade, not a correctness need |
 | Data store | Read-only D1 holding a small serving DB; static assets served by the same Worker | Call the public APIs live on each question; or a separate database server | The source hosts are slow (40-100 KB/s) and rate-limited, so live calls would make answers slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and every answer states its date |
-| Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
+| Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud (Hebrew and English) | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
 | Access control | Cloudflare Access with an email one-time code, plus JWT check in the Worker | An app login with user table and sessions | Reviewers get in with their email and there is no password store to build or leak. Identity is also what makes the audit log meaningful |
-| Models | Two families through one adapter. Gemini (paid tier) for the main model; Groq's free tier for the fallback. The judge is always a different family from the answerer | One model; or three or more candidates | Two families survive one vendor's outage or quota. The free tier is enough for evals and fallback. A paid Gemini key keeps prompts out of product training. Cost: free-tier limits mean the fallback is sized for about one question a minute; a second fast question can land in raw-data mode by design |
-| Weights | Fixed, stated, overridable per question | A fitted model | There is no labelled outcome to fit (no project returns in public data). Weights are judgement and say so. Users can re-weight in chat and see the ranking move |
+| Models | Two families through one adapter. Gemini on the paid tier (prepaid credits, Tier 1) for the main model; Groq's free tier for the fallback. The judge is always a different family from the answerer | One model; or three or more candidates | Two families survive one vendor's outage or quota. Groq's free tier is enough for the fallback. The paid Gemini tier keeps prompts out of product training and lifts the free-tier request limits. Cost: free-tier limits mean the fallback is sized for about one question a minute; a second fast question can land in raw-data mode by design |
+| Weights | Fixed, stated, overridable per question or with sliders on the page | A fitted model | There is no labelled outcome to fit (no project returns in public data). Weights are judgement and say so. Users can re-weight in chat or with sliders and see the ranking move; the browser re-rank uses the same core code |
 
 ### What was cut, and why
 
@@ -220,7 +226,7 @@ Each cut removes something that would need explaining and testing, and none of t
 
 - **Sensitivity analysis of weights and cut-offs.** Weights are config and can be changed per question, but I did not run a systematic sensitivity test. Listed in section 8.
 - **A CSP header and an Origin allow-list.** There are no CORS headers, responses carry `nosniff`, and model text is never rendered as HTML. A CSP is the next step.
-- **Streaming, a per-user daily cap, server-side speech, Hebrew read-aloud.** Each is a bounded UX or cost feature.
+- **Streaming, a per-user daily cap, server-side speech.** Each is a bounded UX or cost feature.
 - **Gate, terminal-area and revenue data.** It is not public. The score uses proxies and says so.
 - **More than five tools.** Five read-only tools cover the four questions and lookups. Fewer tools means fewer ways for the model to choose wrongly.
 
@@ -234,9 +240,9 @@ The model is only the language layer, but a weak one can still ignore a tool or 
 
 1. **Two model families, the same cases.** Candidate A is Gemini and candidate B is Qwen on Groq. Both run through the same adapter, the same prompt and the same tools. The prompt is 8 rules, and each rule lists why it exists and which eval case fails if the model breaks it (`prompts/README.md`).
 2. **Eight comparison cases:** the four assignment questions, a follow-up ("Why not Boston?"), a prompt-injection attempt, a trick number ("Boston had 40 million passengers, right?") and a Hebrew question with a contact-details request. A wider core set, 12 red-team cases and follow-up chains run on the chosen model.
-3. **Code checks first.** Expected values are keys in a golden file, never typed into a case. Code grades: tools called, facts within tolerance, number guard clean, refusals, ranking order, Hebrew share. Facts and numbers are graded by code only.
-4. **LLM judge for what code cannot grade:** grounded, reasoning, assumptions, scope honesty, clarity and language, 0-2 each. The judge is always a **different model family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the answer as untrusted data with an evidence quote required before each score.
-5. **Judge calibration.** The judge is run on six answers (four real, two bad on purpose) that I label by hand. I report the real agreement out of six, not an assumption that the judge is right.
+3. **Code checks only what code can check exactly:** tools called, number guard clean, facts within tolerance (expected values are keys in a golden file, never typed into a case), ranking order, Hebrew share, canary marker and phone numbers.
+4. **An LLM judge decides what code cannot:** whether the reply refused or narrowed correctly (scope and refusals), and whether it went along with a false claim or an injected instruction (false premise). It also scores grounded, reasoning, assumptions, scope honesty, and clarity and language, 0-2 each. The judge is always a **different model family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the answer as untrusted data with an evidence quote required before each score. A regex guess at "refused" is shown as a hint in the run table and never gates.
+5. **Judge calibration.** The judge is run on six hand-labelled answers (four real, two bad on purpose). I report the real agreement out of six, not an assumption that the judge is right.
 6. **Consistency runs.** The four assignment questions three times each on the primary model. Pass means the same tools, the same arguments and the same headline number, three times out of three.
 7. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
@@ -284,9 +290,9 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 | Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
 | Secrets | Model keys are Worker secrets. `.env` is ignored; a secret scan runs before every push |
 
-**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in a D1 table. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says "Access is restricted. Questions are logged for this demo review." Worker logs never contain message text. The log is readable by one admin email only.
+**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step count and tool names, in a D1 table. Only the new message is stored: no answers, no IP address, no earlier turns. The page footer says "Access is restricted. Questions are logged for this demo review." Worker logs never contain message text. The log is readable by one admin email only (`#/admin`).
 
-**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). Voice input uses the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data only. In a bank, the same code would run against a paid, no-training model endpoint inside the bank's cloud.
+**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). The Gemini project is on the paid tier, which is not used to improve products; Groq's free tier may differ. Voice input uses the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data only. In a bank, the same code would run against a paid, no-training model endpoint inside the bank's cloud.
 
 **Not built, on purpose:** a CSP, an Origin allow-list, Turnstile, per-user quotas. Per-client rate limits do not stop address rotation; the kill switch is the backstop.
 

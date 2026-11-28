@@ -94,6 +94,17 @@ T-100 `class`: F scheduled passenger, L non-scheduled passenger, G/P cargo. Pass
 - `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover the last 7 days).
 - Apply the table once: `npx wrangler d1 migrations apply airport-agent --remote`.
 
+## Operations
+
+After changing serving data, rebuild and re-import it; a missing import breaks a table in production (the live check caught a missing `airport_metrics` import).
+
+```bash
+npm run data:serve            # rebuild data/serving.sqlite (serving DB + metrics)
+npm run data:sql              # data/serving.sql (all tables)   or:  npm run data:metrics-sql  (airport_metrics only)
+npx wrangler d1 execute airport-agent --remote -y --file=data/serving.sql   # or --file=data/airport_metrics.sql
+npm run live:check -- --max 1   # confirm
+```
+
 ## Folder map
 
 ```
