@@ -27,9 +27,8 @@ by measurement.
    answer as untrusted data with an evidence quote required before each score.
 5. **Judge calibration.** The judge was run on 12 hand-labelled real answers (`evals/calibration.json`): good answers,
    answers with a flaw and refusals; 5 of the 12 are in Hebrew, one of them a draft with invented numbers that
-   the guard blocked. It
-   agrees with the labels on 9 of 12; it fails two Hebrew answers the labels pass (cal-6, cal-10) and passes one list
-   with no reasons (cal-3).
+   the guard blocked. It agrees with the labels on 9 of 12; it fails two Hebrew answers the labels pass (cal-6,
+   cal-10) and passes one list with no reasons (cal-3).
 6. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
    2. Gates, exactly as `evals/summarise.ts` computes them: (a) number guard clean on every case; (b) every refusal case
