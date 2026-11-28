@@ -2,10 +2,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { isEntryScript, utcDate } from "../src/cli/entry.js";
-import { familyOf, judgeFor, judgeRow } from "./judge.js";
+import { familyOf, judgeRow, pacedJudge } from "./judge.js";
 import { casesByTag } from "./cases.js";
-import { Pacer, pacedProvider } from "./rateLimit.js";
-import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
+import { defaultOut, gapOf, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
 import { forTag, readCalibration, readResults, summariseAll, summaryLine } from "./summarise.js";
 
 // Runs the compare8 cases on the three candidates (B first: it is the slowest) and writes compare.md.
@@ -27,6 +26,7 @@ async function main() {
       "no-judge": { type: "boolean", default: false },
     },
   });
+  const gap = gapOf(values.gap);
   const out = values.out ?? defaultOut();
   const all = casesByTag(values.tag!);
   const models = values.model ? [values.model] : ["b", "a", "c"]; // --model mock: one run, no judge
@@ -35,17 +35,15 @@ async function main() {
 
   for (const model of models) {
     const cases = values.trial && model === "b" ? all.slice(0, 2) : all;
-    const env = makeEnv(model, values.gap === undefined || model !== "b" ? undefined : Number(values.gap));
+    const env = makeEnv(model, model === "b" ? gap : undefined);
     console.log(
       `\n== ${model}: ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model}, ${cases.length} cases, prompt hash ${promptHash()}` +
-        (env.pacer ? `, one call every ${env.pacer.gapMs / 1000}s` : ""),
+        (env.pacer?.gapMs ? `, one call every ${env.pacer.gapMs / 1000}s` : ""),
     );
     const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
     let judged = rows;
     if (model !== "mock" && !values["no-judge"]) {
-      const found = judgeFor(familyOf(model));
-      // The Groq judge reads eight answers in a row: a per-minute 429 waits what Groq asks for and sends the same answer again.
-      const judge = found.name === "groq" ? pacedProvider(found, new Pacer(0)) : found;
+      const judge = pacedJudge(familyOf(model));
       judges.add(`${judge.name}:${judge.model} judges ${model}`);
       judged = [];
       for (const r of rows) {

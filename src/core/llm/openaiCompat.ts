@@ -99,7 +99,7 @@ interface ChatCompletion {
 
 /**
  * How long a 429 asks us to wait: the retry-after header (seconds), or the text Groq writes ("Please try again in 1m5.3s", "in 870ms").
- * Undefined when neither is there.
+ * Undefined when neither is there, or when the number cannot be read ("1.2.3s").
  */
 export function retryAfterMs(header: string | null, body: string): number | undefined {
   const seconds = header === null || header.trim() === "" ? NaN : Number(header);
@@ -107,7 +107,8 @@ export function retryAfterMs(header: string | null, body: string): number | unde
   const m = /try again in\s+(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?(?:([\d.]+)ms)?/i.exec(body);
   if (!m || m.slice(1).every((x) => x === undefined)) return undefined;
   const [h, min, s, ms] = m.slice(1).map((x) => Number(x ?? 0));
-  return Math.ceil(h! * 3_600_000 + min! * 60_000 + s! * 1000 + ms!);
+  const total = Math.ceil(h! * 3_600_000 + min! * 60_000 + s! * 1000 + ms!);
+  return Number.isFinite(total) ? total : undefined;
 }
 
 function failKind(status: number) {

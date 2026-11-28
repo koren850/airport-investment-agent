@@ -11,7 +11,7 @@ import { isEntryScript, utcDate } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS, MODEL_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
-import { familyOf, judgeFor, judgeRow } from "./judge.js";
+import { familyOf, judgeRow, pacedJudge } from "./judge.js";
 import { isDailyQuota, Pacer, sleep, waitOn429 } from "./rateLimit.js";
 import { failedChecks } from "./summarise.js";
 import { gradeCase, goldenValue, type CheckName, type Graded, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
@@ -44,6 +44,7 @@ export interface Env {
   deps: AskDeps;
   waitMs: number; // wait after a 429
   pacer?: Pacer; // set for a model whose free tokens-per-minute limit one call nearly fills: its calls are spaced (see rateLimit.ts)
+  now?: () => number; // the wall clock a paced question is timed with (default Date.now); a test passes the pacer's own fake clock
 }
 
 // Seconds between two calls of a model, when its free tier needs it. Groq: 7,000 input tokens a minute, and one call here is 4-5k.
@@ -98,7 +99,8 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   // The model's text is written down as it arrives: when the agent drops a reply (the guard, the step limit), this is the only place it can be read.
   // A paced model: the time spent waiting is taken off the clock, so latency and the deadline count the model's and the tools' time only.
   const pacer = env.pacer;
-  const clock = pacer ? () => Date.now() - pacer.sleptMs : undefined;
+  const wall = env.now ?? Date.now;
+  const clock = pacer ? () => wall() - pacer.sleptMs : undefined;
   const started = clock?.() ?? 0;
   const send = (p: LlmProvider, req: Parameters<LlmProvider["complete"]>[0]) => {
     if (!pacer || !clock) return p.complete(req);
@@ -223,7 +225,7 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
   let theJudge = judge;
   if (!theJudge) {
     try {
-      theJudge = judgeFor(familyOf(model));
+      theJudge = pacedJudge(familyOf(model));
     } catch (err) {
       console.warn(`no judge, so refusal and false-premise cases stay unjudged: ${errorMessage(err)}`);
       return rows;
@@ -279,12 +281,23 @@ export function writeResults(out: string, model: string, tag: string, rows: Eval
   writeFileSync(join(out, `${stem}.md`), md.join("\n") + "\n");
 }
 
-/** `gapS`: seconds between two calls of this model (default: CALL_GAP_S, so only b is paced; 0 = no spacing). */
-export function makeEnv(model: string, gapS: number = CALL_GAP_S[model] ?? 0): Env {
+/** The --gap value in seconds; undefined when the flag was not given. Anything but a number of 0 or more is a usage error. */
+export function gapOf(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const s = value.trim() === "" ? NaN : Number(value);
+  if (!Number.isFinite(s) || s < 0) throw new Error(`usage: --gap <seconds>, a number of 0 or more (got "${value}")`);
+  return s;
+}
+
+/**
+ * `gapS`: seconds between two calls of this model (default: CALL_GAP_S, so only b is paced).
+ * A given 0 means no spacing, but a per-minute 429 is still waited out on the call itself.
+ */
+export function makeEnv(model: string, gapS: number | undefined = CALL_GAP_S[model]): Env {
   const [provider] = makeProviders({ ...process.env, MODEL_CHAIN: model });
   const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite"));
   const env: Env = { model, deps: { providers: [provider!], tools: airportTools(), data }, waitMs: COOLDOWN_MS };
-  return gapS > 0 ? { ...env, pacer: new Pacer(gapS * 1000) } : env;
+  return gapS !== undefined && model !== "mock" ? { ...env, pacer: new Pacer(gapS * 1000) } : env;
 }
 
 /** evals/results/<today, UTC>: the folder a run writes to when --out is not given. */
@@ -306,7 +319,7 @@ async function main() {
   const tag = values.case ? `case ${values.case}` : (values.tag ?? (model === "mock" ? "smoke" : "core"));
   const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
   if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
-  const env = makeEnv(model, values.gap === undefined ? undefined : Number(values.gap));
+  const env = makeEnv(model, gapOf(values.gap));
   const provider = env.deps.providers[0]!;
   console.log(`model ${model} = ${provider.name}:${provider.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
   const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);

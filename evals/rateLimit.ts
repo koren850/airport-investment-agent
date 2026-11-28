@@ -35,12 +35,14 @@ export async function waitOn429<T extends { limited: boolean; failures: string[]
  * Two calls of one question would otherwise meet a 429 every time, and asking the whole question again meets it again.
  * - `gapMs`: a call starts no sooner than this after the last one ended (0 = no spacing, only the 429 wait below).
  * - a per-minute 429 waits what the provider asked for (retry-after), or `gapMs`, or a minute, plus a second, and sends the same call again,
- *   up to MAX_CALL_RETRIES times. A daily-quota 429 is thrown at once.
+ *   up to MAX_CALL_RETRIES times. A daily-quota 429 is thrown at once, and so is one that asks for more than MAX_429_WAIT_MS:
+ *   a per-minute limit never needs that long, so it is marked "[daily quota]" and the runner stops the model.
  * `sleptMs` is all the time spent waiting: the runner takes it off the clock, so latency and the 45 s deadline count only the model's own time.
  */
 export const MAX_CALL_RETRIES = 5;
 const RETRY_MARGIN_MS = 1_000;
 const DEFAULT_429_WAIT_MS = 60_000;
+export const MAX_429_WAIT_MS = 120_000;
 
 export class Pacer {
   sleptMs = 0;
@@ -67,7 +69,12 @@ export class Pacer {
       } catch (err) {
         const perMinute = err instanceof LlmError && err.kind === "rate_limit" && !isDailyQuota(err.message);
         if (!perMinute || retries === MAX_CALL_RETRIES) throw err;
-        const waitMs = (err.retryAfterMs ?? (this.gapMs || DEFAULT_429_WAIT_MS)) + RETRY_MARGIN_MS;
+        const asked = Number.isFinite(err.retryAfterMs) ? err.retryAfterMs! : undefined; // a wait that is not a number is no wait given
+        if (asked !== undefined && asked > MAX_429_WAIT_MS) {
+          const detail = `${err.message.replace(/^rate_limit: /, "")} (asked to wait ${Math.round(asked / 1000)} s, more than ${MAX_429_WAIT_MS / 1000} s) [daily quota]`;
+          throw new LlmError("rate_limit", detail, err.status, asked);
+        }
+        const waitMs = (asked ?? (this.gapMs || DEFAULT_429_WAIT_MS)) + RETRY_MARGIN_MS;
         this.log(`  429 on ${label}: waiting ${(waitMs / 1000).toFixed(1)}s, then the same call again`);
         await this.wait(waitMs); // this is the whole wait: the gap is not added on top
       } finally {

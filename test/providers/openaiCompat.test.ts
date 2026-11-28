@@ -122,6 +122,8 @@ describe("failures", () => {
     expect(retryAfterMs(null, "Please try again in 870ms.")).toBe(870);
     expect(retryAfterMs(null, "Please try again in 12.5s.")).toBe(12_500);
     expect(retryAfterMs(null, "slow down")).toBeUndefined();
+    expect(retryAfterMs(null, "Please try again in 1.2.3s.")).toBeUndefined(); // not a number: no wait given
+    expect(retryAfterMs("soon", "Please try again in 5s.")).toBe(5_000);
     expect((await failure(make(fake(json({ error: "slow down" }, 429)).fetchFn)))!.retryAfterMs).toBeUndefined();
     expect((await failure(make(fake(json({ error: "try again in 5s" }, 500)).fetchFn)))!.retryAfterMs).toBeUndefined(); // only a 429
   });

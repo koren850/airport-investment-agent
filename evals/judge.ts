@@ -11,7 +11,7 @@ import { makeProviders } from "../src/core/index.js";
 import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
 import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
 import { COOLDOWN_MS, REASONING_EFFORT } from "../src/limits.js";
-import { waitOn429 } from "./rateLimit.js";
+import { Pacer, pacedProvider, waitOn429 } from "./rateLimit.js";
 
 // LLM judge for what code cannot grade. The judge is always another model family than the answerer:
 // Groq gpt-oss-120b judges Gemini answers (models a and c), Gemini judges qwen answers (b). The judge never sees the model name.
@@ -62,6 +62,15 @@ export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv =
     });
   };
   return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
+}
+
+/**
+ * The judge as the runners use it. The Groq judge reads many answers in a row on a free per-minute limit:
+ * a per-minute 429 waits what Groq asks for and sends the same answer again (no spacing between calls).
+ */
+export function pacedJudge(by: Family): LlmProvider {
+  const judge = judgeFor(by);
+  return judge.name === "groq" ? pacedProvider(judge, new Pacer(0)) : judge;
 }
 
 /**

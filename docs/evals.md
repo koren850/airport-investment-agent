@@ -74,8 +74,9 @@ npm run evals:publish -- --dir evals/results/final   # that folder -> web/public
 ```
 
 - Model b runs on Groq's free tier (7,000 tokens a minute, and one call here is 4-5k), so its calls are spaced 65 s apart
-  (`--gap <seconds>` changes it). A per-minute 429 waits the time the provider asks for and sends the same call again; the
-  waits are not counted in b's latency or in the 45 s deadline. A daily-quota 429 stops the model at once.
+  (`--gap <seconds>` changes it; `--gap 0` only drops the spacing). A per-minute 429 waits the time the provider asks for
+  and sends the same call again; the waits are not counted in b's latency or in the 45 s deadline. A daily-quota 429, or
+  one that asks for more than 120 s, stops the model at once.
 
 - Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write
   time. A `--case` run has a file of its own.
