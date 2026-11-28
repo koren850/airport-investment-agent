@@ -1,4 +1,4 @@
-// Hand-checked golden rows . Each was read by hand in `sqlite3 data/snapshot.sqlite`
+// Hand-checked golden rows. Each was read by hand in `sqlite3 data/snapshot.sqlite`
 // on 28 Nov 2026 (SQL in the comment). Every row carries its year / month / threshold.
 // One source of truth: the data tests, the tool tests and the eval checks import from here.
 

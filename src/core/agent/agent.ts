@@ -169,22 +169,22 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
 
 async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { seen: boolean }): Promise<Message> {
   const t0 = Date.now();
-  const result = (outcome: "ok" | "error", content: string, detail?: string): Message => {
+  const result = (outcome: "ok" | "error", content: string): Message => {
     run.toolCalls.push({ name: call.name, outcome });
     run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: Date.now() - t0 });
     return { role: "tool", tool_call_id: call.id, content };
   };
 
-  if (!allowed) return result("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`, "too many tool calls");
+  if (!allowed) return result("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
 
   const tool = run.tools.get(call.name);
-  if (!tool) return result("error", `Unknown tool: ${call.name}`, "unknown tool");
+  if (!tool) return result("error", `Unknown tool: ${call.name}`);
 
   // The model's arguments are untrusted input: check them against the schema first.
   const parsed = tool.schema.safeParse(call.input);
   if (!parsed.success) {
     invalid.seen = true;
-    return result("error", `Invalid input: ${z.prettifyError(parsed.error)}`, "invalid input");
+    return result("error", `Invalid input: ${z.prettifyError(parsed.error)}`);
   }
 
   try {
@@ -196,6 +196,6 @@ async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { se
     return result("ok", JSON.stringify(forModel));
   } catch (err) {
     const msg = err instanceof ToolError ? err.message : "internal error";
-    return result("error", `Error: ${msg}`, err instanceof Error ? err.message : String(err));
+    return result("error", `Error: ${msg}`);
   }
 }
