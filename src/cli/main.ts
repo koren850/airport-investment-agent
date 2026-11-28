@@ -10,10 +10,10 @@ import { nodeStore } from "./nodeStore.js";
 // The Node command line. This is the only place that reads the environment or the disk.
 const USAGE = `usage:
   npm run airport -- ask "<question>" [--model mock|a|b|a,b] [--trace]
-  npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements]
+  npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements] [--weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1]
   npm run airport -- tool <name> '<json input>'`;
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { model: { type: "string" }, trace: { type: "boolean" }, region: { type: "string" }, state: { type: "string" }, airports: { type: "string" }, "min-hub": { type: "string" }, sort: { type: "string" } } });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { model: { type: "string" }, trace: { type: "boolean" }, region: { type: "string" }, state: { type: "string" }, airports: { type: "string" }, "min-hub": { type: "string" }, sort: { type: "string" }, weights: { type: "string" } } });
 const [command, ...args] = positionals;
 const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../../data/serving.sqlite"));
 const tools = airportTools();

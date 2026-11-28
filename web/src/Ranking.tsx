@@ -1,4 +1,10 @@
+import { useMemo, useState } from "react";
+import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
+import type { Sort } from "../../src/core/scoring/score";
+import { Breakdown } from "./Breakdown";
+import { rerank } from "./rerank";
 import type { Row } from "./types";
+import { WeightSliders } from "./WeightSliders";
 
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US"));
@@ -24,9 +30,16 @@ export function Dashboard({ rows }: { rows: Row[] }) {
   );
 }
 
-export function Ranking({ rows }: { rows: Row[] }) {
+export function Ranking({ rows: serverRows, serverWeights = WEIGHTS, sortBy = "score" }: { rows: Row[]; serverWeights?: Weights; sortBy?: Sort }) {
+  const [weights, setWeights] = useState<Weights>(serverWeights);
+  const [selected, setSelected] = useState<string>();
+  const canRerank = serverRows.every((r) => r.metrics);
+  const changed = (Object.keys(weights) as (keyof Weights)[]).some((k) => weights[k] !== serverWeights[k]);
+  const rows = useMemo(() => (canRerank && changed ? rerank(serverRows, weights, sortBy) : serverRows), [serverRows, weights, sortBy, canRerank, changed]);
+  const open = rows.find((r) => r.iata === selected);
   return (
     <div dir="ltr" style={{ overflowX: "auto" }}>
+      {canRerank && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
       <Dashboard rows={rows} />
       {Object.entries(HUBS).map(([hub, title]) => {
         const group = rows.filter((r) => r.hub === hub);
@@ -39,9 +52,14 @@ export function Ranking({ rows }: { rows: Row[] }) {
             </thead>
             <tbody>
               {group.map((r) => (
-                <tr key={r.iata} style={{ borderTop: "1px solid #ddd" }}>
+                <tr key={r.iata} style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
                   <td style={cell}>{rows.indexOf(r) + 1}</td>
-                  <td style={cell}>{r.iata} <small>{r.name}</small></td>
+                  <td style={cell}>
+                    {canRerank ? (
+                      <button onClick={() => setSelected(r.iata === selected ? undefined : r.iata)} aria-expanded={r.iata === selected} title="Show how this score is made"
+                        style={{ all: "unset", cursor: "pointer", color: "#2a6fdb", textDecoration: "underline" }}>{r.iata}</button>
+                    ) : r.iata}{" "}<small>{r.name}</small>
+                  </td>
                   <td style={{ ...cell, minWidth: 90 }}>
                     {r.score ?? "n/a"}
                     <div style={{ background: "#e5e5e5", height: 6 }}><div style={{ background: "#2a6fdb", height: 6, width: (r.score ?? 0) + "%" }} /></div>
@@ -57,6 +75,7 @@ export function Ranking({ rows }: { rows: Row[] }) {
           </table>
         );
       })}
+      {open && <Breakdown row={open} weights={weights} onClose={() => setSelected(undefined)} />}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import type { DataStore } from "../data/store.js";
 import { LONG_HAUL_MI, NOW_YEAR, WEIGHTS } from "../scoring/config.js";
 import { congestion, delayStats } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
-import { normaliseWeights, rankAirports, scoreAirport } from "../scoring/score.js";
+import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
 import { ALIASES, lookupAirport } from "./lookupAirport.js";
@@ -63,6 +63,12 @@ const find = (rows: MetricsRow[], c: string) => {
   const a = rows.find((r) => r.iata === c);
   if (!a) throw new ToolError(`${c} is not one of the ${rows.length} hub airports with metrics (FAA hub class L, M, S or N).`);
   return a;
+};
+
+/** The inputs scoreAirport reads (raw values, percentiles, seed facts), so a browser can re-score with other weights. */
+const metricsOf = (m: MetricsRow): AirportMetrics => {
+  const { name: _n, notes: _o, state: _s, e2019: _a, depDelayPct: _b, taxiOutMin: _c, opsPerRunway: _d, dep19: _e, dep25: _f, seats19: _g, seats25: _h, ...rest } = m;
+  return rest;
 };
 
 // ---- score_airports ---------------------------------------------------------------------------------
@@ -137,11 +143,14 @@ export const scoreAirports = defineTool({
       verdict: r.verdict, type: r.opportunityType, flags: r.flags, reported: r.reported, boardings2025: r.enpl, addedBoardingsTo2035: r.addedEnplanements,
       parts: round(r.subs),
     });
-    const full = { rows: ranked.map(line), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
-    const shown = rowsForModel(full.rows, national, sortBy);
-    if (shown.length < full.rows.length) notes.push(national
-      ? (sortBy === "score" ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity` : `The model view has the first ${shown.length} airports in this order`) + `; the page table shows all ${full.rows.length}.`
-      : `The model view has the first ${shown.length} of ${full.rows.length} airports; the page table shows all.`);
+    // Extra fields for the page's score breakdown and live re-ranking: kept out of the model's copy.
+    const lines = ranked.map(line);
+    const detail = (r: (typeof ranked)[number], l: (typeof lines)[number]) => ({ ...l, base: r.base, multiplier: r.multiplier, subs: r.subs, metrics: metricsOf(subset.find((s) => s.iata === r.iata)!) });
+    const full = { rows: ranked.map((r, i) => detail(r, lines[i]!)), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
+    const shown = rowsForModel(lines, national, sortBy);
+    if (shown.length < lines.length) notes.push(national
+      ? (sortBy === "score" ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity` : `The model view has the first ${shown.length} airports in this order`) + `; the page table shows all ${lines.length}.`
+      : `The model view has the first ${shown.length} of ${lines.length} airports; the page table shows all.`);
     const forModel = { rows: shown, rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
     const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { clientHistory, cliLine } from "./ask";
 import { Ranking } from "./Ranking";
-import type { Answer, Row, Turn } from "./types";
+import type { Answer, Turn } from "./types";
 import { useSpeechInput } from "./voice/useSpeechInput";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
@@ -16,7 +16,7 @@ const EXAMPLES = [
 ];
 
 // The last score_airports result of the turn: the table is drawn from it.
-const rowsOf = (a: Answer): Row[] => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full?.rows ?? [];
+const rankingOf = (a: Answer) => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full;
 type Item = { question: string; answer: Answer };
 
 export function App() {
@@ -90,13 +90,14 @@ export function App() {
 }
 
 function Exchange({ question, answer: a, voice }: Item & { voice?: ReturnType<typeof useSpeechOutput> }) {
-  const rows = rowsOf(a);
+  const full = rankingOf(a);
+  const rows = full?.rows ?? [];
   return (
     <section style={{ borderTop: "1px solid #ddd", marginTop: 16, paddingTop: 8 }}>
       <p dir="auto" style={{ fontWeight: 600, whiteSpace: "pre-wrap" }}>{question}</p>
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{a.reply}</p>
       {voice && <button onClick={() => voice.speak(a.reply, a.lang)} aria-label="Read the answer aloud">Read aloud</button>}
-      {rows.length > 0 && <Ranking rows={rows} />}
+      {rows.length > 0 && <Ranking rows={rows} serverWeights={full?.weights} sortBy={full?.sortBy} />}
       {a.assumptions.length > 0 && (
         <>
           <h3>Assumptions and limits</h3>
