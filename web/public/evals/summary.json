@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-11-28T21:49:24.447Z",
+ "generatedAt": "2026-11-28T23:31:57.962Z",
  "runDate": "2026-11-28",
  "source": "results/final",
  "promptHash": "bb0eed3f",
@@ -676,7 +676,7 @@
   "note": "3 of 3 scenarios behaved as designed (2026-11-28, faults injected on the command line, real models). A 429 on gemini-3.8-flash: gemini-3.5-flash-lite answered. A 429 on every model: the data-mode reply, 0 tokens. One 500 on gemini-3.8-flash: asked once more, gemini-3.8-flash answered."
  },
  "calibration": {
-  "agree": 5,
-  "of": 6
+  "agree": 9,
+  "of": 12
  }
 }

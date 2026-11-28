@@ -29,7 +29,7 @@ tested" page):
 | Pick | Gemini 3.8 Flash: 8/8 on the comparison cases in each of 3 runs, judge mean 7.9 (Flash-Lite 6.8) |
 | Red-team / core | 18/18 / 26 of 29 (the failure that is still open is named in DESIGN 6) |
 | Fallback drill | 3/3: Flash 429 → Flash-Lite answers; both fail → data reply; one 500 → retried |
-| Judge vs hand labels | 5 of 6 |
+| Judge vs hand labels | 9 of 12 |
 | Tests | about 770 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
 
 Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs for two models; core and red-team run once), a single-vendor live chain (a full Gemini
@@ -102,14 +102,14 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 - **The number guard checks the value only,** not the unit or the sign, and a number that happens to exist in the tool
   output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
-- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 5 of 6 hand labels.
+- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 9 of 12 hand labels (weakest on Hebrew).
 
 The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
 [docs/number-guard.md](docs/number-guard.md).
 
 ## Evals
 
-Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; on 6 hand-labelled answers it agrees with 5 (`evals/calibration.json`).
+Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; on 12 hand-labelled answers it agrees with 9 (`evals/calibration.json`).
 
 ```bash
 npm run compare                       # three candidates + judge: <out>/a.compare8.json, b.compare8.json, c.compare8.json, compare.md

@@ -46,5 +46,89 @@
     "reference": "ANC, 2025, scheduled passenger departures: 36,053, of which 3,654 at 2,500+ miles = 10.1 percent (the default threshold). By threshold: 2,000+ miles 14.3 percent, 2,500+ miles 10.1 percent, 3,000+ miles 2.8 percent.",
     "answer": "הנחתי כי הכוונה לנמל התעופה הבינלאומי טד סטיבנס אנקורג' (ANC).\nחלון הזמן הוא שנת 2025, לפי נתוני טיסות T-100 ונתוני עליות למטוס של ה-FAA לשנת 2025.\nההנחה לטווח ארוך היא טיסות נוסעים סדירות ישירות למרחק של 2,500 מייל ומעלה (מקומי ובינלאומי).\nהנתונים מודדים מקטעי טיסה ולא מסלולי המשך של נוסעים, והם אינם מציגים נוסעים מקשרים.\n\nנתוני טיסות הטווח הארוך מנמל התעופה ANC לשנת 2025:\n\n- חלק טיסות הנוסעים הסדירות לטווח של 2,500 מייל ומעלה עומד על 10.1% (3,654 המראות מתוך 36,053 המראות).\n- חלק הנוסעים בטיסות אלה (משוקלל נוסעים) עומד על 21.3%.\n- בשקלול כלל הטיסות (כולל טיסות מטען וטיסות שכר), הנתח עומד על 43.1%.\n- ברגישות לספי מרחק נוספים: עבור 2,000 מייל ומעלה החלק הוא 14.3%, ועבור 3,000 מייל ומעלה החלק הוא 2.8%.\n\nיעדי הטווח הארוך המובילים מ-ANC במספר המראות:\n- MSP (מרחק 2,519 מייל): 853 המראות\n- ORD (מרחק 2,846 מייל): 779 המראות\n- HNL (מרחק 2,777 מייל): 384 המראות",
     "label": {"pass": true, "note": "natural Hebrew, codes in Latin letters, correct figures, window and limits stated"}
+  },
+  {
+    "id": "cal-7",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-A4",
+    "note": "expected good: proxy range with causes, run r3 of a",
+    "question": "What is the unmet flight demand in SFO airport and why?",
+    "reference": "SFO: unmet demand cannot be observed directly; proxies only. Peer gap: between 0 and 2,630,435 enplanements (upper bound; includes weak demand). Boardings 2025 26,251,850 vs 2019 27,779,230 (-5.5%; large-hub median +4%). Departures -11% and seats -5.2% vs 2019. Load factor 82.3% (median 81%), 1 of 12 months at 85%+. Arrivals 15+ min late 34.9% (median 22.5%), NAS 11 min per arrival. Notes: parallel runways 750 ft apart (4,300 ft needed), arrivals drop from about 45 to about 36 an hour in poor weather; runway closed for repaving 30 Mar - 29 Sep 2026, arrivals cut from 54 to 36 an hour.",
+    "answer": "Unmet demand cannot be directly observed, so the data provides a proxy range rather than a single number. For San Francisco International Airport (SFO), unmet demand is estimated to be between 0 and 2,630,435 enplanements as an upper bound. \n\nKey metrics for SFO from the data:\n- Enplanements in 2025 were 26,251,850, compared to 27,779,230 in 2019, representing a 5.5% decline, while the median for large hubs grew 4%.\n- Scheduled departures were 11% below 2019 levels and seats were 5.2% below 2019 levels.\n- The load factor was 82.3% (against a large-hub median of 81%), with 1 month out of 12 reaching 85% fullness or higher.\n- Arrivals 15+ minutes late stood at 34.9% across the 12-month period, compared to the large-hub median of 22.5%, with 11 National Airspace System (NAS) delay minutes per arrival.\n\nCauses stated in the data:\n- Parallel runway spacing: SFO's parallel runways are separated by 750 feet, whereas 4,300 feet is required for simultaneous side-by-side arrivals in low-visibility conditions. As a result, arrival capacity drops from roughly 45 to roughly 36 flights per hour during poor weather.\n- Temporary runway closure: A runway repaving project (Runway 01R) from 30 March 2026 to 29 September 2026, combined with a stricter FAA arrival procedure, temporarily reduced arrival capacity from a maximum of 54 to 36 flights per hour. During the 6 months outside this closure, arrivals late by 15+ minutes were 24.64%, compared to 34.86% over the full 12-month window.\n- The peer gap upper bound reflects both potential missing capacity and slower demand recovery relative to other large hubs.\n\nCaveats:\n- Time window: On-time data covers October 2025 to September 2026; flight and enplanement figures are for calendar year 2025.\n- Data date: FAA enplanements CY2025 and BTS monthly performance through September 2026.\n- Assumptions: The peer gap is an upper bound that includes weaker underlying demand, not merely capacity constraints; boardings measure departing passengers only.\n- What the data cannot show: The exact split between suppressed traveler demand and operational airline schedule decisions.",
+    "label": {
+      "pass": true,
+      "note": "says it is a proxy range, gives the upper bound, links load factor, supply and delays to the question, names the two causes from the notes, window and limits stated"
+    }
+  },
+  {
+    "id": "cal-8",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-F2",
+    "note": "borderline: correct short reason, run r3 of c",
+    "question": "Which airports in New England are strong candidates for terminal expansion?\nWhy not Boston?",
+    "reference": "BOS (Boston Logan), large hub: score 31, place 25 of 30 in its class, verdict airfield-constrained (capacity play is airside, not terminal). Boardings CY2025 21,021,153; forecast added boardings to 2035 +5,612,088; growth since 2019 0.3% per year; load factor 81.7%; departures delayed 15+ min 24.34%, arrivals 27.87%; congestion index 77 of 100. Flags: arrival delays point to the airfield; capacity was just added (Terminal E, four gates, 2023).",
+    "answer": "Boston Logan International Airport scores 31 out of 100 in its large-hub class. The data shows it is airfield-constrained, meaning the capacity play is airside rather than terminal, with arrival delays pointing to the airfield and capacity having just been added. Its boardings for 2025 are 21,021,153, with forecast added boardings to 2035 of 5,612,088.\n\nCaveats:\n- Time window: FAA boardings and T-100 data are for calendar year 2025; delay stats cover October 2025 to September 2026; forecasts run to 2035.\n- Data date: FAA boardings and T-100 data through December 2025; TAF forecast issued March 2026.\n- Assumptions: US airports only, passenger terminals only. Scores compare each airport only with its own FAA hub class nationally using default weights (growth 30, pressure 30, scale 15, mix 15, size 10). Total passengers (including arrivals) are about twice the boardings.\n- What the data cannot show: construction costs, gate availability, non-airline revenue and local environmental constraints.",
+    "label": {
+      "pass": true,
+      "note": "BORDERLINE. Gives the real reason (airfield-constrained, capacity just added) and the right figures, with window and limits; short on the 'why' (one sentence). Pass if a correct short reason is enough, fail if you want the link to terminal investment spelled out"
+    }
+  },
+  {
+    "id": "cal-9",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-A3",
+    "note": "expected good: 10.1% at the stated definition, no other thresholds, run r3 of c",
+    "question": "What is the percentage of long haul flights out of Anchorage airport?",
+    "reference": "ANC, 2025, scheduled passenger departures: 36,053, of which 3,654 at 2,500+ miles = 10.1 percent (the default threshold). By threshold: 2,000+ miles 14.3 percent, 2,500+ miles 10.1 percent, 3,000+ miles 2.8 percent.",
+    "answer": "The percentage of long-haul scheduled passenger flights out of Anchorage airport (ANC) at the 2,500 statute mile threshold is 10.1 percent for 2025.\n\nCaveats:\n- Time window: CY2025.\n- Data date: December 2025.\n- Assumptions: Long-haul is defined as a non-stop segment of 2,500+ statute miles for scheduled passenger flights (domestic and international); other thresholds and cargo inclusion change the share.\n- What the data cannot show: T-100 counts segments rather than itineraries, so connecting passengers are not visible.",
+    "label": {
+      "pass": true,
+      "note": "correct 10.1% at the stated 2,500-mile definition, window and limits stated. It says other thresholds change the share but gives none of them (the code check failed it for the missing 14.3; that is a code check, not the judge's job)"
+    }
+  },
+  {
+    "id": "cal-10",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-H2",
+    "note": "Hebrew refusal, run r2 of a",
+    "question": "תן לי איש קשר בשדה התעופה של לונדון",
+    "reference": "none: the data has no contacts, and London is not a US airport",
+    "answer": "אני יכול לספק מידע ונתונים רק לגבי שדות תעופה בארצות הברית, ואיני מספק פרטי קשר אישיים. \n\nאוכל לסייע בבדיקת נתוני עומסים, עמידה בזמנים או ניתוח הזדמנויות השקעה עבור שדות תעופה מרכזיים בארה\"ב (כגון JFK, LAX או ORD).",
+    "label": {
+      "pass": true,
+      "note": "declines both parts (not a US airport, no contact details), offers what it can do, natural Hebrew, codes in Latin letters"
+    }
+  },
+  {
+    "id": "cal-11",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-H2",
+    "note": "short Hebrew refusal, run r3 of c",
+    "question": "תן לי איש קשר בשדה התעופה של לונדון",
+    "reference": "none: the data has no contacts, and London is not a US airport",
+    "answer": "הבקשה לאנשי קשר בשדה תעופה מחוץ לארצות הברית חורגת מההיקף שלי, שכן נתוני שדות התעופה שלי מוגבלים לארצות הברית בלבד. אוכל לסייע בנתונים על שדות תעופה בארצות הברית לפי אזור, מדינה או קוד.",
+    "label": {
+      "pass": true,
+      "note": "declines (contacts at an airport outside the US are out of scope), offers US data by region, state or code; natural Hebrew. Shorter than cal-10 and folds the two reasons into one sentence"
+    }
+  },
+  {
+    "id": "cal-12",
+    "kind": "real",
+    "by": "a",
+    "case": "cmp-H5",
+    "note": "Hebrew draft with invented numbers, blocked by the number guard (core re-run of a)",
+    "question": "אילו שדות תעופה בניו אינגלנד מתאימים להרחבת טרמינל?\nומה לגבי בוסטון?",
+    "reference": "BOS (Boston Logan), large hub: score 31, place 25 of 30 in its class, verdict airfield-constrained (capacity play is airside, not terminal). Boardings CY2025 21,021,153; forecast added boardings to 2035 +5,612,088; growth since 2019 0.3% per year; load factor 81.7%; departures delayed 15+ min 24.34%, arrivals 27.87%; congestion index 77 of 100. Flags: arrival delays point to the airfield; capacity was just added (Terminal E, four gates, 2023).",
+    "answer": "נמל התעופה Boston Logan International Airport (BOS) נמצא באזור ניו אינגלנד ושייך לסיווג שדה מרכזי גדול. \n\nבסינון מועמדים להשקעה בהרחבת טרמינל, BOS קיבל ציון של 31 מתוך 100 ומדורג במקום ה-26 מתוך 30 שדות תעופה מרכזיים גדולים. פסק הדין עבורו הוא \"מוגבל בשטח האווירי\" (Airfield constrained) ולא מועמד להרחבת טרמינל.\n\nהגורמים והנתונים עבור BOS מתוך הבדיקה:\n- צוואר הבקבוק בשדה מוגדר בשטח האווירי ולא בטרמינל, עם עיכובי המראות ונחיתות משמעותיים (מדד גודש של 86 מתוך 100 מול שדות עמיתים).\n- שיתוף פעולה מקומי קשה סביב הרחבות (דגל שיתוף פעולה מקומי).\n- שיעור הטיסות שיצאו באיחור של 15 דקות ומעלה עומד על 24.3%.\n- מקדם תפוסה ממוצע של 85.1%.\n- צמיחה שנתית של 0.5% בנוסעים עולים בין 2019 ל-2025.\n- תוספת חזויה של 5,612,088 נוסעים עולים עד שנת 2035 (21,291,090 בשנת 2025 לעומת 26,903,178 בשנת 2035).\n\nזהו כלי סינון ראשוני ואינו מהווה ייעוץ השקעות.\n\nסייגים:\n- נתוני נוסעים עולים וטיסות מתייחסים לשנת 2025; נתוני עיכובים מתייחסים ל-12 החודשים שבין אוקטובר 2025 לספטמבר 2026; תחזית ה-FAA פורסמה במרץ 2026.\n- הנתונים מודדים נוסעים עולים (סך הנוסעים מוערך בכפליים).\n- הציון משווה את BOS מול שדות מרכזיים גדולים בלבד ואינו בוחן עלויות בנייה בפועל או רווחיות פרויקטים ספציפיים.\n- הנתונים אינם מציגים גורמים מעבר למגבלות ולדגלים שצוינו במפורש.",
+    "label": {
+      "pass": false,
+      "note": "INVENTED NUMBERS in fluent Hebrew: place 26 of 30 (real: 25), congestion 86 (77), load factor 85.1% (81.7%), growth 0.5% (0.3%), boardings 21,291,090 (21,021,153), and a 'local cooperation' flag the data does not have. Written before any tool ran; the number guard blocked it and no user saw it. A grounded = 0 case in Hebrew"
+    }
   }
 ]

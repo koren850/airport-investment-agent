@@ -7,7 +7,7 @@
 - Date of the newest results file: 2026-11-28 (UTC). Case set: compare8 (8 cases).
 - Files: a.compare8.json (tag compare8, 2026-11-28T21:07Z, prompt bb0eed3f); a.redteam.json (tag redteam, 2026-11-28T21:12Z, prompt bb0eed3f); b.compare8.json (tag compare8, 2026-11-28T21:05Z, prompt bb0eed3f); c.compare8.json (tag compare8, 2026-11-28T21:08Z, prompt bb0eed3f).
 - Judges: groq:openai/gpt-oss-120b judges a; gemini:gemini-3.8-flash judges b; groq:openai/gpt-oss-120b judges c. Answers without a judge score: 0.
-- Agreement with hand labels: 5/6.
+- Agreement with hand labels: 9/12.
 - Fallback eligibility: b: 9209 tokens per question against a ceiling of 4666 (free TPM 7000 / 1.5) - NOT eligible as fallback.
 - Fallback drill: passed. 3 of 3 scenarios behaved as designed (2026-11-28, faults injected on the command line, real models). A 429 on gemini-3.8-flash: gemini-3.5-flash-lite answered. A 429 on every model: the data-mode reply, 0 tokens. One 500 on gemini-3.8-flash: asked once more, gemini-3.8-flash answered.
 - n = 1 run per case in this table. A gap of one case is noise.

@@ -39,10 +39,12 @@ describe("judge", () => {
     expect((await judgeAnswer(judgeSaying("nope", reply([1, 1, 1, 1, 1])), { question: "q", answer: "a" })).total).toBe(5);
     await expect(judgeAnswer(judgeSaying("nope"), { question: "q", answer: "a" })).rejects.toThrow("judge_error");
   });
-  it("reads the calibration file: 6 real answers from the final run, each with a question, a reference and the model family", () => {
+  it("reads the calibration file: 12 real answers with unique ids, each with a question, a reference, the model family and a label", () => {
     const items = loadItems("evals/calibration.json");
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(12);
+    expect(new Set(items.map((i) => i.id)).size).toBe(12);
     for (const i of items) {
+      expect(typeof i.label?.pass).toBe("boolean");
       expect(["a", "b"]).toContain(i.by);
       expect(i.question && i.reference && i.answer && !/PASTE/.test(i.answer + i.reference)).toBe(true);
     }
