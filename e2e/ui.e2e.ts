@@ -16,6 +16,7 @@ const WIDTHS: [width: number, height: number][] = [
   [375, 667],
   [390, 844],
   [768, 1024],
+  [900, 1200], // between a tablet's edge and the side-by-side layout
   [1024, 768],
   [1280, 800],
   [1440, 900],
@@ -347,5 +348,51 @@ for (const [width, height, scheme, mode] of [
     );
     if (all.length)
       await page.screenshot({ path: join(SHOTS, `fail-${info.project.name}-${width}-${scheme}-workspace.png`) }).catch(() => {});
+    expect(all, all.join("\n")).toEqual([]);
+  });
+
+// A phone in a conversation: the conversation gets the screen. The map band is lower, the example chips are gone, and voice mode
+// is a button beside the microphone (a checkbox there would be out of reach in Safari, which does not focus one on a tap).
+for (const scheme of ["light", "dark"] as const)
+  test(`a phone in a conversation: lower map band, no chips, voice switch at 375 ${scheme} @desktop`, async ({ page }, info) => {
+    const seen = await watch(page);
+    const issues: string[] = [];
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.goto("/?map=svg");
+    await expect(page.locator(".overview .top-row").first()).toBeVisible();
+    const band = () => page.locator(".map-stage").evaluate((el) => el.getBoundingClientRect().height);
+    const landing = await band();
+    const hasVoice = (await page.locator("#voice-mode").count()) > 0; // an engine without speech output has no voice mode at all
+    if (hasVoice) await expect(page.locator(".voice-btn")).toBeHidden();
+    await page.locator("#question").fill(QUESTIONS.ranking);
+    await page.locator(".ask-btn").click();
+    await expect(page.locator(".answer")).toBeVisible();
+    await page.locator("#question").blur();
+    const talk = await band();
+    if (talk > 667 * 0.24 + 1) issues.push(`the map band is ${Math.round(talk)} px in a conversation (24vh is ${Math.round(667 * 0.24)})`);
+    if (talk >= landing) issues.push("the map band did not get lower once the conversation began");
+    await expect(page.locator(".suggest")).toBeHidden();
+    await expect(page.locator(".map-toggle")).toBeVisible();
+    await page.locator(".map-toggle").click();
+    await expect(page.locator(".map-stage")).toBeHidden();
+    await page.locator(".map-toggle").click();
+    await expect(page.locator(".map-stage")).toBeVisible();
+    if (hasVoice) {
+      const voice = page.locator(".voice-btn");
+      await expect(page.locator(".composer-meta label")).toBeHidden();
+      await expect(voice).toHaveAttribute("aria-pressed", "false");
+      await voice.click();
+      await expect(voice).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("#voice-mode")).toBeChecked();
+      await voice.click();
+      await expect(voice).toHaveAttribute("aria-pressed", "false");
+    }
+    issues.push(...(await layout(page, { tap: true })), ...seen);
+    const all = [...new Set(issues)];
+    appendFileSync(
+      join(SHOTS, "runs.ndjson"),
+      JSON.stringify({ project: info.project.name, width: 375, scheme, screen: "phone-talk", voice: hasVoice, issues: all }) + "\n",
+    );
     expect(all, all.join("\n")).toEqual([]);
   });

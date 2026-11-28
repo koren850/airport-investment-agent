@@ -291,11 +291,7 @@ export function App({ active }: { active: boolean }) {
       for (const el of marked) el.classList.add("is-linked");
       const row = marked[0];
       if (at?.from !== "map" || !row) return;
-      const by = revealBy(
-        row.getBoundingClientRect(),
-        (row.closest("table") ?? row).getBoundingClientRect(),
-        panel.getBoundingClientRect(),
-      );
+      const by = revealBy(row.getBoundingClientRect(), panel.getBoundingClientRect());
       if (by) panel.scrollBy({ top: by, behavior: smooth() });
     };
     panel.addEventListener("mouseover", on);
@@ -468,6 +464,20 @@ export function App({ active }: { active: boolean }) {
                 }}
               />
               <div className="composer-actions">
+                {/* The same switch as the "Voice mode" checkbox under the box, as a button: on a phone, once there is a conversation,
+                    the line under the box is folded away and this stays (styles.css shows one of the two). */}
+                {voice.supported && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost icon-btn voice-btn"
+                    aria-pressed={voice.voiceMode}
+                    aria-label="Voice mode: read the answer aloud after a spoken question"
+                    title="Voice mode"
+                    onClick={() => voice.setVoiceMode(!voice.voiceMode)}
+                  >
+                    <SpeakerIcon />
+                  </button>
+                )}
                 {mic.supported && (
                   <>
                     <button

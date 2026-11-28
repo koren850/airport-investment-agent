@@ -140,20 +140,18 @@ describe("the link between a table row and its dot", () => {
     expect(heard).toHaveBeenCalledTimes(3);
   });
   const view = { top: 100, bottom: 500 };
-  const table = { top: 150, bottom: 900 };
-  it("a row in view stays where it is", () => expect(revealBy({ top: 200, bottom: 240 }, table, view)).toBe(0));
-  it("a row below the panel's edge comes up just far enough, with a margin; one above comes down", () => {
-    expect(revealBy({ top: 600, bottom: 640 }, table, view)).toBe(640 - (500 - 12));
-    expect(revealBy({ top: 60, bottom: 100 }, { top: -300, bottom: 400 }, view)).toBe(60 - (100 + 12));
+  it("a row in view stays where it is", () => expect(revealBy({ top: 200, bottom: 240 }, view)).toBe(0));
+  it("a row cut by the panel's edge, or just past it, comes in by what it needs and no more", () => {
+    expect(revealBy({ top: 480, bottom: 520 }, view)).toBe(520 - (500 - 12)); // cut at the bottom
+    expect(revealBy({ top: 560, bottom: 600 }, view)).toBe(600 - (500 - 12)); // 60 px below
+    expect(revealBy({ top: 40, bottom: 80 }, view)).toBe(40 - (100 + 12)); // 20 px above
   });
-  it("a table that is not on screen does not pull the conversation to it", () => {
-    expect(revealBy({ top: 800, bottom: 840 }, { top: 700, bottom: 1000 }, view)).toBe(0);
-    expect(revealBy({ top: -290, bottom: -250 }, { top: -600, bottom: -110 }, view)).toBe(0);
+  it("a row more than 96 px past the edge does not pull the conversation to it, however long its table", () => {
+    expect(revealBy({ top: 600, bottom: 640 }, view)).toBe(0);
+    expect(revealBy({ top: -90, bottom: -50 }, view)).toBe(0);
+    expect(revealBy({ top: 2000, bottom: 2040 }, view)).toBe(0);
   });
-  it("a table just off the edge (under 96 px) counts as there: its row is brought in", () => {
-    expect(revealBy({ top: 560, bottom: 600 }, { top: 540, bottom: 900 }, view)).toBe(600 - (500 - 12));
-  });
-  it("a row taller than the panel is left alone", () => expect(revealBy({ top: 450, bottom: 900 }, table, view)).toBe(0));
+  it("a row taller than the panel is left alone", () => expect(revealBy({ top: 450, bottom: 900 }, view)).toBe(0));
 });
 
 describe("count-up", () => {
