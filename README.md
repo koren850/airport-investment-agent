@@ -25,7 +25,11 @@ Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `
 - Evals run on the CLI against local SQLite and call the model APIs directly: 0 Worker requests, 0 D1 reads.
 - Worker logic (gate, response, D1 store) is unit-tested with fakes.
 - Static tables (airport metrics, source lists) are read from D1 once per isolate and deploy, so warm requests cost 0 reads for them (`d1Queries` in the response shows the count).
-- The only live Worker traffic is `npm run live:check`: 1 health + 4 questions, 4 s apart, `--max N` as a hard cap, stops at the first 429 or 5xx. The Sunday stress test runs against `wrangler dev` locally, not production.
+- The only live Worker traffic is `npm run live:check`: 1 health + 4 questions, 4 s apart, `--max N` runs only the first N requests, stops at the first 429 or 5xx. The Sunday stress test runs against `wrangler dev` locally, not production.
+
+## Known limits
+
+- The number guard trusts numbers in the user's own message: a question that contains a number may get it back in the answer, even when no tool returned it.
 
 ## Data
 

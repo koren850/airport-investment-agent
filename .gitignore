@@ -13,3 +13,4 @@ data/*.sql
 web/dist
 .wrangler
 *.part
+evals/results/live-*
