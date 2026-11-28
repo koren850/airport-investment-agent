@@ -58,8 +58,8 @@ Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same table is in DESIGN
   "grounded" and "reasoning" 0).
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
-- **b failed the guard gate and did not finish.** On the cases it ran, the number guard was clean on 3 of 5, so the
-  guard gate is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
+- **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); the second guard miss (cmp-F2) is the code-written
+  data-mode reply after the quota 429, not b's text. The gate needs every case clean, so it is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
   Groq's free daily quota (200,000 tokens) ran out on the fifth case: this run used about 46,000 tokens, and when it
   stopped Groq reported 192,563 used, the rest from earlier runs that day. cmp-X1, cmp-X2 and cmp-H2 were not run, so b
   has no refusal, false-premise or Hebrew result. Of the five cases it ran, 1 passed (cmp-A2).

@@ -1,5 +1,5 @@
 GEMINI_API_KEY=
-GROQ_API_KEY=
+# GROQ_API_KEY is not used by the Worker (the live chain is a,c); only the CLI/evals use it via .env
 
 # Local dev only: skip the Cloudflare Access check for requests to localhost. Never set this in wrangler.jsonc.
 ACCESS_DISABLED=true

@@ -39,7 +39,7 @@ npm run data:sql && npm run data:metrics-sql                              # data
 npx wrangler d1 execute airport-agent --local -y --file=data/serving.sql
 npx wrangler d1 execute airport-agent --local -y --file=data/airport_metrics.sql
 npx wrangler d1 migrations apply airport-agent --local                    # audit table
-cp .dev.vars.example .dev.vars        # add GEMINI_API_KEY and GROQ_API_KEY; ACCESS_DISABLED=true skips the Access check on localhost
+cp .dev.vars.example .dev.vars        # add GEMINI_API_KEY (GROQ_API_KEY only for CLI/eval runs of model b); ACCESS_DISABLED=true skips the Access check on localhost
 npm run build:web
 npm run dev:api                       # terminal 1: Worker on http://localhost:8787
 npm run dev:web                       # terminal 2: page on http://localhost:5173 (proxies /api to the Worker)

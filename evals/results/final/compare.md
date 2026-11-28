@@ -18,4 +18,4 @@
 
 Note, added by hand after the run: this file and compare.log were written before the calibration and before the core and
 red-team runs. Agreement with hand labels is 5/6 (calibration.json). The "n/a (trial)" for b means an incomplete run:
-5 of 8 cases, stopped by the daily quota; its guard gate is already failed (3/5).
+5 of 8 cases, stopped by the daily quota; its guard gate is already failed: b's own text was blocked once (cmp-A3); the cmp-F2 miss is the data-mode reply after the quota 429.
