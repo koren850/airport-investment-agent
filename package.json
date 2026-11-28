@@ -11,7 +11,7 @@
     "judge": "tsx --env-file-if-exists=.env evals/judge.ts",
     "prompts:print": "tsx prompts/print.ts > prompts/README.md",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.core.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "typecheck": "tsc -p tsconfig.core.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "check": "npm run typecheck && npm test && npm run eval -- --model mock",
     "data:serve": "tsx etl/build-serving.ts",
     "data:sql": "sh scripts/dump-sql.sh",
@@ -26,13 +26,19 @@
     "data:check": "tsx etl/fetch/check.ts"
   },
   "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
     "csv-parse": "^7.0.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2",
     "wrangler": "^4.169.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"

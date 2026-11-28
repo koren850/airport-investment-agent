@@ -1,0 +1,30 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "airport-agent",
+	"main": "src/worker/index.ts",
+	"compatibility_date": "2026-11-01",
+	"assets": {
+		"directory": "web/dist",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"vars": {
+		"DEMO_ENABLED": "true",
+		"COMMIT": "dev"
+	},
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"invocation_logs": false
+		}
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "airport-agent",
+			"database_id": "a94a7516-8317-407e-a944-fc3134fa6883"
+		}
+	]
+}
