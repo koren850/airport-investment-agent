@@ -14,26 +14,55 @@ Jump to: [4. Scoring methodology](#4-scoring-methodology) · [5. Key trade-offs]
 
 ## 1. Problem and user
 
-<!-- the author writes sections 1-2 -->
+The user is an analyst at a firm that invests in US airport modernisation. Today the analyst builds a shortlist by
+hand: download the FAA boardings and forecast files and the BTS traffic and on-time files, and join them in a
+spreadsheet. I assume this takes days, and the result is hard to repeat or to check.
 
-Outline to fill in:
+The decision I support is narrow: **where to spend due-diligence time.** The agent gives a shortlist of airports worth
+a closer look for terminal expansion. It does not make the investment decision and it does not estimate a return.
 
-- Who the user is and what they do today (the analyst, the manual FAA/BTS data work, how long it takes).
-- The decision the agent supports (where to spend due-diligence time), and what it does not decide.
-- What "good" looks like (a ranked, explained, sourced shortlist in minutes; every number traceable).
-- Why an agent and not a dashboard (questions are open-ended; follow-ups; plain-language reasoning).
+Good looks like this: the analyst asks a question and gets a ranked, explained answer in seconds, with its sources.
+Every number in the answer can be traced to a tool result and a public file.
+
+Why an agent and not a dashboard:
+
+- The questions are open: a region, a comparison, a share, a "why". A dashboard answers only what it was built for.
+- Follow-ups are part of the work: "only the small hubs", "weigh growth more".
+- The reasons come in plain language, next to the ranking table.
+- It works in English and in Hebrew, typed or spoken.
 
 ## 2. Scope and assumptions
 
-<!-- the author writes sections 1-2 -->
+**In scope**
 
-Outline to fill in:
+- US airports only: the 402 airports with an FAA hub class (large, medium, small, non-hub). 398 have enough data for
+  a score.
+- Passenger terminal expansion, from public FAA, BTS and OurAirports data.
+- The four example questions: regional candidates, congestion, long-haul share, unmet demand.
 
-- In scope: US airports with scheduled service, passenger terminals, FAA/BTS public data, the four sample questions.
-- Out of scope: other countries, airside/runway projects (flagged, not ranked), NPV, construction cost, gate counts.
-- Key assumptions (screening score, not a financial return; weights are judgement, not backtested; data dates).
-- How the agent communicates uncertainty (every tool result carries its window and assumptions, and the page shows them
-  under the answer).
+**Out of scope**
+
+- Other countries and contact details. The agent says so and does not guess.
+- Airside projects. An airport limited by its airfield or by a legal cap is flagged and marked down, and its verdict
+  says it is not a terminal play ([4.3](#43-constraint-multiplier-only-verified-facts-move-a-score)).
+- NPV, construction cost, gate counts, terminal area and non-airline revenue: not in public data
+  ([8](#8-known-limits-and-next-steps)).
+
+**Key assumptions**
+
+- It is a screening score, not a financial return ([4](#4-scoring-methodology)).
+- The weights and cut-offs are my judgement, not backtested. The weights can be changed in the chat or with sliders on
+  the page ([4.8](#48-sensitivity-to-the-weights-and-the-cut-offs)).
+- The data is a snapshot: FAA boardings and T-100 flights for CY2025, on-time data for the 12 months Oct 2025 to
+  Sep 2026, the FAA forecast issued in March 2026.
+
+**How uncertainty is communicated**
+
+- Under each answer the page lists the assumptions, the data dates and the sources of the tools it used.
+- Each score has a range and a confidence figure. Confidence is data completeness, not the chance that the investment
+  works; under 0.5 the airport is not ranked ([4.4](#44-confidence-and-range)).
+- The number guard: an answer with a figure that is not in this turn's tool results, the user's message or a short
+  reference list is not shown ([docs/number-guard.md](docs/number-guard.md)).
 
 ## 3. Architecture
 
