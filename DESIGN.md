@@ -355,7 +355,7 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 |---|---|
 | Cloudflare Access | Anonymous visitors are stopped at the edge by an email one-time code. This is configured outside the repository |
 | Token check in the Worker | Every API route except health verifies the signed Access token itself (RS256, audience, issuer, expiry) and fails closed: if the settings are empty, every call is a 403. `/api/health` is deliberately open and returns only `{ok, demo}` |
-| Rate limit | 20 requests per 60 seconds per signed-in email (client address as fallback), applied **before** the body is read, so a flood costs almost nothing. There is no daily per-user cap |
+| Rate limit | 20 requests per 60 seconds per signed-in email, applied **before** the body is read, so a flood costs almost nothing. There is no daily per-user cap |
 | Request checks | Same-origin check (cross-origin requests refused), `application/json` only, message 1,000 characters, body capped while reading (a missing Content-Length cannot fill memory), history trimmed server-side |
 | Kill switch | `DEMO_ENABLED=false` returns 503 on the chat route. Health still answers |
 | Loop limits | Per model: 4 model calls (up to 3 tool rounds) and at most 6 tool calls per model reply. Per question: 8 model calls, 20 s per model call, 45 s total |

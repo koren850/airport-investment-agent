@@ -24,7 +24,7 @@ function makeEnv(over: Record<string, string> = {}) {
   return { env, writes, reads };
 }
 const ctxOf = () => { const p: Promise<unknown>[] = []; return { ctx: { waitUntil: (x: Promise<unknown>) => void p.push(x) }, done: () => Promise.all(p) }; };
-const ask = (message: string) => new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ message }) });
+const ask = (message: string) => new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
 const deps = { providers: () => [new MockProvider()] };
 
 describe("audit log", () => {
@@ -78,7 +78,7 @@ describe("audit log", () => {
   it("does not log a rejected request", async () => {
     const { env, writes } = makeEnv();
     const { ctx, done } = ctxOf();
-    const bad = new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: "{}" });
+    const bad = new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     expect((await handle(bad, env, ctx, deps)).status).toBe(400);
     await done();
     expect(writes).toHaveLength(0);

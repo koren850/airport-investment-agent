@@ -41,7 +41,7 @@ export interface AskResult {
   provider: string; // the model that answered ("none" in data mode)
   attempts: string[]; // every model tried, in order
   steps: number; // model calls in the answering attempt
-  toolCalls: { name: string; outcome: "ok" | "error" }[];
+  toolCalls: { name: string; outcome: "ok" | "error" }[]; // every call of every attempt, not only the answering one
   toolResults: ToolResult[]; // every successful tool result in full (with `full`), for the table and the sources
   usage: Usage; // all attempts together
   finish: string;
@@ -147,7 +147,9 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
-    const outcomes = await withDeadline(Promise.all(turn.toolCalls.map((c, i) => execute(c, run, i < MAX_TOOL_CALLS_PER_TURN))), run.deadline - run.now());
+    // Each call has its own deadline, so one slow tool does not throw away the results of the fast ones.
+    const left = run.deadline - run.now();
+    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => withDeadline(execute(c, run, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left))));
     for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
     messages.push(...outcomes.map((o) => o.message));
     if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
@@ -173,6 +175,10 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
 
 /** What one tool call came to. `out` is the full result of a call that worked; nothing is recorded until all calls of the turn are done. */
 interface Executed { message: Message; invalid: boolean; outcome: "ok" | "error"; ms: number; out?: Record<string, unknown> }
+
+/** The result of a tool call that was still running when the question's time ran out. */
+const timedOut = (call: ToolCall, ms: number): Executed =>
+  ({ message: { role: "tool", tool_call_id: call.id, content: "Error: the tool ran out of time." }, invalid: false, outcome: "error", ms });
 
 /** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
 async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<Executed> {

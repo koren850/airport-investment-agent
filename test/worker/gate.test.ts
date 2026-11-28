@@ -16,7 +16,7 @@ function makeEnv(over: { demo?: string; allow?: boolean } = {}) {
   return { env, calls };
 }
 
-const post = (body: BodyInit | null, headers: Record<string, string> = { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }) =>
+const post = (body: BodyInit | null, headers: Record<string, string> = { "content-type": "application/json" }) =>
   new Request("https://x/api/ask", { method: "POST", headers, body });
 const chat = (message: string, history: unknown[] = []) => post(JSON.stringify({ message, history }));
 
@@ -50,7 +50,7 @@ describe("gateChat", () => {
     expect(await status(await gateChat(post(big), env))).toBe(413);
     // A stream has no Content-Length: the cap must still hold.
     const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(big)); c.close(); } });
-    const req = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: stream, duplex: "half" } as RequestInit);
+    const req = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: stream, duplex: "half" } as RequestInit);
     expect(req.headers.get("content-length")).toBeNull();
     expect(await status(await gateChat(req, env))).toBe(413);
   });
@@ -85,7 +85,7 @@ describe("gateChat", () => {
 });
 
 describe("gate hardening", () => {
-  const withHeaders = (h: Record<string, string>) => post(JSON.stringify({ message: "hi" }), { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4", ...h });
+  const withHeaders = (h: Record<string, string>) => post(JSON.stringify({ message: "hi" }), { "content-type": "application/json", ...h });
 
   it("content type must be exactly application/json (a parameter is fine, a lookalike is not)", async () => {
     const { env } = makeEnv();
@@ -166,7 +166,7 @@ describe("worker responses", () => {
     const { env } = makeEnv();
     (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async () => { throw new Error("secret detail"); } };
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await worker.fetch(new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ message: "hi" }) }), env, ctx);
+    const res = await worker.fetch(new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "hi" }) }), env, ctx);
     expect(res.status).toBe(500);
     expect(await res.text()).toBe(JSON.stringify({ error: "internal" }));
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");

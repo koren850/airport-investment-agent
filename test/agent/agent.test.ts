@@ -275,3 +275,12 @@ describe("tool failures and order", () => {
     expect(seen[0]!.map((m) => m.role)).toEqual(["system", "user"]);
   });
 });
+
+describe("a slow tool in a turn", () => {
+  it("does not drop the results of the fast tool; data mode shows them", async () => {
+    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("fast", "slow")])]), tools: [sleepTool("fast", 0), sleepTool("slow", 400)], timeoutMs: 50 }, { message: "hi" });
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.toolCalls).toEqual([{ name: "fast", outcome: "ok" }, { name: "slow", outcome: "error" }]);
+    expect(r.toolResults.map((t) => t.name)).toEqual(["fast"]);
+  });
+});

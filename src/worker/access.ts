@@ -51,7 +51,10 @@ export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } =
 
   /** The key for this kid. An unknown kid fetches the certs (or joins the fetch already running), unless one just ran. */
   async function keyFor(team: string, kid: string): Promise<CryptoKey | undefined> {
-    if (!keys.has(kid) && (inflight || now() >= nextFetchAt)) await (inflight ??= refresh(team).finally(() => { inflight = undefined; }));
+    if (keys.has(kid)) return keys.get(kid);
+    if (!inflight && now() < nextFetchAt) return undefined; // a fetch just ran: the kid is simply unknown
+    inflight ??= refresh(team).finally(() => { inflight = undefined; });
+    await inflight;
     return keys.get(kid);
   }
 
