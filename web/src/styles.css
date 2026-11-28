@@ -1,0 +1,30 @@
+/* Only what inline styles cannot do: focus rings, media queries, shadows. */
+:focus-visible { outline: 3px solid #1a56c4; outline-offset: 2px; }
+input[type="range"]:focus-visible { outline-offset: 4px; }
+/* An SVG dot shows its ring circle instead of a box outline. */
+.map-dot { outline: none; }
+.map-dot .ring { fill: none; stroke: none; }
+.map-dot:focus-visible .ring { stroke: #1a56c4; stroke-width: 3px; }
+
+a, code, td small { overflow-wrap: anywhere; }
+.sources a { overflow-wrap: anywhere; word-break: break-all; }
+
+/* Ranking tables: fixed layout so every hub table has the same columns; a table wider than the screen scrolls sideways, with a fade on the edge that still has more. */
+.hub-scroll {
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, #fff 30%, rgba(255, 255, 255, 0)) 0 0 / 24px 100% no-repeat local,
+    linear-gradient(to left, #fff 30%, rgba(255, 255, 255, 0)) 100% 0 / 24px 100% no-repeat local,
+    linear-gradient(to right, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 0 0 / 10px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 100% 0 / 10px 100% no-repeat scroll;
+}
+.hub-table { table-layout: fixed; border-collapse: collapse; width: 100%; min-width: 760px; margin-bottom: 4px; font-size: 14px; }
+.hub-table td, .hub-table th { overflow-wrap: anywhere; vertical-align: top; }
+.scroll-hint { display: none; font-size: 12px; color: #555; margin: 0 0 12px; }
+
+@media (max-width: 640px) {
+  /* Range and Confidence give way so Verdict sits next to Score; the rest scrolls. */
+  .hub-table { min-width: 560px; }
+  .hub-table .opt { display: none; }
+  .scroll-hint { display: block; }
+}

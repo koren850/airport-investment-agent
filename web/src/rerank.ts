@@ -39,3 +39,13 @@ export function cliLine(w: Weights, scope: Scope = {}): string {
   const weights = `--weights ${WEIGHT_KEYS.map((k) => `${k}=${Math.round(w[k] * 1000) / 1000}`).join(",")}`;
   return ["npm run airport -- score", ...flags, weights].join(" ");
 }
+
+const pct = (x: number) => Math.round(x * 100);
+/** The note under a slider: the production weight, or - when the question changed it - what the question asked for. */
+export function weightNote(k: WeightKey, fromServer: Weights, production: Weights = WEIGHTS): string {
+  return pct(fromServer[k]) === pct(production[k]) ? `default ${pct(production[k])}%` : `from your question: ${pct(fromServer[k])}% (default ${pct(production[k])}%)`;
+}
+
+/** Fewer ranked rows than this and the summary tiles and sliders say nothing worth showing. */
+export const MIN_ROWS_FOR_SUMMARY = 3;
+export const hasSummary = (rows: Row[]) => rows.filter((r) => r.score !== null).length >= MIN_ROWS_FOR_SUMMARY;

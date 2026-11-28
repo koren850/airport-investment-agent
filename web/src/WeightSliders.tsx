@@ -1,9 +1,12 @@
+import { useId } from "react";
 import type { Weights } from "../../src/core/scoring/config";
-import { cliLine, safeWeights, type Scope, WEIGHT_KEYS, WEIGHT_LABELS } from "./rerank";
+import { WEIGHTS } from "../../src/core/scoring/config";
+import { cliLine, safeWeights, type Scope, WEIGHT_KEYS, WEIGHT_LABELS, weightNote } from "./rerank";
 
 const pct = (x: number) => Math.round(x * 100);
 
 export function WeightSliders({ weights, serverWeights, changed, onChange, onReset, scope }: { scope: Scope; weights: Weights; serverWeights: Weights; changed: boolean; onChange: (w: Weights) => void; onReset: () => void }) {
+  const uid = useId();
   const shown = safeWeights(weights, serverWeights);
   const usable = WEIGHT_KEYS.some((k) => k !== "size" && weights[k] > 0);
   return (
@@ -13,8 +16,8 @@ export function WeightSliders({ weights, serverWeights, changed, onChange, onRes
         {WEIGHT_KEYS.map((k) => (
           <label key={k} style={{ display: "flex", flexDirection: "column", fontSize: 13, minWidth: 130 }}>
             {WEIGHT_LABELS[k]}: {pct(shown[k])}%
-            <input type="range" min={0} max={1} step={0.05} value={weights[k]} onChange={(e) => onChange({ ...weights, [k]: Number(e.target.value) })} />
-            <small style={{ color: "#555" }}>default {pct(serverWeights[k])}%</small>
+            <input type="range" id={`${uid}-${k}`} name={`weight-${k}`} min={0} max={1} step={0.05} value={weights[k]} onChange={(e) => onChange({ ...weights, [k]: Number(e.target.value) })} />
+            <small style={{ color: "#555" }}>{weightNote(k, safeWeights(serverWeights, WEIGHTS), WEIGHTS)}</small>
           </label>
         ))}
       </div>

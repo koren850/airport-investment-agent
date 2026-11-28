@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Admin } from "./Admin";
 import { App } from "./App";
 import { Evals } from "./Evals";
+import "./styles.css";
 
 // Three views, no router library: the hash decides. #/evals is "How it was tested"; #/admin is the audit log (its link shows only for the admin).
 type View = "ask" | "evals" | "admin";

@@ -64,3 +64,24 @@ export function locate(lat: number, lon: number): Point | undefined {
   const r = REGIONS.find((x) => x.name === name);
   return r && r.place(r.project(lon, lat));
 }
+
+export interface ViewBox { x: number; y: number; w: number; h: number }
+export const FULL_BOX: ViewBox = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
+
+/**
+ * The part of the page to show: the bounding box of the points plus padding, with the page's aspect ratio, never smaller than `minWidth` (one airport must not fill the screen) and moved inside the page.
+ * Returns the whole page when there is no point or the box would cover more than `maxShare` of the width (zooming would gain nothing).
+ */
+export function zoomBox(points: Point[], { pad = 0.2, minWidth = 220, maxShare = 0.75 }: { pad?: number; minWidth?: number; maxShare?: number } = {}): ViewBox {
+  if (!points.length) return FULL_BOX;
+  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const ratio = MAP_HEIGHT / MAP_WIDTH;
+  // width that holds the box plus padding on both sides, in both directions
+  const w = Math.max(minWidth, (x1 - x0) * (1 + 2 * pad), ((y1 - y0) * (1 + 2 * pad)) / ratio);
+  if (w > MAP_WIDTH * maxShare) return FULL_BOX;
+  const h = w * ratio;
+  const x = clamp((x0 + x1) / 2 - w / 2, 0, MAP_WIDTH - w);
+  const y = clamp((y0 + y1) / 2 - h / 2, 0, MAP_HEIGHT - h);
+  return { x, y, w, h };
+}

@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { WEIGHTS } from "../../src/core/scoring/config.js";
+import { MAX_MESSAGE_CHARS } from "../../src/limits.js";
+import { askError, charCount } from "../../web/src/ask.js";
+import { dirFor, labelsFor } from "../../web/src/labels.js";
+import { createLock } from "../../web/src/lock.js";
+import { hasSummary, weightNote } from "../../web/src/rerank.js";
+import type { Row } from "../../web/src/types.js";
+import { FULL_BOX, locate, MAP_HEIGHT, MAP_WIDTH, zoomBox } from "../../web/src/usProjection.js";
+
+const at = (lat: number, lon: number) => locate(lat, lon)!;
+
+describe("zoomBox", () => {
+  const newEngland = [at(42.36, -71.01), at(41.73, -71.43), at(44.8, -68.8), at(43.64, -70.3), at(41.94, -72.68)];
+  it("zooms to a small area, keeps the page's aspect ratio, and holds every point inside", () => {
+    const box = zoomBox(newEngland);
+    expect(box).not.toBe(FULL_BOX);
+    expect(box.w).toBeLessThan(MAP_WIDTH / 2);
+    expect(box.w / box.h).toBeCloseTo(MAP_WIDTH / MAP_HEIGHT, 5);
+    for (const [x, y] of newEngland) {
+      expect(x).toBeGreaterThanOrEqual(box.x); expect(x).toBeLessThanOrEqual(box.x + box.w);
+      expect(y).toBeGreaterThanOrEqual(box.y); expect(y).toBeLessThanOrEqual(box.y + box.h);
+    }
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.w).toBeLessThanOrEqual(MAP_WIDTH);
+    expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.h).toBeLessThanOrEqual(MAP_HEIGHT);
+  });
+  it("one airport does not fill the screen", () => expect(zoomBox([at(42.36, -71.01)]).w).toBeGreaterThanOrEqual(220));
+  it("a spread-out answer, or no points, shows the whole map", () => {
+    expect(zoomBox([at(42.36, -71.01), at(34.05, -118.4)])).toBe(FULL_BOX);
+    expect(zoomBox([])).toBe(FULL_BOX);
+  });
+  it("a point at the page edge stays inside the page", () => {
+    const box = zoomBox([[2, 3], [10, 20]]);
+    expect(box.x).toBe(0); expect(box.y).toBe(0);
+  });
+});
+
+describe("submit lock", () => {
+  it("lets one of two same-tick submits through, and the next after release", () => {
+    const lock = createLock();
+    expect([lock.acquire(), lock.acquire()]).toEqual([true, false]);
+    lock.release();
+    expect(lock.acquire()).toBe(true);
+  });
+});
+
+describe("labels", () => {
+  it("has the same keys in both languages, all filled", () => {
+    const en = labelsFor("en"), he = labelsFor("he");
+    expect(Object.keys(he)).toEqual(Object.keys(en));
+    for (const v of Object.values(he)) expect(v.length).toBeGreaterThan(0);
+    expect(he.assumptions).not.toBe(en.assumptions);
+  });
+  it("sets the direction from the answer language", () => expect([dirFor("he"), dirFor("en")]).toEqual(["rtl", "ltr"]));
+});
+
+describe("message length", () => {
+  it("a 400 for an over-long message gets the friendly text; other errors keep the server's", () => {
+    expect(askError(400, "x".repeat(MAX_MESSAGE_CHARS + 1), "message must be 1-1000")).toBe(`Message is too long (max ${MAX_MESSAGE_CHARS} characters)`);
+    expect(askError(400, "short", "Body must be JSON.")).toBe("Body must be JSON.");
+    expect(askError(500, "short")).toBe("Request failed (500)");
+  });
+  it("counts code points like the server", () => expect(charCount("a😀")).toBe(2));
+});
+
+describe("weight note", () => {
+  it("shows the production weight, or says the question changed it", () => {
+    expect(weightNote("growth", WEIGHTS, WEIGHTS)).toBe(`default ${Math.round(WEIGHTS.growth * 100)}%`);
+    expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS)).toMatch(/^from your question: 40% \(default \d+%\)$/);
+  });
+});
+
+describe("summary tiles", () => {
+  const row = (score: number | null) => ({ iata: "X", hub: "S", score, range: null, confidence: 1, verdict: "", flags: [] }) as Row;
+  it("need at least 3 ranked rows", () => {
+    expect(hasSummary([row(50), row(40)])).toBe(false);
+    expect(hasSummary([row(50), row(40), row(null)])).toBe(false);
+    expect(hasSummary([row(50), row(40), row(30)])).toBe(true);
+  });
+});

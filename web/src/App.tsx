@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
-import { clientHistory, cliLine } from "./ask";
+import { askError, charCount, clientHistory, cliLine, COUNTER_FROM } from "./ask";
+import { dirFor, labelsFor } from "./labels";
+import { createLock } from "./lock";
+import { MAX_MESSAGE_CHARS } from "../../src/limits";
 import { Ranking } from "./Ranking";
 import type { Answer, Turn } from "./types";
 import { useSpeechInput } from "./voice/useSpeechInput";
@@ -25,6 +28,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [hebrew, setHebrew] = useState(true);
+  const lock = useRef(createLock()); // set in the same tick as the click; `busy` is only new on the next render
   const voice = useSpeechOutput();
   const spoken = useRef(false); // the question in the box came from the microphone
   const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(t); });
@@ -32,23 +36,24 @@ export function App() {
   const history = clientHistory(items.flatMap((i): Turn[] => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]));
 
   async function send(message: string) {
-    if (!message.trim() || busy) return;
+    if (!message.trim() || !lock.current.acquire()) return;
     setBusy(true);
     setError("");
     try {
       const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }) });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
       const body: Answer & { message?: string } = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(askError(res.status, message, body?.message));
       if (!body || typeof body.reply !== "string") throw new Error("Unexpected answer from the server. Reload the page and try again.");
       setItems([...items, { question: message, answer: body }]);
       setInput("");
-      if (voice.voiceMode && spoken.current) voice.speak(body.reply, body.lang);
+      if (voice.voiceMode && spoken.current) voice.speak(body.reply, body.lang, `answer-${items.length}`);
       spoken.current = false;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
       setBusy(false);
+      lock.current.release();
     }
   }
 
@@ -64,17 +69,17 @@ export function App() {
 
       {voice.supported && (
         <p style={{ fontSize: 13 }}>
-          <label><input type="checkbox" checked={voice.voiceMode} onChange={(e) => voice.setVoiceMode(e.target.checked)} /> Voice mode: read the answer aloud after a spoken question</label>
+          <label><input type="checkbox" id="voice-mode" name="voice-mode" checked={voice.voiceMode} onChange={(e) => voice.setVoiceMode(e.target.checked)} /> Voice mode: read the answer aloud after a spoken question</label>
           {voice.speaking && <button onClick={voice.stop} style={{ marginLeft: 8 }}>Stop</button>}
           {voice.note && <span role="status" style={{ display: "block", color: "#8a5a00" }}>{voice.note}</span>}
         </p>
       )}
-      {items.map((it, i) => <Exchange key={i} {...it} voice={voice.supported ? voice : undefined} />)}
+      {items.map((it, i) => <Exchange key={i} id={`answer-${i}`} {...it} voice={voice.supported ? voice : undefined} />)}
       {busy && <p>Thinking...</p>}
       {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <input value={input} dir="auto" onChange={(e) => { spoken.current = false; setInput(e.target.value); }} placeholder="Ask about US airports" style={{ flex: 1 }} />
+        <input id="question" name="question" aria-label="Your question" value={input} dir="auto" maxLength={MAX_MESSAGE_CHARS} onChange={(e) => { spoken.current = false; setInput(e.target.value); }} placeholder="Ask about US airports" style={{ flex: 1 }} />
         {mic.supported && (
           <>
             <button type="button" onClick={() => setHebrew(!hebrew)} title="Speech language">{hebrew ? "עב" : "EN"}</button>
@@ -83,43 +88,47 @@ export function App() {
         )}
         <button disabled={busy}>Ask</button>
       </form>
+      {charCount(input) >= COUNTER_FROM && <p aria-live="polite" style={{ fontSize: 12, margin: "4px 0", color: charCount(input) >= MAX_MESSAGE_CHARS ? "crimson" : "#555" }}>{charCount(input)} / {MAX_MESSAGE_CHARS}</p>}
       {mic.error && <p role="alert" style={{ color: "crimson" }}>{mic.error}</p>}
       <footer style={{ marginTop: 32, fontSize: 12, color: "#555" }}>Access is restricted. Questions are logged (see the design doc, section 7).</footer>
     </main>
   );
 }
 
-function Exchange({ question, answer: a, voice }: Item & { voice?: ReturnType<typeof useSpeechOutput> }) {
+function Exchange({ question, answer: a, voice, id: key }: Item & { id: string; voice?: ReturnType<typeof useSpeechOutput> }) {
   const full = rankingOf(a);
   const rows = full?.rows ?? [];
+  const t = labelsFor(a.lang);
+  const dir = dirFor(a.lang);
+  const reading = voice?.playing === key;
   return (
     <section style={{ borderTop: "1px solid #ddd", marginTop: 16, paddingTop: 8 }}>
       <p dir="auto" style={{ fontWeight: 600, whiteSpace: "pre-wrap" }}>{question}</p>
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{a.reply}</p>
-      {voice && <button onClick={() => voice.speak(a.reply, a.lang)} aria-label="Read the answer aloud">Read aloud</button>}
+      {voice && <button dir={dir} aria-pressed={reading} onClick={() => (reading ? voice.stop() : voice.speak(a.reply, a.lang, key))}>{reading ? t.stopReading : t.readAloud}</button>}
       {rows.length > 0 && <Ranking rows={rows} full={full} />}
       {a.assumptions.length > 0 && (
-        <>
-          <h3>Assumptions and limits</h3>
+        <div dir={dir}>
+          <h3>{t.assumptions}</h3>
           <ul>{a.assumptions.map((s) => <li key={s}>{s}</li>)}</ul>
-        </>
+        </div>
       )}
-      <p style={{ fontSize: 13 }}>Same answer from the terminal: <code>{cliLine(question)}</code></p>
-      <details>
-        <summary>Sources, model and trace</summary>
-        <h4>Sources</h4>
-        <ul>
+      <p dir={dir} style={{ fontSize: 13 }}>{t.terminal} <code dir="ltr">{cliLine(question)}</code></p>
+      <details dir={dir}>
+        <summary>{t.details}</summary>
+        <h4>{t.sources}</h4>
+        <ul className="sources">
           {a.sources.map((s) => (
             <li key={s.url ?? s.source}>
-              {s.source}{s.url?.startsWith("https://") && <> - <a href={s.url} target="_blank" rel="noreferrer">{s.url}</a></>}
-              {s.dataThrough && <>, data through {s.dataThrough}</>}
+              {s.source}{s.url?.startsWith("https://") && <> - <a href={s.url} dir="ltr" target="_blank" rel="noreferrer">{s.url}</a></>}
+              {s.dataThrough && <>, {t.dataThrough} {s.dataThrough}</>}
             </li>
           ))}
         </ul>
-        <h4>Model: {a.model} ({a.latencyMs} ms)</h4>
+        <h4>{t.model}: {a.model} ({a.latencyMs} ms)</h4>
         <table dir="ltr" style={{ fontSize: 13 }}>
           <tbody>
-            {a.attempts.map((t, i) => <tr key={i}><td>{t.model}</td><td>{t.outcome}</td><td>{t.ms} ms</td><td>{t.tokens} tokens</td></tr>)}
+            {a.attempts.map((at, i) => <tr key={i}><td>{at.model}</td><td>{at.outcome}</td><td>{at.ms} ms</td><td>{at.tokens} {t.tokens}</td></tr>)}
           </tbody>
         </table>
         <pre dir="ltr" style={{ overflowX: "auto", fontSize: 12 }}>

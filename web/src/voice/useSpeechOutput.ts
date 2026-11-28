@@ -6,7 +6,7 @@ import { currentUtterance, noVoiceNote, pickVoice, speechLangOf, speechText } fr
 const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
 
 export function useSpeechOutput() {
-  const [speaking, setSpeaking] = useState(false);
+  const [playing, setPlaying] = useState<string>(); // which answer is being read, if any
   const [voiceMode, setVoiceMode] = useState(false);
   const [note, setNote] = useState("");
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => synth?.getVoices() ?? []);
@@ -24,10 +24,11 @@ export function useSpeechOutput() {
   function stop() {
     now.current.clear();
     synth?.cancel();
-    setSpeaking(false);
+    setPlaying(undefined);
   }
 
-  function speak(reply: string, lang: "he" | "en") {
+  /** `key` names the answer, so each Read aloud button knows whether it is the one speaking. */
+  function speak(reply: string, lang: "he" | "en", key = "") {
     if (!synth) return;
     const text = speechText(reply, 300, speechLangOf(lang));
     if (!text) return;
@@ -38,11 +39,11 @@ export function useSpeechOutput() {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = want; // with no matching voice the browser picks its default
     if (voice) u.voice = voice;
-    u.onend = u.onerror = () => { if (now.current.finish(u)) setSpeaking(false); };
+    u.onend = u.onerror = () => { if (now.current.finish(u)) setPlaying(undefined); };
     now.current.begin(u);
-    setSpeaking(true);
+    setPlaying(key);
     synth.speak(u);
   }
 
-  return { supported: Boolean(synth), speaking, voiceMode, setVoiceMode, note, speak, stop };
+  return { supported: Boolean(synth), speaking: playing !== undefined, playing, voiceMode, setVoiceMode, note, speak, stop };
 }
