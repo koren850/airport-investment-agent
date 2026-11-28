@@ -5,7 +5,6 @@ import { casesByTag } from "../../evals/cases.js";
 import { ask, airportTools, fixedReply, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type ModelTurn } from "../../src/core/llm/provider.js";
-import { GUARD_MODE } from "../../src/limits.js";
 import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
@@ -147,9 +146,8 @@ describe("fallback chain", () => {
   });
 });
 
-describe("guard default", () => {
-  it("ask() blocks unverified numbers when deps.guardMode is not passed", async () => {
-    expect(GUARD_MODE).toBe("block");
+describe("guard", () => {
+  it("ask() always blocks unverified numbers", async () => {
     const events: string[] = [];
     const lie = textTurn("SFO had 31,000,000 boardings.");
     const r = await ask({ providers: [scripted("s", [toolTurn("lookup_airport", { query: "SFO" }), lie])], tools: airportTools(), data }, { message: "hi" }, (e) => e.type === "guard" && events.push(`blocked=${e.blocked}`));

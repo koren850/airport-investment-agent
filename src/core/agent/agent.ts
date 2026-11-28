@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
-import { COOLDOWN_MS, GUARD_MODE, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
+import { COOLDOWN_MS, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
@@ -17,11 +17,9 @@ export interface AskDeps {
   providers: LlmProvider[]; // the chain, best first
   tools: ToolDef[];
   data: DataStore;
-  system?: string; // default: the 8 rules in prompts/system.ts
-  // The next three exist for tests; production uses the defaults.
+  // The next two exist for tests; production uses the defaults.
   now?: () => number; // clock for the cooldown and the request deadline
   timeoutMs?: number; // the whole question (default REQUEST_TIMEOUT_MS)
-  guardMode?: "warn" | "block"; // default GUARD_MODE
 }
 
 export interface ToolResult {
@@ -64,13 +62,12 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     known: [input.message], // numbers the user typed are allowed in the answer
     urls: collectUrls(input.message),
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
-    guardMode: deps.guardMode ?? GUARD_MODE,
     lang,
     now,
     onEvent,
   };
   const specs = deps.tools.map(toSpec);
-  const system = deps.system ?? buildSystemPrompt();
+  const system = buildSystemPrompt();
   const attempts: string[] = [];
 
   const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched
@@ -118,7 +115,6 @@ interface Run {
   known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
   urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
   deadline: number; // the whole question must be done by then
-  guardMode: "warn" | "block";
   lang: Lang;
   now: () => number;
   onEvent: (e: AgentEvent) => void;
@@ -128,12 +124,12 @@ interface Run {
 async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run) {
   let badTurns = 0; // model turns in this attempt with at least one invalid tool call
   for (let steps = 1; steps <= MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS; steps++) {
-    const t0 = Date.now();
+    const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
     const turn = await withDeadline(provider.complete({ messages, tools: specs }), run.deadline - run.now());
     run.usage.inputTokens += turn.usage.inputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
-    run.onEvent({ type: "step", provider: provider.name, finish: turn.finish, usage: turn.usage, ms: Date.now() - t0 });
+    run.onEvent({ type: "step", provider: provider.name, finish: turn.finish, usage: turn.usage, ms: run.now() - t0 });
 
     if (turn.finish === "length") throw new LlmError("truncated", "the answer hit the token cap");
     if (!turn.toolCalls.length) {
@@ -145,21 +141,20 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
-    const invalid = { seen: false }; // set by execute() when a call of this turn had invalid arguments
-    messages.push(...(await Promise.all(turn.toolCalls.map((c, i) => execute(c, run, i < MAX_TOOL_CALLS_PER_TURN, invalid)))));
-    if (invalid.seen && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
+    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => execute(c, run, i < MAX_TOOL_CALLS_PER_TURN)));
+    messages.push(...outcomes.map((o) => o.message));
+    if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
   }
   // Out of steps or calls: this model fails like any other, so the next one can try and the last resort is data mode.
   throw new LlmError("step_limit", `no answer after ${run.modelCalls} model calls`);
 }
 
-/** The number guard. "warn": report the numbers and go on. "block": the model fails, ask() moves to the next one. */
+/** The number guard: an answer with a number that is not in the tool results fails the model, and ask() moves to the next one. */
 function guard(reply: string, provider: string, run: Run): void {
   const { ok, unverified } = checkAnswer(reply, collectNumbers(run.known), run.urls);
   if (ok) return;
-  const blocked = run.guardMode === "block";
-  run.onEvent({ type: "guard", provider, unverified, blocked });
-  if (blocked) throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
+  run.onEvent({ type: "guard", provider, unverified, blocked: true });
+  throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
 }
 
 /** A model call that is still running when the question's time is up counts as a timeout. */
@@ -169,12 +164,13 @@ function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
   return Promise.race([call, late]).finally(() => clearTimeout(timer));
 }
 
-async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { seen: boolean }): Promise<Message> {
-  const t0 = Date.now();
-  const result = (outcome: "ok" | "error", content: string): Message => {
+/** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
+async function execute(call: ToolCall, run: Run, allowed: boolean): Promise<{ message: Message; invalid: boolean }> {
+  const t0 = run.now();
+  const result = (outcome: "ok" | "error", content: string, invalid = false) => {
     run.toolCalls.push({ name: call.name, outcome });
-    run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: Date.now() - t0 });
-    return { role: "tool", tool_call_id: call.id, content };
+    run.onEvent({ type: "tool", name: call.name, input: call.input, outcome, ms: run.now() - t0 });
+    return { message: { role: "tool", tool_call_id: call.id, content } satisfies Message, invalid };
   };
 
   if (!allowed) return result("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
@@ -185,8 +181,7 @@ async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { se
   // The model's arguments are untrusted input: check them against the schema first.
   const parsed = tool.schema.safeParse(call.input);
   if (!parsed.success) {
-    invalid.seen = true;
-    return result("error", `Invalid input: ${z.prettifyError(parsed.error)}`);
+    return result("error", `Invalid input: ${z.prettifyError(parsed.error)}`, true);
   }
 
   try {

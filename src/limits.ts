@@ -26,6 +26,3 @@ export const RATE_LIMIT = { requests: 20, perSeconds: 60 };
 
 // Per model family. Gemini 3.8 cannot turn thinking off, the others can be told how much to think.
 export const REASONING_EFFORT = { gemini: "low", gptoss: "low", qwen: "none" } as const;
-
-// "block": an answer with a number that is not in the tool results is dropped and the next model tries. "warn" only reports it (tests).
-export const GUARD_MODE: "warn" | "block" = "block";

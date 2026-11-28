@@ -31,7 +31,7 @@ const rateLimit = () => new LlmError("rate_limit", "429", 429);
 
 function run(chain: LlmProvider[], extra: Partial<AskDeps> = {}, message = "hi") {
   const events: AgentEvent[] = [];
-  const result = ask({ providers: chain, tools: airportTools(), data, guardMode: "block", ...extra }, { message }, (e) => events.push(e));
+  const result = ask({ providers: chain, tools: airportTools(), data, ...extra }, { message }, (e) => events.push(e));
   return result.then((r) => ({ r, events, attempts: events.filter((e) => e.type === "attempt") }));
 }
 
@@ -85,12 +85,6 @@ describe("fallback: number guard", () => {
     expect(a.calls).toBe(2); // tool call + the bad answer, nothing more
     expect(attempts).toMatchObject([{ provider: "A", outcome: "unverified" }, { provider: "B", outcome: "ok" }]);
     expect(events.find((e) => e.type === "guard")).toMatchObject({ unverified: ["31,000,000"], blocked: true });
-  });
-
-  it("warn mode reports the number and lets the answer through", async () => {
-    const { r, events } = await run([fake("A", [toolTurn, text(FABRICATED)])], { guardMode: "warn" });
-    expect(r.reply).toBe(FABRICATED);
-    expect(events.find((e) => e.type === "guard")).toMatchObject({ blocked: false });
   });
 
   it("the answer text is never an event", async () => {
