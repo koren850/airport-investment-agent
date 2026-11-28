@@ -1,12 +1,10 @@
 import type { DataStore } from "../data/store.js";
-import type { MetricsRow } from "../data/metrics.js";
+import { delayWindows, type MetricsRow } from "../data/metrics.js";
 import { FULL_PCT } from "./config.js";
 import { eventCaveat, type EventCaveat } from "./congestion.js";
 
-// Unmet demand (E3). It cannot be observed, so this returns labelled proxies and a range, never one number.
-
-const OTP_FROM = 202510,
-  OTP_TO = 202609; // the 12-month on-time window (yyyymm)
+// Unmet demand. It cannot be observed, so this returns four labelled proxies and a range, never one number:
+// the gap to the class peers since 2019, how full the planes are, flights and seats against 2019, and arrival delays.
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -60,26 +58,30 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   const peers = rows.filter((r) => r.hub === a.hub);
   const ratio = (r: MetricsRow) => (r.enpl && r.e2019 ? r.enpl / r.e2019 : undefined);
   const med = (get: (r: MetricsRow) => number | undefined) => median(some(peers.map(get)));
-  // Units: the stored load factor and arrival delay rate are fractions (0.85); every field named ...Pct in the result is percent (85). Only the two growth ratios stay as ratios.
+  // Units: the stored load factor and arrival delay rate are fractions (0.85); every field named ...Pct in the result is percent (85).
+  // Only the two growth ratios stay as ratios.
   const pct = (fraction?: number) => (fraction === undefined ? undefined : fraction * 100);
   const change = (now?: number, then?: number) => (now && then ? now / then - 1 : undefined);
 
-  // P1: what the airport would carry if it had grown like its class median since 2019. An upper bound.
+  // Peer gap: what the airport would carry if it had grown like its class median since 2019. An upper bound.
   const classRatio = med(ratio);
   const gap = a.e2019 && a.enpl && classRatio ? Math.max(0, a.e2019 * classRatio - a.enpl) : undefined;
 
-  // P2: load factor, and in how many of the last 12 months planes were 85% full (all classes, monthly table)
+  // Fullness: load factor, and in how many of the last 12 months planes were 85% full (all classes, monthly table)
   const months = await data.all<{ load_factor: number }>(
     "SELECT load_factor FROM t100_airport_month WHERE airport = ? ORDER BY month DESC LIMIT 12",
     [airport],
   );
-  // P4: arrivals delayed by month
-  const byMonth = await data.all<{ year: number; month: number; pct: number }>(
-    `SELECT year, month, ROUND(100.0 * del15 / (flights - cancelled), 1) pct FROM otp_airport_month
-     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ${OTP_FROM} AND ${OTP_TO} ORDER BY year, month`,
-    [airport],
-  );
-  const temporaryEvent = await eventCaveat(data, airport, OTP_FROM, OTP_TO);
+  // Delay: arrivals delayed by month, over the same window as the 12-month figures (an airport with no on-time data has no window)
+  const window = (await delayWindows(data)).find((w) => w.airport === airport);
+  const byMonth = window
+    ? await data.all<{ year: number; month: number; pct: number }>(
+        `SELECT year, month, ROUND(100.0 * del15 / (flights - cancelled), 1) pct FROM otp_airport_month
+         WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ? AND ? ORDER BY year, month`,
+        [airport, window.window_from, window.window_to],
+      )
+    : [];
+  const temporaryEvent = window && (await eventCaveat(data, airport, window.window_from, window.window_to));
 
   return {
     airport,
@@ -90,10 +92,11 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
       enpl2019: a.e2019,
       ratio: r3(ratio(a)),
       classMedianRatio: r3(classRatio),
-      // the same two ratios as percent growth since 2019: a model given only 1.016 writes "1.6%" itself, and the number guard rightly blocks it
+      // The same two ratios as percent growth since 2019: a model given only 1.016 writes "1.6%" itself, and the number guard rightly blocks it.
+      // Taken from the rounded ratios shown, so the two always agree.
       growthPct: growthPct(r3(ratio(a))),
       classMedianGrowthPct: growthPct(r3(classRatio)),
-    }, // from the rounded ratios shown, so the two always agree
+    },
     fullness: {
       loadFactorPct: r1(pct(a.loadFactor)),
       classMedianLoadFactorPct: r1(pct(med((r) => r.loadFactor))),
@@ -108,8 +111,8 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
       classMedianSeatsVs2019Pct: r1(pct(med((r) => change(r.seats25, r.seats19)))),
     },
     delay: {
-      arrDelayPct: r1(pct(a.arrDelayPct)),
-      classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayPct))),
+      arrDelayPct: r1(pct(a.arrDelayRate)),
+      classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayRate))),
       nasPerArr: r1(a.nasPerArr),
       classMedianNas: r1(med((r) => r.nasPerArr)),
       arrDelayByMonth: byMonth.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, pct: m.pct })),

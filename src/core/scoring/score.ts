@@ -17,18 +17,18 @@ import {
 } from "./config.js";
 import type { Cutoffs, Flag, Hub, Input, Part, Weights } from "./config.js";
 
-// Pure functions, no I/O. Rule ids (C3..C6) are explained in config.ts.
+// The scorer. Pure functions, no I/O. The method is described in DESIGN.md section 4.
 
 export interface RawMetrics extends Partial<Record<Input, number>> {
   iata: string;
   hub: Hub;
   addedEnplanements?: number; // TAF FY2035 - FY2025
-  arrDelayPct?: number; // fraction, 12 months
+  arrDelayRate?: number; // share of arrivals 15+ minutes late over the 12-month window, as a fraction (0.25 = 25%)
   nasPerArr?: number; // NAS delay minutes per scheduled arrival
   // Set only for an airport with a known temporary delay event in the window (context.ts DELAY_EVENTS):
   // how many months of the window lie outside it (0 = none), and the same two figures on those months.
   monthsOutsideEvent?: number;
-  arrDelayPctOutsideEvent?: number;
+  arrDelayRateOutsideEvent?: number; // a fraction, like arrDelayRate
   nasPerArrOutsideEvent?: number;
   maxRunwayFt?: number;
   peakMonthFactor?: number;
@@ -48,7 +48,9 @@ export interface AirportMetrics extends RawMetrics {
   unverified?: (keyof Facts)[];
 }
 
-export type Sort = "score" | "enplanements" | "addedEnplanements";
+/** The orders rankAirports can return. */
+export const SORTS = ["score", "enplanements", "addedEnplanements"] as const;
+export type Sort = (typeof SORTS)[number];
 export type OpportunityType = "terminal" | "airside" | "constrained-by-law" | "insufficient";
 export interface ScoreResult {
   iata: string;
@@ -72,14 +74,14 @@ export type VerdictRule =
   "insufficient_data" | "airside" | "law" | "recent_project" | "not_now" | "strong" | "strong_dampened" | "watch" | "low";
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-/** Mean of the numbers present. Nothing present = undefined, never 0 or NaN (bug 1). */
+/** Mean of the numbers present. Nothing present = undefined, never 0 or NaN. */
 const mean = (xs: (number | undefined)[]) => {
   const ys = xs.filter(isNum);
   return ys.length ? ys.reduce((s, x) => s + x, 0) / ys.length : undefined;
 };
 const parts = Object.keys(PARTS) as Part[];
 
-/** C3: 0-100 rank of v among its peers, ties count half. Missing v or fewer than MIN_PEERS peers = undefined. */
+/** Mid-rank percentile (DESIGN 4.2): 0-100 rank of v among its peers, ties count half. Missing v or fewer than MIN_PEERS peers = undefined. */
 export function percentile(v: number | undefined, peers: (number | undefined)[], invert = false): number | undefined {
   const xs = peers.filter(isNum);
   if (!isNum(v) || xs.length < MIN_PEERS) return undefined;
@@ -87,10 +89,16 @@ export function percentile(v: number | undefined, peers: (number | undefined)[],
   return invert ? 100 - p : p;
 }
 
-/** C3: percentiles inside each hub class. Done once at build time; the score only reads `pct`. */
-export function toPercentiles(rows: RawMetrics[]): AirportMetrics[] {
-  // small base: growth rates of tiny airports are noise, so drop them BEFORE ranking
-  const clean = rows.map((r) => (isNum(r.enpl) && r.enpl < SMALL_BASE ? { ...r, cagr19: undefined, cagr2y: undefined } : r));
+/** Small base: the two historical growth rates of an airport under SMALL_BASE boardings are noise, so they are removed. */
+export const dropSmallBaseGrowth = <R extends RawMetrics>(r: R): R =>
+  isNum(r.enpl) && r.enpl < SMALL_BASE ? { ...r, cagr19: undefined, cagr2y: undefined } : r;
+
+/**
+ * Percentiles inside each hub class (DESIGN 4.2). Done once at build time; the score only reads `pct`.
+ * The rows returned are the cleaned ones: small-base growth rates are dropped BEFORE ranking and stay dropped.
+ */
+export function toPercentiles<R extends RawMetrics>(rows: R[]): (R & AirportMetrics)[] {
+  const clean = rows.map(dropSmallBaseGrowth);
   return clean.map((r) => {
     const peers = clean.filter((p) => p.hub === r.hub);
     const pct: AirportMetrics["pct"] = {};
@@ -104,38 +112,40 @@ export function toPercentiles(rows: RawMetrics[]): AirportMetrics[] {
   });
 }
 
-/** Which seed fact each flag rests on. Flags from data (delay, runway, ...) have none. */
-const FACT_OF: Partial<Record<Flag, (keyof Facts)[]>> = {
-  cap_binds: ["capUtil"],
-  cap_near: ["capUtil", "gateCap"],
-  slot_controlled: ["slot"],
-  recent_project: ["projectYear"],
-  curfew: ["curfew"],
-};
-
-/** C5 airside test: both thresholds must be met. A missing figure fails it. The one definition, used by the scorer and by the tools' event caveat. */
+/** Airside test (DESIGN 4.3): both thresholds must be met. A missing figure fails it. The one definition, used by the scorer and by the tools' event caveat. */
 export const passesAirside = (
   nasPerArr: number | undefined,
   arrDelayRate: number | undefined,
   t: Cutoffs["airside"] = CUTOFFS.airside,
 ): boolean => isNum(nasPerArr) && isNum(arrDelayRate) && nasPerArr >= t.nasMinPerArrival && arrDelayRate >= t.arrDelayRate;
 
-/** C5: which constraints apply. A flag from an unverified fact is listed but has factor 1. */
-function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
+interface Constraints {
+  flags: Flag[]; // every flag that applies
+  reported: Flag[]; // raised only by unverified seed facts: listed, factor 1
+  applied: Flag[]; // the flags that move the score
+  multiplier: number;
+}
+
+/** Which constraints apply (DESIGN 4.3). A flag raised only by unverified facts is listed but has factor 1. */
+function constraints(a: AirportMetrics, now: number, cut: Cutoffs): Constraints {
   const big = a.hub === "L" || a.hub === "M";
-  const airside = big && passesAirside(a.nasPerArr, a.arrDelayPct, cut.airside);
+  const airside = big && passesAirside(a.nasPerArr, a.arrDelayRate, cut.airside);
   // With a known temporary event in the window, the test must also hold on the months outside it; otherwise the flag is shown, not applied.
   // No month outside the event (or a missing figure) is no evidence of a lasting limit, so the flag is not applied then either.
-  const lasting = a.monthsOutsideEvent === undefined || passesAirside(a.nasPerArrOutsideEvent, a.arrDelayPctOutsideEvent, cut.airside);
+  const lasting = a.monthsOutsideEvent === undefined || passesAirside(a.nasPerArrOutsideEvent, a.arrDelayRateOutsideEvent, cut.airside);
   const f = a.facts ?? {};
   const cap = f.capUtil ?? 0;
+  const capBinds = cap >= CAP.binds;
+  const nearByTraffic = !capBinds && cap >= CAP.near;
+  const nearByGates = !capBinds && f.gateCap === true;
   const hits: Record<Flag, boolean> = {
-    cap_binds: cap >= CAP.binds,
-    cap_near: cap < CAP.binds && (cap >= CAP.near || f.gateCap === true),
+    cap_binds: capBinds,
+    cap_near: nearByTraffic || nearByGates,
     slot_controlled: f.slot === true,
     airside_delay: airside && lasting,
     airside_event: airside && !lasting,
-    recent_project: f.projectYear !== undefined && now - f.projectYear <= RECENT_PROJECT_YEARS,
+    // a year after `now` is a project that has not opened yet: no capacity was added
+    recent_project: f.projectYear !== undefined && f.projectYear <= now && now - f.projectYear <= RECENT_PROJECT_YEARS,
     short_runway: big && (a.maxRunwayFt ?? Infinity) < SHORT_RUNWAY_FT,
     curfew: f.curfew === true,
     carrier_concentration: a.hub !== "N" && (a.topShare ?? 0) > CARRIER_SHARE,
@@ -143,84 +153,97 @@ function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
     cargo_hub: (a.cargoShare ?? 0) > CARGO_SHARE,
     small_base: (a.enpl ?? Infinity) < SMALL_BASE,
   };
+  // The seed facts that raised each flag. Flags from data (delay, runway, ...) have none.
+  const capNearFacts: (keyof Facts)[] = [];
+  if (nearByTraffic) capNearFacts.push("capUtil");
+  if (nearByGates) capNearFacts.push("gateCap");
+  const raisedBy: Partial<Record<Flag, (keyof Facts)[]>> = {
+    cap_binds: ["capUtil"],
+    cap_near: capNearFacts,
+    slot_controlled: ["slot"],
+    recent_project: ["projectYear"],
+    curfew: ["curfew"],
+  };
   const flags = (Object.keys(hits) as Flag[]).filter((id) => hits[id]);
-  // a flag is "reported" when a fact it rests on is present and unverified
-  const reported = flags.filter((id) => FACT_OF[id]?.some((k) => f[k] !== undefined && a.unverified?.includes(k)));
-  const applied = flags.filter((id) => !reported.includes(id)); // these move the score
+  // "reported": every fact that raised the flag is unverified. One verified fact is enough to apply it.
+  const reported = flags.filter((id) => raisedBy[id]?.every((fact) => a.unverified?.includes(fact)));
+  const applied = flags.filter((id) => !reported.includes(id));
   return { flags, reported, applied, multiplier: applied.reduce((m, id) => m * cut.x[id], 1) };
 }
 
-/** C4: weighted mean of the parts that exist plus the size prior, as a share of the weights that exist. */
-function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
+/** Each part = the mean of its inputs' percentiles. `fill` stands in for every missing input; without it a part with no input is undefined. */
+const partScores = (pct: AirportMetrics["pct"], fill?: number) =>
+  Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => pct[k] ?? fill))])) as ScoreResult["subs"];
+
+/** Base score (DESIGN 4.1): weighted mean of the parts that exist plus the size prior, as a share of the weights that exist. */
+function blend(subs: ScoreResult["subs"], hub: Hub, w: Weights): number {
   const have = parts.filter((p) => isNum(subs[p]));
-  const top = have.reduce((s, p) => s + w[p] * (subs[p] as number), 0) + w.size * SIZE_PRIOR[hub];
-  return top / (have.reduce((s, p) => s + w[p], 0) + w.size);
+  const weighted = have.reduce((s, p) => s + w[p] * (subs[p] as number), 0) + w.size * SIZE_PRIOR[hub];
+  const weightSum = have.reduce((s, p) => s + w[p], 0) + w.size;
+  return weightSum > 0 ? weighted / weightSum : 0;
 }
 
-/** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
-function verdict(
-  score: number | null,
-  conf: number,
-  mult: number,
-  applied: Flag[],
-  cut: Cutoffs,
-): { text: string; type: OpportunityType; rule: VerdictRule } {
-  const VERDICT = cut.verdict;
-  if (conf < VERDICT.minConfidence || score === null)
-    return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
-  const dampened = mult < VERDICT.notTerminalBelow;
+/** Confidence (DESIGN 4.4) = the share of the planned inputs that exist, weighted. Data completeness only: no size prior, no multiplier. */
+function completeness(pct: AirportMetrics["pct"], w: Weights): number {
+  const seen = (p: Part) => PARTS[p].filter((k) => isNum(pct[k])).length / PARTS[p].length;
+  const partWeights = parts.reduce((s, p) => s + w[p], 0);
+  // with no part weight above 0 nothing is measured, so nothing can be ranked: confidence 0, never NaN
+  return partWeights > 0 ? parts.reduce((s, p) => s + w[p] * seen(p), 0) / partWeights : 0;
+}
+
+/** Verdict (DESIGN 4.5): first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
+function verdict(score: number | null, c: Constraints, cut: Cutoffs): { text: string; type: OpportunityType; rule: VerdictRule } {
+  const limits = cut.verdict;
+  if (score === null) return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
+  const dampened = c.multiplier < limits.notTerminalBelow;
   // Airside comes first: an airport with both problems (LGA, DCA: delays and slots) reads "airside", the larger cut.
-  if (dampened && applied.includes("airside_delay"))
+  if (dampened && c.applied.includes("airside_delay"))
     return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
   // A legal limit decides when the legal flags alone come to 0.75 or under, so ONE verified x0.75 flag (slots, or a cap at 85-95%) is enough.
   // A curfew alone (0.9) is not, also next to a larger cut of another kind: SAN (new terminal x0.7, curfew x0.9) reads "Capacity just added".
-  const legal = applied.filter((f) => FLAGS[f].law).reduce((m, f) => m * cut.x[f], 1);
-  if (legal < 1 && legal <= VERDICT.notTerminalBelow)
+  const legal = c.applied.filter((f) => FLAGS[f].law).reduce((m, f) => m * cut.x[f], 1);
+  if (legal < 1 && legal <= limits.notTerminalBelow)
     return { text: "Constrained by law (cap, curfew or slots): not a terminal play", type: "constrained-by-law", rule: "law" };
+  if (dampened && c.applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
   if (dampened) {
-    if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
-    return {
-      text: `Not now: ${applied
-        .filter((f) => cut.x[f] < 1)
-        .map((f) => FLAGS[f].reason)
-        .join("; ")}`,
-      type: "terminal",
-      rule: "not_now",
-    };
+    const reasons = c.applied.filter((f) => cut.x[f] < 1).map((f) => FLAGS[f].reason);
+    return { text: `Not now: ${reasons.join("; ")}`, type: "terminal", rule: "not_now" };
   }
-  if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal", rule: "strong" };
+  if (score >= limits.strong && c.multiplier >= limits.strongMinMultiplier)
+    return { text: "Strong candidate", type: "terminal", rule: "strong" };
   // a high score held back by a multiplier between the two limits is listed, not called strong
-  if (score >= VERDICT.strong) return { text: "Watchlist", type: "terminal", rule: "strong_dampened" };
-  if (score >= VERDICT.watch) return { text: "Watchlist", type: "terminal", rule: "watch" };
+  if (score >= limits.strong) return { text: "Watchlist", type: "terminal", rule: "strong_dampened" };
+  if (score >= limits.watch) return { text: "Watchlist", type: "terminal", rule: "watch" };
   return { text: "Low priority", type: "terminal", rule: "low" };
 }
 
+export interface ScoreOptions {
+  weights?: Weights; // default WEIGHTS
+  now?: number; // the year "now", default NOW_YEAR
+  cutoffs?: Cutoffs; // default CUTOFFS
+}
+
 /** Score one airport from its stored percentiles. No peers argument: percentiles were fixed at build time. */
-export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_YEAR, cut: Cutoffs = CUTOFFS): ScoreResult {
-  // confidence divides by the part weights: with none above 0 it would be NaN, so the default weights stand in
-  if (!parts.some((p) => w[p] > 0)) w = WEIGHTS;
-  const subs = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k]))])) as ScoreResult["subs"];
-  // C4 confidence = data completeness only. Size prior and multiplier are not in it (bug 2).
-  const seen = (p: Part) => PARTS[p].filter((k) => isNum(a.pct[k])).length / PARTS[p].length;
-  const confidence = parts.reduce((s, p) => s + w[p] * seen(p), 0) / parts.reduce((s, p) => s + w[p], 0);
-  const base = blend(subs, a.hub, w);
-  const c = constraints(a, now, cut);
-  const ok = confidence >= cut.verdict.minConfidence;
-  const score = ok ? Math.round(base * c.multiplier) : null;
-  // C4 range: fill every missing input with a weak (25) or strong (75) percentile
-  const filled = (fill: number) => {
-    const s = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k] ?? fill))])) as ScoreResult["subs"];
-    return Math.round(blend(s, a.hub, w) * c.multiplier);
-  };
-  const v = verdict(score, confidence, c.multiplier, c.applied, cut);
+export function scoreAirport(a: AirportMetrics, { weights = WEIGHTS, now = NOW_YEAR, cutoffs = CUTOFFS }: ScoreOptions = {}): ScoreResult {
+  const negative = Object.entries(weights).find(([, x]) => !(x >= 0));
+  if (negative) throw new RangeError(`weight ${negative[0]} must be 0 or more, not ${negative[1]}`);
+  const subs = partScores(a.pct);
+  const confidence = completeness(a.pct, weights);
+  const base = blend(subs, a.hub, weights);
+  const c = constraints(a, now, cutoffs);
+  const ranked = confidence >= cutoffs.verdict.minConfidence;
+  const score = ranked ? Math.round(base * c.multiplier) : null;
+  // Range (DESIGN 4.4): the score again with every missing input set to a weak (25) or a strong (75) percentile
+  const scoreWithMissingAt = (fill: number) => Math.round(blend(partScores(a.pct, fill), a.hub, weights) * c.multiplier);
+  const v = verdict(score, c, cutoffs);
   return {
     iata: a.iata,
     hub: a.hub,
     enpl: a.enpl,
     addedEnplanements: a.addedEnplanements,
     score,
-    low: score === null ? undefined : Math.min(score, filled(25)),
-    high: score === null ? undefined : Math.max(score, filled(75)),
+    low: score === null ? undefined : Math.min(score, scoreWithMissingAt(25)),
+    high: score === null ? undefined : Math.max(score, scoreWithMissingAt(75)),
     base,
     confidence,
     subs,
@@ -252,14 +275,11 @@ export const normaliseWeights = (w: Partial<Weights>): Weights => {
 /** Score a set of airports and sort. Ties: more added boardings first, then IATA. Missing numbers last. */
 export function rankAirports(
   rows: AirportMetrics[],
-  w: Weights = WEIGHTS,
-  now = NOW_YEAR,
-  sortBy: Sort = "score",
-  cut: Cutoffs = CUTOFFS,
+  { sortBy = "score", ...options }: ScoreOptions & { sortBy?: Sort } = {},
 ): ScoreResult[] {
   const key = (r: ScoreResult) => (sortBy === "score" ? r.score : sortBy === "enplanements" ? r.enpl : r.addedEnplanements) ?? -Infinity;
   return rows
-    .map((a) => scoreAirport(a, w, now, cut))
+    .map((a) => scoreAirport(a, options))
     .sort(
       (a, b) => key(b) - key(a) || (b.addedEnplanements ?? -Infinity) - (a.addedEnplanements ?? -Infinity) || a.iata.localeCompare(b.iata),
     );

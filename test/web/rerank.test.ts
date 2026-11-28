@@ -70,7 +70,7 @@ describe("browser re-rank", () => {
 
   it("the core never returns a NaN confidence, even with part weights of 0", async () => {
     const { full } = await run({ region: "new-england" });
-    const r = scoreAirport(full.rows[0]!.metrics!, { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 });
+    const r = scoreAirport(full.rows[0]!.metrics!, { weights: { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 } });
     expect(Number.isFinite(r.confidence)).toBe(true);
     expect(r.rule).toBeTypeOf("string");
   });

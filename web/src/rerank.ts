@@ -1,4 +1,4 @@
-import { NOW_YEAR, WEIGHTS, type Weights } from "../../src/core/scoring/config.js";
+import { WEIGHTS, type Weights } from "../../src/core/scoring/config.js";
 import {
   type AirportMetrics,
   classRanks,
@@ -34,7 +34,7 @@ const merge = (row: RankedRow, r: ScoreResult): RankedRow => ({
   subs: r.subs,
 });
 
-/** The sorts a score_airports result can come in. "growth2019" (fastest growing since 2019) lands with PR #52, where the tool sorts it itself, not rankAirports. */
+/** The sorts a score_airports result can come in. "growth2019" (fastest growing since 2019) is sorted by the tool itself, not by rankAirports. */
 export type PageSort = Sort | "growth2019";
 
 /**
@@ -54,14 +54,12 @@ export function rerank(
   const w = safeWeights(weights, fallback);
   const ranked = rankAirports(
     withMetrics.map((r) => r.metrics!),
-    w,
-    NOW_YEAR,
-    sortBy === "growth2019" ? "score" : sortBy,
+    { weights: w, sortBy: sortBy === "growth2019" ? "score" : sortBy },
   );
-  // The same sort as the tool's in PR #52: stable, so equal or missing growth keeps the score order, and missing growth goes last.
+  // The same sort as the tool's: stable, so equal or missing growth keeps the score order, and missing growth goes last.
   const growth = (r: ScoreResult) => byIata.get(r.iata)?.metrics?.cagr19 ?? -Infinity;
   if (sortBy === "growth2019") ranked.sort((a, b) => growth(b) - growth(a));
-  const inClass = national && classRanks(rankAirports(national, w));
+  const inClass = national && classRanks(rankAirports(national, { weights: w }));
   return ranked.map((r) => ({
     ...merge(byIata.get(r.iata)!, r),
     classRank: inClass?.get(r.iata)?.classRank,
@@ -71,7 +69,7 @@ export function rerank(
 
 /** One airport at the given weights, for the breakdown panel. */
 export const scoreRow = (row: RankedRow, weights: Weights, fallback: Weights = WEIGHTS): ScoreResult | undefined =>
-  row.metrics ? scoreAirport(row.metrics, safeWeights(weights, fallback), NOW_YEAR) : undefined;
+  row.metrics ? scoreAirport(row.metrics, { weights: safeWeights(weights, fallback) }) : undefined;
 
 /** What the server was asked, to repeat it in the terminal. */
 export interface Scope {

@@ -109,7 +109,24 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     };
     const growth = o.rows.map((r) => r.growthSince2019PctPerYear);
     expect(growth).toEqual([...growth].sort((a, b) => b - a));
-    expect(o.rows[0]!.iata).toBe("SLN");
+    expect(o.rows[0]!.iata).toBe("ATW");
+  });
+
+  it("an airport under 50,000 boardings has no growth rate, so it never leads a growth ranking (SLN in the Midwest, RIW nationally)", async () => {
+    type Row = {
+      iata: string;
+      boardings2025: number;
+      growthSince2019PctPerYear?: number;
+      flags: string[];
+      metrics: { cagr19?: number; cagr2y?: number };
+    };
+    const o = (await run(scoreAirports, { minHub: "N", sortBy: "growth2019" })) as unknown as { rows: Row[]; full: { rows: Row[] } };
+    const small = o.full.rows.filter((r) => r.boardings2025 < 50_000);
+    expect(small.length).toBeGreaterThan(100);
+    expect(small.filter((r) => r.metrics.cagr19 !== undefined || r.metrics.cagr2y !== undefined)).toEqual([]);
+    expect(small.every((r) => r.flags.includes("small_base"))).toBe(true);
+    expect(o.rows.every((r) => r.boardings2025 >= 50_000 && r.growthSince2019PctPerYear !== undefined)).toBe(true);
+    for (const code of ["SLN", "RIW", "LNS", "JST"]) expect(o.rows.map((r) => r.iata)).not.toContain(code);
   });
 
   it("informal regions and metro areas say which states or airports they stand for", async () => {

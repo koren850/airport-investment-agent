@@ -5,10 +5,11 @@ import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { isInformalRegion, REGIONS, regionKey, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, WEIGHTS, type Flag } from "../scoring/config.js";
+import { DATA_YEAR, OTP_WINDOW_LABEL } from "../data/period.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, WEIGHTS, type Flag } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
-import { classRanks, normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
+import { classRanks, normaliseWeights, rankAirports, scoreAirport, SORTS, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
@@ -17,6 +18,9 @@ import { aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
 const HUB_NAMES = ["large", "medium", "small", "non-hub"]; // in hubRank order
+
+/** The orders score_airports can return: the scorer's own, plus past growth, which the tool sorts itself. */
+export const SORT_NAMES = [...SORTS, "growth2019"] as const;
 
 /** All tools the agent gets. */
 export function airportTools(): ToolDef[] {
@@ -129,10 +133,10 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
   upgauge: m.upgauge,
   peakRatio: m.peakRatio,
   topShare: m.topShare,
-  arrDelayPct: m.arrDelayPct,
+  arrDelayRate: m.arrDelayRate,
   nasPerArr: m.nasPerArr,
   monthsOutsideEvent: m.monthsOutsideEvent,
-  arrDelayPctOutsideEvent: m.arrDelayPctOutsideEvent,
+  arrDelayRateOutsideEvent: m.arrDelayRateOutsideEvent,
   nasPerArrOutsideEvent: m.nasPerArrOutsideEvent,
   maxRunwayFt: m.maxRunwayFt,
   peakMonthFactor: m.peakMonthFactor,
@@ -241,7 +245,7 @@ export const scoreAirports = defineTool({
       airports: codes(10).optional(),
       minHub: z.enum(["L", "M", "S", "N"]).optional().describe("smallest FAA hub class to include"),
       weights: weightsInput.optional(),
-      sortBy: z.enum(["score", "enplanements", "addedEnplanements", "growth2019"]).default("score"),
+      sortBy: z.enum(SORT_NAMES).default("score"),
     })
     .strict(),
   async run({ region, state, airports, minHub, weights, sortBy }, { data }) {
@@ -281,8 +285,8 @@ export const scoreAirports = defineTool({
 
     const w = normaliseWeights(weights ?? {});
     const byIata = new Map(subset.map((s) => [s.iata, s]));
-    const inClass = classRanks(rankAirports(all, w)); // the place inside the hub class is national, whatever the filter
-    const scored = rankAirports(subset, w, NOW_YEAR, sortBy === "growth2019" ? "score" : sortBy);
+    const inClass = classRanks(rankAirports(all, { weights: w })); // the place inside the hub class is national, whatever the filter
+    const scored = rankAirports(subset, { weights: w, sortBy: sortBy === "growth2019" ? "score" : sortBy });
     // Past growth is sorted here: the sort is stable, so equal or missing growth keeps the score order, and missing growth goes last.
     if (sortBy === "growth2019")
       scored.sort((a, b) => (byIata.get(b.iata)?.cagr19 ?? -Infinity) - (byIata.get(a.iata)?.cagr19 ?? -Infinity));
@@ -386,7 +390,7 @@ export const scoreAirports = defineTool({
 export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
-    "Delay and congestion for 1-10 airports over the last 12 months (Oct 2025 - Sep 2026): share of flights 15+ min late, cancellations, taxi-out, " +
+    `Delay and congestion for 1-10 airports over the last 12 months (${OTP_WINDOW_LABEL}): share of flights 15+ min late, cancellations, taxi-out, ` +
     "NAS delay minutes per arrival, a congestion index (indexOutOf100: 0-100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale) with its components, and `context`: hand-made notes (caps, curfews, slots, projects), each marked verified or reported, listed separately. " +
     "`ties` names airports whose delay rates are too close to rank; `temporaryEvent` appears when a known one-off event (a runway closure) inflates the window. Not for one month.",
   schema: z.object({ airports: codes(10) }).strict(),
@@ -426,13 +430,13 @@ export const getDelayStats = defineTool({
 export const getRouteMix = defineTool({
   name: "get_route_mix",
   description:
-    `Share of an airport's scheduled passenger departures that are long-haul. Default: ${LONG_HAUL_MI} miles or more, 2025, domestic + international. ` +
+    `Share of an airport's scheduled passenger departures that are long-haul. Default: ${LONG_HAUL_MI} miles or more, ${DATA_YEAR}, domestic + international. ` +
     "Always returns 2,000 / 2,500 / 3,000 mile shares, the passenger-weighted share, the share over all flight classes (withCargoSharePct: adds all-cargo and charter passenger flights), and top long-haul destinations.",
   schema: z
     .object({
       airport: code,
       thresholdMi: z.number().int().min(500).max(5000).multipleOf(500).default(LONG_HAUL_MI),
-      year: z.union([z.literal(2024), z.literal(2025)]).default(2025),
+      year: z.union([z.literal(DATA_YEAR - 1), z.literal(DATA_YEAR)]).default(DATA_YEAR),
     })
     .strict(),
   async run({ airport, thresholdMi, year }, { data }) {
@@ -443,9 +447,9 @@ export const getRouteMix = defineTool({
     const noDestinations = r.topDestinations.length
       ? []
       : [
-          year === 2025
-            ? `No scheduled passenger destination at ${thresholdMi.toLocaleString("en-US")}+ miles in 2025, so topDestinations is empty.`
-            : "Top destinations exist for 2025 only, so topDestinations is empty for 2024.",
+          year === DATA_YEAR
+            ? `No scheduled passenger destination at ${thresholdMi.toLocaleString("en-US")}+ miles in ${year}, so topDestinations is empty.`
+            : `Top destinations exist for ${DATA_YEAR} only, so topDestinations is empty for ${year}.`,
         ];
     return result(
       r,

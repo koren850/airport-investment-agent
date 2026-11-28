@@ -8,18 +8,19 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DATA_YEAR, OTP_WINDOW, OTP_WINDOW_LABEL } from "../src/core/data/period.js";
 import { HUB_COORDS } from "./hubCoords.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SNAP = resolve(ROOT, "data/snapshot.sqlite");
 const OUT = resolve(ROOT, "data/serving.sqlite");
 
-// Definitions. Used by the queries below; test/golden.ts repeats the OTP window for the hand-checked rows.
-export const OTP_FROM = 202510; // Oct 2025
-export const OTP_TO = 202609; // Sep 2026
-export const T100_FROM_MONTH = "2024-01";
-export const ROUTE_YEAR = 2025;
-export const THRESHOLDS = [2000, 2500, 3000] as const;
+// Definitions used by the queries below. The data year and the on-time window come from src/core/data/period.ts,
+// the same values the tools describe; test/golden.ts repeats the window for the hand-checked rows.
+const T100_FROM_MONTH = `${DATA_YEAR - 1}-01`;
+const THRESHOLDS = [2000, 2500, 3000] as const;
+const OTP_MONTHS = 12; // delay_12m is a 12-month aggregate: the window must hold exactly this many months
+const OTP_LAST_MONTH = { year: Math.floor(OTP_WINDOW.to / 100), month: String(OTP_WINDOW.to % 100).padStart(2, "0") };
 
 // Alias scope. FAA-coded tables (enplanements_cy, taf_*) use the FAA map.
 // BTS-coded tables (T-100, OTP) use only PBI -> DJT: T-100 "BVU" is Beluga, Alaska, not Boulder City.
@@ -59,7 +60,7 @@ INSERT INTO airport_alias (alias, iata, scope, note)
   SELECT e.locid, a.iata, 'faa', 'FAA id -> IATA via airport.local_code'
   FROM snap.enplanements_cy e
   JOIN snap.airport a ON a.local_code = e.locid AND a.iata <> e.locid
-  WHERE e.year = 2025 AND e.hub IN ('L','M','S','N')
+  WHERE e.year = ${DATA_YEAR} AND e.hub IN ('L','M','S','N')
     AND e.locid NOT IN (SELECT iata FROM snap.airport)
   GROUP BY e.locid HAVING COUNT(DISTINCT a.iata) = 1;
 `);
@@ -73,11 +74,11 @@ db.exec(`DELETE FROM airport_alias WHERE alias IN (SELECT iata FROM snap.airport
 const faa = (c: string) => `COALESCE((SELECT iata FROM main.airport_alias WHERE alias=${c} AND scope='faa'),${c})`;
 const bts = (c: string) => `COALESCE((SELECT iata FROM main.airport_alias WHERE alias=${c} AND scope='bts'),${c})`;
 
-// ---- 2. hub set (402 airports with FAA hub class L/M/S/N in CY2025) --------------------------------
+// ---- 2. hub set (402 airports with FAA hub class L/M/S/N in the data year) --------------------------------
 db.exec(`
 CREATE TEMP TABLE hub AS
   SELECT ${faa("locid")} AS iata, hub AS hub_class FROM snap.enplanements_cy
-  WHERE year = 2025 AND hub IN ('L','M','S','N') GROUP BY 1;
+  WHERE year = ${DATA_YEAR} AND hub IN ('L','M','S','N') GROUP BY 1;
 CREATE UNIQUE INDEX temp.hub_i ON hub(iata);
 `);
 
@@ -89,7 +90,7 @@ CREATE TABLE enplanements_cy (
 INSERT INTO enplanements_cy
 SELECT c, year, enplanements, hub, state, city, name, from_file FROM (
   SELECT ${faa("locid")} AS c, e.*, ROW_NUMBER() OVER (PARTITION BY ${faa("locid")}, e.year ORDER BY e.from_file DESC) rn
-  FROM snap.enplanements_cy e WHERE e.year BETWEEN 2018 AND 2025)
+  FROM snap.enplanements_cy e WHERE e.year BETWEEN 2018 AND ${DATA_YEAR})
 WHERE rn = 1 AND c IN (SELECT iata FROM hub);
 `);
 
@@ -103,12 +104,12 @@ INSERT INTO airport
 SELECT a.iata, a.ident, a.icao, a.local_code, a.name, a.type, a.state, a.municipality, a.lat, a.lon, a.elevation_ft, a.scheduled_service,
   (SELECT COUNT(*) FROM snap.runway r WHERE r.iata = a.iata AND COALESCE(r.closed,0) = 0),
   (SELECT MAX(r.length_ft) FROM snap.runway r WHERE r.iata = a.iata AND COALESCE(r.closed,0) = 0),
-  h.hub_class, (SELECT enplanements FROM main.enplanements_cy e WHERE e.locid = a.iata AND e.year = 2025), 1
+  h.hub_class, (SELECT enplanements FROM main.enplanements_cy e WHERE e.locid = a.iata AND e.year = ${DATA_YEAR}), 1
 FROM snap.airport a LEFT JOIN hub h ON h.iata = a.iata;
 INSERT INTO airport (iata, name, type, state, municipality, hub_class, enpl_2025, in_ourairports)
 SELECT e.locid, e.name, 'hub_without_ourairports_row', e.state, e.city, h.hub_class, e.enplanements, 0
 FROM main.enplanements_cy e JOIN hub h ON h.iata = e.locid
-WHERE e.year = 2025 AND e.locid NOT IN (SELECT iata FROM snap.airport);
+WHERE e.year = ${DATA_YEAR} AND e.locid NOT IN (SELECT iata FROM snap.airport);
 CREATE INDEX airport_hub ON airport(hub_class, enpl_2025);
 CREATE INDEX airport_state ON airport(state);
 CREATE INDEX airport_local ON airport(local_code);
@@ -156,7 +157,7 @@ CREATE TABLE t100_distance_band (
   PRIMARY KEY (origin, year, class, src, band));
 INSERT INTO t100_distance_band
 SELECT ${bts("origin")} AS c, year, class, src, distance / 500 * 500, SUM(departures), SUM(passengers)
-FROM snap.t100_route_year WHERE year IN (2024, 2025) AND ${bts("origin")} IN (SELECT iata FROM hub)
+FROM snap.t100_route_year WHERE year IN (${DATA_YEAR - 1}, ${DATA_YEAR}) AND ${bts("origin")} IN (SELECT iata FROM hub)
 GROUP BY c, year, class, src, distance / 500 * 500;
 
 -- class F routes, 2025, hub origins (top long-haul destinations; any threshold)
@@ -166,7 +167,7 @@ CREATE TABLE t100_route_year (
 INSERT INTO t100_route_year
 SELECT src, year, class, ${bts("origin")} AS o, ${bts("dest")} AS d, distance, SUM(departures), SUM(seats), SUM(passengers)
 FROM snap.t100_route_year
-WHERE year = ${ROUTE_YEAR} AND class = 'F' AND departures > 0 AND ${bts("origin")} IN (SELECT iata FROM hub)
+WHERE year = ${DATA_YEAR} AND class = 'F' AND departures > 0 AND ${bts("origin")} IN (SELECT iata FROM hub)
 GROUP BY src, year, class, o, d, distance;
 
 CREATE TABLE t100_carrier_year (
@@ -174,7 +175,7 @@ CREATE TABLE t100_carrier_year (
   departures INT, seats INT, passengers INT, PRIMARY KEY (origin, year, class, src, carrier));
 INSERT INTO t100_carrier_year
 SELECT ${bts("origin")} AS o, year, class, src, carrier, SUM(departures), SUM(seats), SUM(passengers)
-FROM snap.t100_carrier_year WHERE year = ${ROUTE_YEAR} AND class = 'F' AND ${bts("origin")} IN (SELECT iata FROM hub)
+FROM snap.t100_carrier_year WHERE year = ${DATA_YEAR} AND class = 'F' AND ${bts("origin")} IN (SELECT iata FROM hub)
 GROUP BY o, year, class, src, carrier;
 `);
 
@@ -188,8 +189,8 @@ const mixRows = THRESHOLDS.flatMap((mi) => [
   `SELECT ${bts("origin")} AS origin, year, 'all', ${mi}, SUM(departures),
      SUM(CASE WHEN distance >= ${mi} THEN departures ELSE 0 END), SUM(passengers),
      SUM(CASE WHEN distance >= ${mi} THEN passengers ELSE 0 END)
-   FROM snap.t100_route_year WHERE year = ${ROUTE_YEAR} AND departures > 0 AND ${bts("origin")} IN (SELECT iata FROM hub)
-   GROUP BY origin, year`,
+   FROM snap.t100_route_year WHERE year = ${DATA_YEAR} AND departures > 0 AND ${bts("origin")} IN (SELECT iata FROM hub)
+   GROUP BY 1, year`, // 1 = the aliased origin; the name alone would mean the raw column
 ]);
 db.exec(`
 CREATE TABLE route_mix (
@@ -213,7 +214,7 @@ INSERT INTO otp_airport_month
 SELECT ${bts("airport")} AS c, year, month, dir, SUM(flights), SUM(cancelled), SUM(diverted), SUM(del15), SUM(delay_sum), SUM(delay_n),
   SUM(taxi_sum), SUM(taxi_n), SUM(carrier_min), SUM(weather_min), SUM(nas_min), SUM(security_min), SUM(late_aircraft_min)
 FROM snap.otp_airport_month
-WHERE year * 100 + month BETWEEN ${OTP_FROM} AND ${OTP_TO} AND ${bts("airport")} IN (SELECT iata FROM hub)
+WHERE year * 100 + month BETWEEN ${OTP_WINDOW.from} AND ${OTP_WINDOW.to} AND ${bts("airport")} IN (SELECT iata FROM hub)
 GROUP BY c, year, month, dir;
 
 -- Delay rate = del15 / (flights - cancelled). Cause minutes exist only for dir = 'arr' (NAS per arrival, never per departure).
@@ -222,13 +223,16 @@ CREATE TABLE delay_12m (
   flights INT, cancelled INT, del15 INT, cancel_pct REAL, del15_pct REAL, avg_delay_min REAL, avg_taxi_min REAL,
   nas_min_per_flight REAL, late_aircraft_min_per_flight REAL, PRIMARY KEY (airport, dir));
 INSERT INTO delay_12m
-SELECT airport, dir, ${OTP_FROM}, ${OTP_TO}, COUNT(*), SUM(flights), SUM(cancelled), SUM(del15),
+SELECT airport, dir, ${OTP_WINDOW.from}, ${OTP_WINDOW.to}, COUNT(*), SUM(flights), SUM(cancelled), SUM(del15),
   ROUND(100.0 * SUM(cancelled) / SUM(flights), 2), ROUND(100.0 * SUM(del15) / (SUM(flights) - SUM(cancelled)), 2),
   ROUND(SUM(delay_sum) / NULLIF(SUM(delay_n), 0), 2), ROUND(SUM(taxi_sum) / NULLIF(SUM(taxi_n), 0), 2),
   CASE WHEN dir = 'arr' THEN ROUND(SUM(nas_min) / SUM(flights), 2) END,
   CASE WHEN dir = 'arr' THEN ROUND(SUM(late_aircraft_min) / SUM(flights), 2) END
 FROM otp_airport_month GROUP BY airport, dir;
 `);
+const otpMonths = one<{ n: number }>("SELECT COUNT(DISTINCT year * 100 + month) n FROM main.otp_airport_month").n;
+if (otpMonths !== OTP_MONTHS)
+  throw new Error(`delay_12m needs ${OTP_MONTHS} months of on-time data in ${OTP_WINDOW_LABEL}; the snapshot has ${otpMonths}`);
 
 // ---- 8. provenance: source_meta + table_meta (feeds assumptions[] and sources[] in every tool) ----------
 db.exec(`
@@ -319,16 +323,16 @@ const meta: [string, string, string, string, string, string][] = [
     "otp_airport_month",
     "BTS on-time performance by airport, month and direction, hub airports",
     "otp_20%",
-    urlOf("otp_2026_09"),
-    "2026-09",
-    "Window Oct 2025 - Sep 2026. Delay = departure/arrival 15+ min late. Cause minutes (nas_min etc.) exist only for dir = 'arr'.",
+    urlOf(`otp_${OTP_LAST_MONTH.year}_${OTP_LAST_MONTH.month}`),
+    `${OTP_LAST_MONTH.year}-${OTP_LAST_MONTH.month}`,
+    `Window ${OTP_WINDOW_LABEL}. Delay = departure/arrival 15+ min late. Cause minutes (nas_min etc.) exist only for dir = 'arr'.`,
   ],
   [
     "delay_12m",
-    "12-month delay aggregate per airport and direction (Oct 2025 - Sep 2026)",
+    `12-month delay aggregate per airport and direction (${OTP_WINDOW_LABEL})`,
     "otp_20%",
-    urlOf("otp_2026_09"),
-    "2026-09",
+    urlOf(`otp_${OTP_LAST_MONTH.year}_${OTP_LAST_MONTH.month}`),
+    `${OTP_LAST_MONTH.year}-${OTP_LAST_MONTH.month}`,
     "del15_pct = del15 / (flights - cancelled). nas_min_per_flight = NAS minutes / scheduled arrivals (arr only). Window recorded in window_from / window_to.",
   ],
   ["source_meta", "One row per downloaded source file: URL, download time, data-through, sha256", "", "", "", ""],

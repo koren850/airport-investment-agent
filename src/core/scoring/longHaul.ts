@@ -1,7 +1,8 @@
 import type { DataStore } from "../data/store.js";
+import { DATA_YEAR } from "../data/period.js";
 import { LONG_HAUL_MI, LONG_HAUL_SENSITIVITY } from "./config.js";
 
-// Long-haul share (E2): scheduled passenger flights (class F), domestic + international, from the 500-mile band table.
+// Long-haul share: scheduled passenger flights (class F), domestic + international, from the 500-mile band table.
 
 export interface LongHaulResult {
   airport: string;
@@ -21,7 +22,7 @@ const pct1 = (part: number, whole: number) => (whole ? Math.round((1000 * part) 
 export async function longHaulShare(
   data: DataStore,
   airport: string,
-  year = 2025,
+  year = DATA_YEAR,
   thresholdMi = LONG_HAUL_MI,
 ): Promise<LongHaulResult | undefined> {
   // band = distance rounded down to 500 miles, so any threshold that is a multiple of 500 is exact
@@ -37,17 +38,16 @@ export async function longHaulShare(
   const sensitivity = await Promise.all(
     levels.map(async (mi) => ({ thresholdMi: mi, sharePct: pct1((await at(mi)).long_deps ?? 0, main.deps!) })),
   );
-  // destinations exist for 2025 only (route table)
-  const topDestinations =
-    year === 2025
-      ? (
-          await data.all<{ dest: string; distance: number; deps: number }>(
-            `SELECT dest, distance, SUM(departures) deps FROM t100_route_year WHERE origin = ? AND year = 2025 AND class = 'F' AND distance >= ?
-         GROUP BY dest, distance ORDER BY deps DESC, dest LIMIT 5`,
-            [airport, thresholdMi],
-          )
-        ).map((r) => ({ dest: r.dest, distanceMi: r.distance, departures: r.deps }))
+  // destinations exist for the data year only (the route table holds that one year)
+  const routes =
+    year === DATA_YEAR
+      ? await data.all<{ dest: string; distance: number; deps: number }>(
+          `SELECT dest, distance, SUM(departures) deps FROM t100_route_year WHERE origin = ? AND year = ? AND class = 'F' AND distance >= ?
+           GROUP BY dest, distance ORDER BY deps DESC, dest LIMIT 5`,
+          [airport, DATA_YEAR, thresholdMi],
+        )
       : [];
+  const topDestinations = routes.map((r) => ({ dest: r.dest, distanceMi: r.distance, departures: r.deps }));
   return {
     airport,
     year,

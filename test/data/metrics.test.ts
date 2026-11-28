@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(scoreAirport(get(noEvent, "SFO"))).toMatchObject({ score: 42, flags: ["airside_delay"], opportunityType: "airside" });
     // only the airport with an event carries the outside-event figures
     expect(live.filter((r) => r.monthsOutsideEvent !== undefined).map((r) => [r.iata, r.monthsOutsideEvent])).toEqual([["SFO", 6]]);
-    expect(get(live, "SFO").arrDelayPctOutsideEvent).toBeCloseTo(0.2464, 4);
+    expect(get(live, "SFO").arrDelayRateOutsideEvent).toBeCloseTo(0.2464, 4);
     expect(get(live, "SFO").nasPerArrOutsideEvent).toBeCloseTo(7.14, 2);
   });
 
@@ -110,12 +110,12 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     const [ab, ba] = [await sfoOf([closure, winter]), await sfoOf([winter, closure])];
     // 12 months - 6 (Apr-Sep 2026) - 2 (Dec 2025, Jan 2026) = 4, whichever event is listed first
     expect(ab.monthsOutsideEvent).toBe(4);
-    expect([ba.monthsOutsideEvent, ba.arrDelayPctOutsideEvent, ba.nasPerArrOutsideEvent]).toEqual([ab.monthsOutsideEvent, ab.arrDelayPctOutsideEvent, ab.nasPerArrOutsideEvent]);
-    expect(ab.arrDelayPctOutsideEvent).not.toBeCloseTo(get(live, "SFO").arrDelayPctOutsideEvent!, 4); // not the one-event figure
+    expect([ba.monthsOutsideEvent, ba.arrDelayRateOutsideEvent, ba.nasPerArrOutsideEvent]).toEqual([ab.monthsOutsideEvent, ab.arrDelayRateOutsideEvent, ab.nasPerArrOutsideEvent]);
+    expect(ab.arrDelayRateOutsideEvent).not.toBeCloseTo(get(live, "SFO").arrDelayRateOutsideEvent!, 4); // not the one-event figure
     expect(scoreAirport(ba)).toEqual(scoreAirport(ab));
     const c = (await eventCaveat(data, "SFO", 202510, 202609, [winter, closure]))!;
     expect(c).toMatchObject({ monthsOutsideEvent: 4, eventMonths: "Dec 2025 - Jan 2026, Apr 2026 - Sep 2026" });
-    expect(c.arrDelayPctOutsideEvent).toBeCloseTo(ab.arrDelayPctOutsideEvent! * 100, 2);
+    expect(c.arrDelayPctOutsideEvent).toBeCloseTo(ab.arrDelayRateOutsideEvent! * 100, 2);
     expect(c.airsideThresholdsMetOutsideEvent).toBe(scoreAirport(ab).flags.includes("airside_delay"));
   });
 
@@ -123,7 +123,7 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     const closure = DELAY_EVENTS.find((e) => e.iata === "SFO")!;
     const always: DelayEvent = { ...closure, from: 202501, to: 202612 };
     const sfo = get(await loadMetrics(data, SEED_CONTEXT, [always]), "SFO");
-    expect([sfo.monthsOutsideEvent, sfo.arrDelayPctOutsideEvent, sfo.nasPerArrOutsideEvent]).toEqual([0, undefined, undefined]);
+    expect([sfo.monthsOutsideEvent, sfo.arrDelayRateOutsideEvent, sfo.nasPerArrOutsideEvent]).toEqual([0, undefined, undefined]);
     expect(scoreAirport(sfo)).toMatchObject({ score: 60, flags: ["airside_event"], multiplier: 1 });
     const c = (await eventCaveat(data, "SFO", 202510, 202609, [always]))!;
     expect(c).toMatchObject({ monthsOutsideEvent: 0, arrDelayPctOutsideEvent: null, nasMinPerArrivalOutsideEvent: null, airsideThresholdsMetOutsideEvent: false, eventMonths: "Oct 2025 - Sep 2026" });
@@ -178,7 +178,7 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
 
   it("same input twice gives the same output; one weight changed changes the order", () => {
     const ne = live.filter((r) => (statesOf("new-england") as string[]).includes(r.state ?? ""));
-    const order = (w = normaliseWeights({})) => rankAirports(ne, w).map((r) => r.iata).join();
+    const order = (w = normaliseWeights({})) => rankAirports(ne, { weights: w }).map((r) => r.iata).join();
     expect(order()).toBe(order());
     expect(order(normaliseWeights({ size: 0.6 }))).not.toBe(order());
   });

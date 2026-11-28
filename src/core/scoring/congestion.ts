@@ -1,9 +1,10 @@
 import type { DataStore } from "../data/store.js";
 import { delayOutsideEvents, type MetricsRow } from "../data/metrics.js";
 import { DELAY_EVENTS, type DelayEvent } from "../data/context.js";
+import { windowLabel } from "../data/period.js";
 import { passesAirside, percentile } from "./score.js";
 
-// Delay statistics (E1) and a congestion index. Operational only: legal limits are shown next to it, never mixed in.
+// Delay statistics and a congestion index. Operational only: legal limits are shown next to it, never mixed in.
 
 interface DirStats {
   flights: number;
@@ -36,10 +37,6 @@ export interface EventCaveat {
   note: string;
 }
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** 202510 -> "Oct 2025" */
-const monthLabel = (yyyymm: unknown) => `${MONTH_NAMES[Number(String(yyyymm).slice(4)) - 1]} ${String(yyyymm).slice(0, 4)}`;
-
 /** 12-month delay figures per direction, from the prebuilt delay_12m table. del15 / (flights - cancelled). */
 export async function delayStats(data: DataStore, airport: string): Promise<DelayStats> {
   const rows = await data.all<Record<string, number | string | null>>(
@@ -64,7 +61,7 @@ export async function delayStats(data: DataStore, airport: string): Promise<Dela
   const temporaryEvent = w ? await eventCaveat(data, airport, w.window_from as number, w.window_to as number) : undefined;
   return {
     airport,
-    window: w ? `${monthLabel(w.window_from)} - ${monthLabel(w.window_to)}` : "none",
+    window: w ? windowLabel(w.window_from as number, w.window_to as number) : "none",
     months: (w?.months as number) ?? 0,
     dep: side("dep"),
     arr: side("arr"),
@@ -86,18 +83,18 @@ export async function eventCaveat(
 ): Promise<EventCaveat | undefined> {
   const outside = await delayOutsideEvents(data, airport, from, to, events);
   if (!outside) return undefined;
-  const [all] = await data.all<{ pct: number | null; nas: number | null; months: number }>(
-    `SELECT 1.0 * SUM(del15) / (SUM(flights) - SUM(cancelled)) pct, 1.0 * SUM(nas_min) / SUM(flights) nas, COUNT(*) months
+  const [all] = await data.all<{ rate: number | null; nas: number | null; months: number }>(
+    `SELECT 1.0 * SUM(del15) / (SUM(flights) - SUM(cancelled)) rate, 1.0 * SUM(nas_min) / SUM(flights) nas, COUNT(*) months
      FROM otp_airport_month WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ? AND ?`,
     [airport, from, to],
   );
-  if (!all || all.pct === null) return undefined;
+  if (!all || all.rate === null) return undefined;
   const pct = (fraction: number) => Math.round(fraction * 10000) / 100; // shown with 2 decimals; the tests below use the unrounded values
   const round2 = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n * 100) / 100);
-  const eventMonths = outside.events.map((e) => `${monthLabel(Math.max(e.from, from))} - ${monthLabel(Math.min(e.to, to))}`).join(", ");
+  const eventMonths = outside.events.map((e) => windowLabel(Math.max(e.from, from), Math.min(e.to, to))).join(", ");
   const what = outside.events.map((e) => e.what).join("; ");
-  const fullMet = passesAirside(all.nas ?? undefined, all.pct);
-  const met = passesAirside(outside.nasPerArr, outside.arrDelayPct);
+  const fullMet = passesAirside(all.nas ?? undefined, all.rate);
+  const met = passesAirside(outside.nasPerArr, outside.arrDelayRate);
   const flag = !fullMet
     ? "The airside_delay thresholds are not met on the full window either, so no airside flag is involved."
     : met
@@ -108,19 +105,19 @@ export async function eventCaveat(
   const compare =
     outside.months === 0
       ? `The event covers the whole window, so there is no month outside it to compare with.`
-      : `${pct(outside.arrDelayPct!)}% in the ${outside.months} months outside the event. The months outside the event are a different season, so they are not a like-for-like baseline.`;
+      : `${pct(outside.arrDelayRate!)}% in the ${outside.months} months outside the event. The months outside the event are a different season, so they are not a like-for-like baseline.`;
   return {
     what,
     eventMonths,
     url: outside.events[0]!.sourceUrl,
-    arrDelayPctFullWindow: pct(all.pct),
-    arrDelayPctOutsideEvent: outside.arrDelayPct === undefined ? null : pct(outside.arrDelayPct),
+    arrDelayPctFullWindow: pct(all.rate),
+    arrDelayPctOutsideEvent: outside.arrDelayRate === undefined ? null : pct(outside.arrDelayRate),
     nasMinPerArrivalFullWindow: round2(all.nas),
     nasMinPerArrivalOutsideEvent: round2(outside.nasPerArr),
     monthsOutsideEvent: outside.months,
     airsideThresholdsMetOutsideEvent: met,
     note:
-      `The ${all.months}-month window contains a temporary event (${eventMonths}): ${what}. Arrivals 15+ minutes late: ${pct(all.pct)}% over the full window, ${compare} ` +
+      `The ${all.months}-month window contains a temporary event (${eventMonths}): ${what}. Arrivals 15+ minutes late: ${pct(all.rate)}% over the full window, ${compare} ` +
       `The full-window delay figures are inflated by the event, so do not read them as the airport's permanent state. ${flag}`,
   };
 }
@@ -162,14 +159,14 @@ const avg = (xs: (number | undefined)[]) => {
   return ys.length ? ys.reduce((s, x) => s + x, 0) / ys.length : undefined;
 };
 
-/** E1: index 0-100 = 50% delay block + 25% commercial operations per runway + 25% load factor, as percentiles among the 65 large and medium hubs. */
+/** Congestion index 0-100 = 50% delay block + 25% commercial operations per runway + 25% load factor, as percentiles among the large and medium hubs. */
 export function congestion(rows: MetricsRow[], airport: string): CongestionResult {
   const pool = rows.filter((r) => r.hub === "L" || r.hub === "M");
   const a = rows.find((r) => r.iata === airport);
   const pc = (get: (r: MetricsRow) => number | undefined) => percentile(a && get(a), pool.map(get));
   const delayParts = {
     depDelay: pc((r) => r.depDelayPct),
-    arrDelay: pc((r) => (r.arrDelayPct === undefined ? undefined : r.arrDelayPct * 100)),
+    arrDelay: pc((r) => r.arrDelayRate),
     taxiOut: pc((r) => r.taxiOutMin),
     nas: pc((r) => r.nasPerArr),
   };
@@ -186,7 +183,7 @@ export function congestion(rows: MetricsRow[], airport: string): CongestionResul
     components,
     index: ok ? Math.round(0.5 * components.delay! + 0.25 * components.runwayLoad! + 0.25 * components.fullness!) : null,
     caveat: ok
-      ? "Percentiles among the 65 large and medium hubs. Operational only: caps, curfews and slots are listed separately."
-      : "No index: it is defined only for the 65 large and medium hubs with complete data. Components are shown where they exist.",
+      ? `Percentiles among the ${pool.length} large and medium hubs. Operational only: caps, curfews and slots are listed separately.`
+      : `No index: it is defined only for the ${pool.length} large and medium hubs with complete data. Components are shown where they exist.`,
   };
 }

@@ -49,7 +49,10 @@ export const SEED_CONTEXT: ContextRow[] = [
   {
     // The Port Authority's release of 21 Oct 2025. Its .html page is drawn by script; .model.json is the same release from the same site as plain text.
     iata: "LGA", field: "projectYear", value: 2024, asOf: "2024",
-    sourceUrl: "https://www.panynj.gov/port-authority/en/press-room/press-release-archives/2025-press-releases/laguardia-airport-named-best-u-s--airport-for-the-second-consecu.model.json", quality: "primary", verified: true,
+    sourceUrl:
+      "https://www.panynj.gov/port-authority/en/press-room/press-release-archives/2025-press-releases/" +
+      "laguardia-airport-named-best-u-s--airport-for-the-second-consecu.model.json",
+    quality: "primary", verified: true,
     note: "new Terminal C opened in June 2022 and was completed in 2024 (the source gives the year only)",
   },
   {
@@ -73,8 +76,12 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "new main terminal started opening on 14 Aug 2024; the airport says it has double the capacity",
   },
   {
-    // A note, not a projectYear: recent_project means new gates or a new terminal (BOS, MCI: gates; PIT, PDX: a new terminal). A security checkpoint is neither. Shown as context, factor 1.
-    iata: "DEN", field: "note", value: "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; this is security processing capacity, not new gates, so it is not counted as a recent project", asOf: "2025-08",
+    // A note, not a projectYear: recent_project means new gates or a new terminal (BOS, MCI: gates; PIT, PDX: a new terminal).
+    // A security checkpoint is neither. Shown as context, factor 1.
+    iata: "DEN", field: "note", asOf: "2025-08",
+    value:
+      "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; " +
+      "this is security processing capacity, not new gates, so it is not counted as a recent project",
     sourceUrl: "https://www.flydenver.com/press-release/den-celebrates-opening-of-east-security-checkpoint/", quality: "primary", verified: true,
   },
   {
@@ -110,11 +117,17 @@ export const SEED_CONTEXT: ContextRow[] = [
     note: "Concourse A Expansion Phase II with 10 new gates opened on 17 Sep 2024",
   },
   {
-    iata: "SFO", field: "note", value: "parallel runways are only 750 ft apart (4,300 ft is needed for side-by-side arrivals in low visibility), so arrivals drop from about 45 to about 36 an hour in poor weather", asOf: "2026",
+    iata: "SFO", field: "note", asOf: "2026",
+    value:
+      "parallel runways are only 750 ft apart (4,300 ft is needed for side-by-side arrivals in low visibility), " +
+      "so arrivals drop from about 45 to about 36 an hour in poor weather",
     sourceUrl: "https://www.flysfo.com/about/airport-operations/policies-regulations/runway-constraints", quality: "primary", verified: true,
   },
   {
-    iata: "SFO", field: "note", value: "temporary: a runway (One Right) was closed for repaving from 30 Mar 2026 and expected to reopen by 29 Sep 2026; with a new FAA arrival procedure this cut arrivals from a maximum of 54 to 36 an hour, with 45-48 an hour expected after reopening", asOf: "2026-09",
+    iata: "SFO", field: "note", asOf: "2026-09",
+    value:
+      "temporary: a runway (One Right) was closed for repaving from 30 Mar 2026 and expected to reopen by 29 Sep 2026; " +
+      "with a new FAA arrival procedure this cut arrivals from a maximum of 54 to 36 an hour, with 45-48 an hour expected after reopening",
     sourceUrl: SFO_REPAVING, quality: "primary", verified: true,
   },
   // Slot control: the FAA page names exactly these three US airports as the ones where it "uses runway slots to limit scheduled air traffic".
@@ -138,15 +151,20 @@ export const SEED_CONTEXT: ContextRow[] = [
     // Scored as cap_near (x0.75), not cap_binds: passengers are not capped, and the same briefing forecasts more boardings through the same 20 gates.
     iata: "DAL", field: "gateCap", value: true, asOf: "2025-08",
     sourceUrl: "https://www.govinfo.gov/content/pkg/PLAW-109publ352/html/PLAW-109publ352.htm", quality: "primary", verified: true,
-    note: "a gate cap, not a passenger cap: federal law (Wright Amendment Reform Act of 2006, section 5) says the gates for passenger service at Love Field 'shall not exceed a maximum of 20 gates', " +
+    note: "a gate cap, not a passenger cap: federal law (Wright Amendment Reform Act of 2006, section 5) says the gates " +
+      "for passenger service at Love Field 'shall not exceed a maximum of 20 gates', " +
       "and the airport has 20 gates today, so no gate can be added; the City of Dallas calls the airport 'limited to 20 gates with demand outpacing original forecasts' " +
       "(master plan briefing of 20 Aug 2025, https://dallascityhall.com/government/citymanager/Documents/Council%20Materials/Dallas%20Love%20Field%20Master%20Plan.pdf)",
   },
   {
     // A city slot limit, not an FAA one. The count can rise or fall with the yearly noise budget; 41 is the floor.
     iata: "LGB", field: "slot", value: true, asOf: "2025-12",
-    sourceUrl: "https://www.longbeach.gov/globalassets/city-manager/media-library/documents/memos-to-the-mayor-tabbed-file-list-folders/2025/december-9--2025---long-beach-airport-air-carrier-noise-budget---noise-year-2024-2025", quality: "primary", verified: true,
-    note: "the City of Long Beach noise ordinance (Municipal Code chapter 16.43) limits airline flights to 58 flight slots a day: 41 permanent and 17 supplemental, reviewed each year against a noise budget; " +
+    sourceUrl:
+      "https://www.longbeach.gov/globalassets/city-manager/media-library/documents/memos-to-the-mayor-tabbed-file-list-folders/2025/" +
+      "december-9--2025---long-beach-airport-air-carrier-noise-budget---noise-year-2024-2025",
+    quality: "primary", verified: true,
+    note: "the City of Long Beach noise ordinance (Municipal Code chapter 16.43) limits airline flights to 58 flight slots a day: " +
+      "41 permanent and 17 supplemental, reviewed each year against a noise budget; " +
       "no slot was added for the 2024-2025 noise year, when airlines averaged 47 flights a day (city memo of 9 Dec 2025)",
   },
   {
@@ -166,13 +184,24 @@ export const SEED_CONTEXT: ContextRow[] = [
  * with and without these months, and the score applies the airside flag only if its test also holds without them (score.ts).
  * An airport may have several events; all of them are excluded together.
  */
-export interface DelayEvent { iata: string; from: number; to: number; what: string; sourceUrl: string } // from/to: yyyymm, inclusive
+export interface DelayEvent {
+  iata: string;
+  from: number; // yyyymm, inclusive
+  to: number;
+  what: string;
+  sourceUrl: string;
+}
 export const DELAY_EVENTS: DelayEvent[] = [
-  // closed 30 Mar 2026, so March (2 days affected) counts as a normal month
-  { iata: "SFO", from: 202604, to: 202609, what: "a runway closed for repaving and a stricter FAA arrival procedure (arrivals cut from 54 to 36 an hour)", sourceUrl: SFO_REPAVING },
+  {
+    // closed 30 Mar 2026, so March (2 days affected) counts as a normal month
+    iata: "SFO", from: 202604, to: 202609, sourceUrl: SFO_REPAVING,
+    what: "a runway closed for repaving and a stricter FAA arrival procedure (arrivals cut from 54 to 36 an hour)",
+  },
 ];
 
-const ROW_TEXT = (r: ContextRow) => `${r.iata} ${r.field}: ${r.note ?? r.value} (${r.verified ? "verified" : "reported, not verified"}, ${r.sourceUrl})`;
+/** One row as the line the tools show: what it says, whether it was verified, and where it was read. */
+const rowText = (r: ContextRow) =>
+  `${r.iata} ${r.field}: ${r.note ?? r.value} (${r.verified ? "verified" : "reported, not verified"}, ${r.sourceUrl})`;
 
 /** Facts for one airport, and which of them are not verified. Notes carry no fact. */
 export function factsFor(rows: ContextRow[], iata: string): { facts: Facts; unverified: (keyof Facts)[]; notes: string[] } {
@@ -182,20 +211,21 @@ export function factsFor(rows: ContextRow[], iata: string): { facts: Facts; unve
   return {
     facts: facts as Facts,
     unverified: mine.filter((r) => r.field !== "note" && !r.verified).map((r) => r.field as keyof Facts),
-    notes: mine.map(ROW_TEXT),
+    notes: mine.map(rowText),
   };
 }
 
 /** What the hand-made list covers, as numbers: returned as data by score_airports, so an answer may quote them. */
 export interface SeedCoverage {
-  airports: number; // airports with at least one row
+  airports: number; // airports with at least one row, a fact or only a note
   rows: number;
   verified: number; // rows read at their primary source
   projectAirports: number; // airports with a recent-project row: the only ones where "no recent project" was checked
 }
-const projectAirports = (rows: ContextRow[]) => [...new Set(rows.filter((r) => r.field === "projectYear").map((r) => r.iata))];
+const airportsOf = (rows: ContextRow[]) => [...new Set(rows.map((r) => r.iata))];
+const projectAirports = (rows: ContextRow[]) => airportsOf(rows.filter((r) => r.field === "projectYear"));
 export const seedCoverage = (rows: ContextRow[] = SEED_CONTEXT): SeedCoverage => ({
-  airports: new Set(rows.map((r) => r.iata)).size,
+  airports: airportsOf(rows).length,
   rows: rows.length,
   verified: rows.filter((r) => r.verified).length,
   projectAirports: projectAirports(rows).length,
@@ -208,9 +238,10 @@ export const seedCoverage = (rows: ContextRow[] = SEED_CONTEXT): SeedCoverage =>
 export function seedCoverageLine(rows: ContextRow[] = SEED_CONTEXT): string {
   const c = seedCoverage(rows);
   return (
-    `Caps, curfews, slot control and recent projects come from a hand-made list of ${c.airports} airports (${[...new Set(rows.map((r) => r.iata))].join(", ")}); ` +
+    `Caps, curfews, slot control, recent projects and context notes come from a hand-made list of ${c.airports} airports (${airportsOf(rows).join(", ")}); ` +
     (c.verified < c.rows ? `${c.verified} of its ${c.rows} rows were` : `each of its ${c.rows} rows was`) +
     ` checked against its primary source, and a row marked unverified is shown as "reported" and does not change a score. ` +
-    `Recent projects are known for ${c.projectAirports} airports (${projectAirports(rows).join(", ")}): an airport not on the list may still have a new terminal, a cap or a curfew.`
+    `Recent projects are known for ${c.projectAirports} airports (${projectAirports(rows).join(", ")}): ` +
+    `an airport not on the list may still have a new terminal, a cap or a curfew.`
   );
 }

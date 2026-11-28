@@ -2,6 +2,7 @@
 // Pure scoring, no model, deterministic.
 // Run: npm run sensitivity      Prints two markdown tables (the ones in DESIGN.md 4.8).
 import { join } from "node:path";
+import { isEntryScript } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { loadMetrics, type MetricsRow } from "../src/core/data/metrics.js";
 import { statesOf } from "../src/core/data/regions.js";
@@ -62,7 +63,7 @@ export function kendallTau(x: number[], y: number[]): number {
 /** Ranking value: unrounded base x multiplier, so a tie in the rounded score does not decide a place. */
 const value = (r: ScoreResult) => r.base * r.multiplier;
 const rank = (rows: MetricsRow[], w: Weights, cut: Cutoffs = CUTOFFS): ScoreResult[] =>
-  rankAirports(rows, w, undefined, "score", cut)
+  rankAirports(rows, { weights: w, cutoffs: cut })
     .filter((r) => r.score !== null)
     .sort((a, b) => value(b) - value(a) || a.iata.localeCompare(b.iata));
 
@@ -235,4 +236,4 @@ async function main() {
   console.log(markdown(analyse(rows)));
   console.log("\n" + cutoffMarkdown(analyseCutoffs(rows)));
 }
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();
+if (isEntryScript(import.meta.url)) await main();
