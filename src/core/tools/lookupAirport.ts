@@ -56,7 +56,9 @@ export const aliasOf = (text: string): string | undefined =>
 const BAY_AREA = ["SFO", "OAK", "SJC"];
 const NEW_YORK = ["JFK", "LGA", "EWR"];
 const WASHINGTON = ["DCA", "IAD", "BWI"];
+const LOS_ANGELES = ["LAX", "BUR", "LGB", "ONT", "SNA"];
 // Keys are the name in lower case without "the", dots, commas and a final "area" / "metro" / "metro area" (the Bay Area keeps its "area"). A bare "Washington" or "Bay" is not a metro.
+// Los Angeles is the one name that is both: "LA" and "Los Angeles" are LAX (ALIASES), and only with "area" or "metro" is it the metro area, so its keys are written out.
 const METROS = new Map([
   ["bay area", BAY_AREA],
   ["sf bay area", BAY_AREA],
@@ -67,6 +69,10 @@ const METROS = new Map([
   ["washington dc", WASHINGTON],
   ["dc", WASHINGTON],
   ["chicago", ["ORD", "MDW"]],
+  ...["la", "los angeles"].flatMap((name) =>
+    ["area", "metro", "metro area"].map((word): [string, string[]] => [`${name} ${word}`, LOS_ANGELES]),
+  ),
+  ["greater los angeles", LOS_ANGELES],
 ]);
 const metroKey = (text: string) =>
   text
@@ -75,7 +81,9 @@ const metroKey = (text: string) =>
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^the /, "")
-    .replace(/(?<!^bay|^sf bay|^san francisco bay) (metro area|metro|area)$/, "");
+    .replace(/(?<!^bay|^sf bay|^san francisco bay|^la|^los angeles) (metro area|metro|area)$/, "");
+/** The metro areas as the tool descriptions and errors list them. */
+export const METRO_NAMES = "Bay Area, New York, Washington DC, Chicago, LA area";
 /** The airports of a metro area ("the Bay Area", "Washington, D.C." -> its list), or undefined. */
 export const metroOf = (text: string): string[] | undefined => METROS.get(metroKey(text));
 
@@ -150,7 +158,7 @@ export const lookupAirport = defineTool({
     "Find a US airport by IATA code ('SFO'), name, city or 'city state' ('Portland Maine'). " +
     "Returns state, region, FAA hub class, boardings (FAA enplanements) CY2024/CY2025, est_total_passengers_2025 (boardings x 2, an estimate: " +
     "use it when the user speaks of 'passengers' and call it 'about'), runway count and longest runway. " +
-    "A metro area (Bay Area, New York, Washington DC, Chicago) returns all its airports.",
+    `A metro area (${METRO_NAMES}) returns all its airports.`,
   schema: z.object({ query: z.string().min(2).max(80) }).strict(),
   async run({ query }, { data }) {
     const { matches, assumed } = await findAirports(data, query);

@@ -13,7 +13,7 @@ import { classRanks, normaliseWeights, rankAirports, scoreAirport, SORTS, type A
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE, NOTES } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
-import { ALIAS_NAMES, aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
+import { ALIAS_NAMES, aliasOf, lookupAirport, METRO_NAMES, metroOf } from "./lookupAirport.js";
 
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
@@ -107,13 +107,16 @@ const code = z
 const MAX_AIRPORTS = 10; // airports in one call
 const airportList = z.array(code).min(1).max(MAX_AIRPORTS);
 
+/** Adds a note once: a name given twice ("Bay Area", "Bay Area") is said once. */
+const say = (notes: string[], note: string): void => void (notes.includes(note) || notes.push(note));
+
 /**
  * A code, or a city name from the alias table ("Santa Ana" -> SNA, said out loud). Nothing else is guessed: any other text is refused
  * before it gets near SQL, and the model is sent to lookup_airport, which shows every match ("Portland" has two).
  */
 function resolveCode(raw: string, notes: string[]): string {
   const alias = aliasOf(raw);
-  if (alias) notes.push(`I took ${raw} as ${alias}.`);
+  if (alias) say(notes, `I took ${raw} as ${alias}.`);
   const c = (alias ?? raw).toUpperCase();
   if (!/^[A-Z0-9]{3}$/.test(c))
     throw new ToolError(
@@ -127,7 +130,7 @@ function resolveCode(raw: string, notes: string[]): string {
 function resolveCodes(list: string[], notes: string[]): string[] {
   const out = list.flatMap((raw) => {
     const metro = metroOf(raw);
-    if (metro) notes.push(`${raw} taken as its commercial airports ${metro.join(", ")}.`);
+    if (metro) say(notes, `${raw} taken as its commercial airports ${metro.join(", ")}.`);
     return metro ?? [resolveCode(raw, notes)];
   });
   const unique = [...new Set(out)];
@@ -254,7 +257,8 @@ export const scoreAirports = defineTool({
     "A score compares an airport with its own hub class only (classRank of classSize); mixed results carry topByClass (the best of each class) and prizeNote (the leader's added boardings next to the largest in the list). " +
     "Rows also have growth (boardings 2019-2025, compound, per year), load factor (2025) and the share of departures delayed (15+ minutes, last 12 months): filter or compare the rows on these yourself. " +
     `Filter by region, state (2 letters) or airports[] (max ${MAX_AIRPORTS}). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), ` +
-    "'southeast', 'west coast', 'pacific northwest', or a metro area ('Bay Area', 'New York', 'Washington DC', 'Chicago'); the result says which states or airports were used, " +
+    "'southeast', 'west coast', 'pacific northwest', or a metro area (" +
+    `${METRO_NAMES}); the result says which states or airports were used, ` +
     "and `scope` how many airports are shown out of how many. " +
     "With a filter it returns every airport (up to 30). With no filter it ranks the nation, small hubs and larger: the top 5 of each hub class " +
     "plus every airport that is not a terminal opportunity, or every airport when 30 or fewer match (minHub 'L': all large hubs). " +
@@ -285,7 +289,7 @@ export const scoreAirports = defineTool({
       states = statesOf(region);
       if (!states)
         throw new ToolError(
-          `unknown region "${region}". Supported: ${Object.keys(REGIONS).join(", ")}, a 2-letter state, or the metro areas Bay Area, New York, Washington DC, Chicago. Any other metro area is not supported: ask the user which airports or which state they mean.`,
+          `unknown region "${region}". Supported: ${Object.keys(REGIONS).join(", ")}, a 2-letter state, or the metro areas ${METRO_NAMES}. Any other metro area is not supported: ask the user which airports or which state they mean.`,
         );
       notes.push(
         `Region ${regionKey(region)} = the states ${states.join(", ")}${isInformalRegion(region) ? " (a common reading; it is not an official Census region)" : ""}.`,
@@ -420,7 +424,8 @@ export const getDelayStats = defineTool({
     "NAS delay minutes per arrival, a congestion index (indexOutOf100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale), " +
     "`context` notes (caps, curfews, slots, projects; each verified or reported), `ties` (delay rates too close to rank) and `temporaryEvent` (a known one-off event, like a runway closure, inflates the window). " +
     `With 2-${PAIRS_MAX_AIRPORTS} airports, \`pairs\` has the gap between every two of them, already subtracted: departures late and arrivals late in percentage points, ` +
-    "the congestion index in points, each with `tie` and `higher` (the airport with the higher value; null on a tie). Quote these gaps: no calculate call is needed.",
+    "the congestion index in points, each with `tie` and `higher` (the airport with the higher value; null on a tie). Quote these gaps: no calculate call is needed. " +
+    "A pair's `temporaryEvent` lists the airports whose delay figures a one-off event inflates: say so next to that gap.",
   schema: z.object({ airports: airportList }).strict(),
   async run({ airports }, { data }) {
     const notes: string[] = [];
@@ -433,7 +438,8 @@ export const getDelayStats = defineTool({
       }),
     );
     const ties = delayTies(full, DELAY_TIE_POINTS);
-    const pairs = full.length <= PAIRS_MAX_AIRPORTS ? delayPairs(full, DELAY_TIE_POINTS) : [];
+    // No `pairs` field at all when there is nothing to compare (one airport) or too much (more than PAIRS_MAX_AIRPORTS).
+    const pairs = full.length >= 2 && full.length <= PAIRS_MAX_AIRPORTS ? { pairs: delayPairs(full, DELAY_TIE_POINTS) } : {};
     // tiePoints is data, not only a sentence in the assumptions: the answer may then say "under 0.5 percentage points" and pass the number guard.
     // The gaps in `pairs` are data for the same reason: "0.02 points apart" is a number the tool returned, so no calculate step is needed for it.
     // The model's copy names the index by its scale: "index 78" next to "peerCount 65" was read as "78 out of 65 hubs".
@@ -442,8 +448,8 @@ export const getDelayStats = defineTool({
       congestion: { indexOutOf100: index, peerHubs: peerCount, ...rest },
     }));
     return result(
-      { airports: round(forModel), ties, pairs, tiePoints: DELAY_TIE_POINTS },
-      { airports: full, ties, pairs },
+      { airports: round(forModel), ties, ...pairs, tiePoints: DELAY_TIE_POINTS },
+      { airports: full, ties, ...pairs },
       [...BASE, NOTES.delayTie, NOTES.delayRate, NOTES.congestionIndex, ...notes],
       await sources(data, ["delay_12m"], ["airport_metrics"]),
     );

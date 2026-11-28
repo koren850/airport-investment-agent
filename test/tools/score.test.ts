@@ -362,7 +362,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
 
   it("an unknown place gets an error that lists what is supported", async () => {
     await expect(run(scoreAirports, { region: "Tri-State area" })).rejects.toThrow(
-      /new-england.*pacific.*Bay Area, New York, Washington DC, Chicago/s,
+      /new-england.*pacific.*Bay Area, New York, Washington DC, Chicago, LA area/s,
     );
   });
 
@@ -539,6 +539,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
       },
     ]);
     expect(two.full.pairs).toEqual(two.pairs);
+    expect(two.pairs[0]).not.toHaveProperty("temporaryEvent"); // neither airport has an event in the window
     const three = (await run(getDelayStats, { airports: ["LAX", "SNA", "SFO"] })) as unknown as Pairs;
     expect(three.pairs.map((p) => p.airports)).toEqual([
       ["LAX", "SNA"],
@@ -549,11 +550,29 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const small = ((await run(getDelayStats, { airports: ["LAX", "BGR"] })) as unknown as Pairs).pairs[0]!;
     expect(small.congestionIndex).toBeUndefined();
     expect(small.departuresLate).toBeDefined();
-    // one airport has no pair; more than 5 would be more pairs than airports, so none are sent
-    expect(((await run(getDelayStats, { airports: ["LAX"] })) as unknown as Pairs).pairs).toEqual([]);
+    // one airport has no pair; more than 5 would be more pairs than airports: the field is left out, in the model's copy and in `full`
+    const one = (await run(getDelayStats, { airports: ["LAX"] })) as unknown as { full: object };
+    expect(one).not.toHaveProperty("pairs");
+    expect(one.full).not.toHaveProperty("pairs");
     const six = { airports: ["LAX", "SNA", "SFO", "BOS", "DEN", "SEA"] };
-    expect(((await run(getDelayStats, six)) as unknown as Pairs).pairs).toEqual([]);
+    for (const airports of [six.airports, [...six.airports, "ATL", "ORD", "DFW", "JFK"]]) {
+      const many = (await run(getDelayStats, { airports })) as unknown as { airports: unknown[]; ties: string[]; full: object };
+      expect(many.airports).toHaveLength(airports.length);
+      expect(many).not.toHaveProperty("pairs");
+      expect(many.full).not.toHaveProperty("pairs");
+      expect(Array.isArray(many.ties)).toBe(true); // the tie sentences are still there for a long list
+    }
     expect(((await run(getDelayStats, { airports: six.airports.slice(0, 5) })) as unknown as Pairs).pairs).toHaveLength(10);
+  });
+
+  it("a pair names the airports with a temporary event in the window, so the gap carries the caveat", async () => {
+    type Pairs = { pairs: { airports: string[]; temporaryEvent?: string[] }[] };
+    const o = (await run(getDelayStats, { airports: ["LAX", "SFO", "SNA"] })) as unknown as Pairs;
+    expect(o.pairs.map((p) => [p.airports.join("-"), p.temporaryEvent])).toEqual([
+      ["LAX-SFO", ["SFO"]],
+      ["LAX-SNA", undefined],
+      ["SFO-SNA", ["SFO"]],
+    ]);
   });
 
   it("the number guard takes the gaps as tool data: no calculate call is needed to quote them", async () => {
@@ -601,9 +620,25 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.airports.map((a) => a.airport)).toEqual(["SFO", "OAK", "SJC"]);
     expect(o.assumptions).toContain("Bay Area taken as its commercial airports SFO, OAK, SJC.");
     await expect(run(getRouteMix, { airport: "Chicago" })).rejects.toThrow('"Chicago" is a metro area with several airports (ORD, MDW)');
-    // four metro areas are 11 airports: over the limit after opening them
-    const all = { airports: ["Bay Area", "New York", "Washington DC", "Chicago"] };
-    await expect(run(getDelayStats, all)).rejects.toThrow("that is 11 airports; give at most 10");
+    // a metro area given twice, or next to one of its airports: each airport once, and the note once
+    const twice = (await run(getDelayStats, { airports: ["Bay Area", "OAK", "Bay Area", "LA", "LA"] })) as unknown as typeof o;
+    expect(twice.airports.map((a) => a.airport)).toEqual(["SFO", "OAK", "SJC", "LAX"]);
+    expect(twice.assumptions.filter((a) => a.startsWith("Bay Area taken as"))).toHaveLength(1);
+    expect(twice.assumptions.filter((a) => a === "I took LA as LAX.")).toHaveLength(1);
+    // the LA area is its five airports, in both list tools; "LA" alone stays LAX
+    const la = (await run(getDelayStats, { airports: ["LA area"] })) as unknown as typeof o;
+    expect(la.airports.map((a) => a.airport)).toEqual(["LAX", "BUR", "LGB", "ONT", "SNA"]);
+    expect(la.assumptions).toContain("LA area taken as its commercial airports LAX, BUR, LGB, ONT, SNA.");
+    const ranked = (await run(scoreAirports, { region: "Los Angeles area" })) as Out;
+    expect(ranked.full.rows!.map((r) => r.iata).sort()).toEqual(["BUR", "LAX", "LGB", "ONT", "SNA"]);
+    await expect(run(getRouteMix, { airport: "LA area" })).rejects.toThrow('"LA area" is a metro area with several airports');
+    // three metro areas and two airports are 10: at the limit. The limit counts airports after the metro areas are opened
+    const ten = ["Bay Area", "New York", "Chicago", "BOS", "DEN"];
+    expect(((await run(getDelayStats, { airports: ten })) as unknown as typeof o).airports).toHaveLength(10);
+    await expect(run(getDelayStats, { airports: [...ten, "SEA"] })).rejects.toThrow("that is 11 airports; give at most 10");
+    const four = ["Bay Area", "New York", "Washington DC", "Chicago"];
+    await expect(run(getDelayStats, { airports: four })).rejects.toThrow("that is 11 airports; give at most 10");
+    await expect(run(scoreAirports, { airports: [...four, "LA area"] })).rejects.toThrow("that is 16 airports; give at most 10");
   });
 
   it("delay stats: SFO carries the temporary runway-closure caveat with both arrival figures; LAX has none", async () => {

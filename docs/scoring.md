@@ -166,7 +166,8 @@ the Strong candidates, and BOS is flagged airside.
   cannot call one airport better on a 0.02-point gap. Ties are pairwise, not transitive: A tied with B and B with C does
   not make A tied with C. Runway load and full planes separate them: index 64 vs 50.
 - For 2 to 5 airports the tool also returns `pairs`: the gap between every two of them, already subtracted (departures
-  late, arrivals late, the index), each with a tie flag under the same 0.5-point rule. The model quotes the gap and
+  late, arrivals late, the index), each with a tie flag under the same 0.5-point rule, and the airports of the pair
+  that have a temporary event in the window. The model quotes the gap and
   needs no `calculate` step for it: the comparison is 2 model calls, not 4.
 - Caps and curfews are shown next to the index, never mixed into it. A percentile and a legal ratio do not add. For SNA
   the verified cap (2025 traffic is 93.2% of the 2026-2030 cap) and curfew appear in `context`.

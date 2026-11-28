@@ -63,7 +63,16 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
     expect(codes(await lookup("Seattle"))[0]).toBe("SEA");
   });
 
-  it("four metro areas return all their airports and say so", async () => {
+  it("the LA area is five airports; 'LA' and 'Los Angeles' alone stay LAX", async () => {
+    const la = await lookup("LA area");
+    expect(codes(la).sort()).toEqual(["BUR", "LAX", "LGB", "ONT", "SNA"]);
+    expect(la.assumed).toBe("LA area taken as its commercial airports LAX, BUR, LGB, ONT, SNA");
+    for (const name of ["the Los Angeles area", "L.A. metro area", "Los Angeles metro", "Greater Los Angeles"])
+      expect(metroOf(name), name).toEqual(["LAX", "BUR", "LGB", "ONT", "SNA"]);
+    for (const name of ["LA", "Los Angeles", "L.A.", "area", "LA county"]) expect(metroOf(name), name).toBeUndefined();
+  });
+
+  it("the metro areas return all their airports and say so", async () => {
     const bay = await lookup("the Bay Area");
     expect(codes(bay).sort()).toEqual(["OAK", "SFO", "SJC"]);
     expect(bay.assumed).toBe("the Bay Area taken as its commercial airports SFO, OAK, SJC");

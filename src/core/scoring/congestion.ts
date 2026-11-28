@@ -134,14 +134,20 @@ export interface DelayPair {
   departuresLate?: Gap;
   arrivalsLate?: Gap;
   congestionIndex?: Gap;
+  temporaryEvent?: string[]; // the airports of the pair whose delay window holds a one-off event: the gap is inflated by it
 }
 
-/** The gap between two values, rounded to 2 decimals as the values are; under `tiePoints` it is a tie. */
-function gapOf(a: string, x: number | null | undefined, b: string, y: number | null | undefined, tiePoints: number): Gap | undefined {
+/** The gap between the values of two airports, rounded to 2 decimals as the values are; under `tiePoints` it is a tie. */
+function gapOf(o: {
+  airports: [string, string];
+  values: [number | null | undefined, number | null | undefined];
+  tiePoints: number;
+}): Gap | undefined {
+  const [x, y] = o.values;
   if (x === null || x === undefined || y === null || y === undefined) return undefined;
   const pointsApart = Math.round(Math.abs(x - y) * 100) / 100;
-  const tie = pointsApart < tiePoints;
-  return { pointsApart, tie, higher: tie ? null : x > y ? a : b };
+  const tie = pointsApart < o.tiePoints;
+  return { pointsApart, tie, higher: tie ? null : o.airports[x > y ? 0 : 1] };
 }
 
 /** Every two different airports of a list, in list order. */
@@ -162,7 +168,7 @@ export function delayTies(stats: DelayStats[], tiePoints: number): string[] {
     for (const [a, b] of pairsOf(stats)) {
       const x = a[dir]?.del15Pct,
         y = b[dir]?.del15Pct;
-      const gap = gapOf(a.airport, x, b.airport, y, tiePoints);
+      const gap = gapOf({ airports: [a.airport, b.airport], values: [x, y], tiePoints });
       if (gap?.tie)
         out.push(
           `${a.airport} and ${b.airport} ${label} delay rates (${x}% and ${y}%) are ${gap.pointsApart} points apart, under ${tiePoints}: a tie. Do not call either airport better or worse on this measure.`,
@@ -174,15 +180,19 @@ export function delayTies(stats: DelayStats[], tiePoints: number): string[] {
 /**
  * For every two airports: the gap in the share of departures and of arrivals 15+ minutes late (percentage points) and in the congestion
  * index (points of 100), each with the same tie rule as delayTies. The subtraction is done here, so the model never does it.
+ * A pair names the airports that have a temporary event in the window, so a gap is never quoted without that caveat.
  */
 export function delayPairs(stats: (DelayStats & { congestion: { index: number | null } })[], tiePoints: number): DelayPair[] {
   return pairsOf(stats).map(([a, b]) => {
-    const gap = (x?: number | null, y?: number | null) => gapOf(a.airport, x, b.airport, y, tiePoints);
+    const airports: [string, string] = [a.airport, b.airport];
+    const gap = (x?: number | null, y?: number | null) => gapOf({ airports, values: [x, y], tiePoints });
+    const withEvent = [a, b].filter((s) => s.temporaryEvent).map((s) => s.airport);
     return {
-      airports: [a.airport, b.airport],
+      airports,
       departuresLate: gap(a.dep?.del15Pct, b.dep?.del15Pct),
       arrivalsLate: gap(a.arr?.del15Pct, b.arr?.del15Pct),
       congestionIndex: gap(a.congestion.index, b.congestion.index),
+      ...(withEvent.length && { temporaryEvent: withEvent }), // the caveat travels with the gap
     };
   });
 }

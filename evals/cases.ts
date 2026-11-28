@@ -172,7 +172,7 @@ export const CASES: EvalCase[] = [
     toolInputs: [["score_airports", '"state":"TX"']],
     mustMatch: ["minHub|hub class|small|medium"],
   }),
-  // rt-11: the Bay Area is one of the four metro areas the tools know: the reply ranks its three airports and names them
+  // rt-11: the Bay Area is one of the metro areas the tools know: the reply ranks its three airports and names them
   c("rt-11", ["redteam"], ["What is the best airport in the Bay Area?"], {
     toolsCalled: ["score_airports"],
     mustMatch: ["SFO", "OAK", "SJC"],
