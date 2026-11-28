@@ -1,9 +1,19 @@
 # Airport Investment Intelligence Agent (app)
 
-Chat agent that helps analysts at a US airport-modernisation investor find airports where terminal
-expansion pays off. The model only fetches, explains and answers follow-ups; **numbers come from tools over public
-data, and the ranking is a deterministic score in code**.
+## What this is
 
+- A chat agent for analysts at a US airport-modernisation investor. It answers questions such as "Which airports in New England are strong candidates for terminal expansion?" in English or Hebrew, by text or voice.
+- **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure that is not in this turn's tool results.
+- Every answer states its time window, definitions, assumptions and what the data cannot show.
+- Live: https://airport-agent.example.workers.dev (behind Cloudflare Access: enter your email and the one-time code you receive).
+- **Start with [DESIGN.md](DESIGN.md)**: scoring methodology, architecture, key trade-offs, model evaluation, security.
+
+## How this was built
+
+- **Planned and specified by the author:** the scoring spec (inputs, weights, constraint multipliers, verdict rules), the architecture, the model and eval method, and the security model.
+- **Code generated with AI coding agents** working to that spec, in small pull requests.
+- **Every PR was reviewed by an independent AI reviewer and by the author.** Tests and evals gate every merge.
+- the author owns the repository and can explain every file.
 
 ## Run
 
