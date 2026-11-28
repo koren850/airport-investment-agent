@@ -1,0 +1,5 @@
+{
+  "lower48": { "lonMin": -126, "lonMax": -66, "latMin": 24, "latMax": 50 },
+  "alaska": { "lonMin": -180, "lonMax": -129, "latMin": 51, "latMax": 72 },
+  "hawaii": { "lonMin": -161, "lonMax": -154, "latMin": 18, "latMax": 23 }
+}

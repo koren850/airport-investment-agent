@@ -8,12 +8,20 @@ export const GROUPS = [
   { id: "law", label: "Cap or curfew", color: "#d1242f" },
   { id: "other", label: "Not now or not ranked", color: "#c4c9d0" },
 ];
-/** The colour group of a row, from the same verdict the table shows. */
-export function groupOf(r: Pick<Row, "verdict" | "type">): string {
-  if (r.verdict === "Strong candidate") return "strong";
-  if (r.verdict === "Watchlist") return "watch";
-  if (r.verdict === "Low priority") return "low";
-  if (r.type === "airside") return "airside";
-  if (r.type === "constrained-by-law") return "law";
-  return "other";
+
+/** The colour group of a row, from the verdict rule the scoring returned. */
+export function groupOf(r: Pick<Row, "rule">): string {
+  switch (r.rule) {
+    case "strong": return "strong";
+    case "watch": case "strong_dampened": return "watch";
+    case "low": return "low";
+    case "airside": return "airside";
+    case "law": return "law";
+    default: return "other";
+  }
 }
+export const groupFor = (r: Pick<Row, "rule">) => GROUPS.find((g) => g.id === groupOf(r))!;
+
+/** Rows that have no dot because they lie outside the map (territories) or have no coordinates. */
+export const offMap = (rows: Row[], locate: (lat: number, lon: number) => unknown) =>
+  rows.filter((r) => r.lat === undefined || r.lon === undefined || !locate(r.lat, r.lon)).map((r) => r.iata);

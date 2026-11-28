@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { HUB_COORDS } from "./hubCoords.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SNAP = resolve(ROOT, "data/snapshot.sqlite");
@@ -109,6 +110,10 @@ CREATE INDEX airport_hub ON airport(hub_class, enpl_2025);
 CREATE INDEX airport_state ON airport(state);
 CREATE INDEX airport_local ON airport(local_code);
 `);
+// hub airports without an OurAirports row: coordinates from the hand table
+const setCoords = db.prepare("UPDATE airport SET lat = ?, lon = ? WHERE iata = ? AND lat IS NULL");
+for (const [iata, c] of Object.entries(HUB_COORDS)) setCoords.run(c.lat, c.lon, iata);
+
 
 // ---- 5. taf_year (hub, FY2019-2035). enpl_total = total + intl_us_flag + intl_foreign_flag ------------
 // scenario 0 (history to FY2024) and 1 (forecast from FY2025) never overlap, so the column is dropped.

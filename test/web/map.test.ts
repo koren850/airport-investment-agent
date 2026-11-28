@@ -1,25 +1,42 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GROUPS, groupOf } from "../../web/src/mapGroups.js";
-import type { Answer } from "../../web/src/types.js";
-import fixture from "../fixtures/ask-score-new-england.json" with { type: "json" };
+import { nodeStore } from "../../src/cli/nodeStore.js";
+import { AuditLog } from "../../src/core/index.js";
+import { airportTools } from "../../src/core/tools/airportTools.js";
+import { GROUPS, groupOf, offMap } from "../../web/src/mapGroups.js";
+import type { Row } from "../../web/src/types.js";
+import { locate, MAP_HEIGHT, MAP_WIDTH } from "../../web/src/usProjection.js";
 
-const rows = (fixture as unknown as Answer).toolResults[0]!.result.full!.rows!;
+const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
+const tool = airportTools().find((t) => t.name === "score_airports")!;
+const national = async (minHub: string) => ((await tool.run(tool.schema.parse({ minHub }) as never, { data, audit: new AuditLog() })) as { full: { rows: Row[] } }).full.rows;
 
 describe("US map", () => {
-  it("every row of a saved answer has a location and a colour group", () => {
+  it("every hub airport has coordinates and a colour group", async () => {
+    const rows = await national("N");
+    expect(rows.length).toBeGreaterThan(300);
     for (const r of rows) {
-      expect(r.lat).toBeTypeOf("number");
-      expect(r.lon).toBeTypeOf("number");
+      expect(r.lat, r.iata).toBeTypeOf("number");
+      expect(r.lon, r.iata).toBeTypeOf("number");
       expect(GROUPS.map((g) => g.id)).toContain(groupOf(r));
     }
   });
-  it("groups follow the verdict text and the kind of opportunity", () => {
-    expect(groupOf({ verdict: "Strong candidate", type: "terminal" })).toBe("strong");
-    expect(groupOf({ verdict: "Airfield-constrained: capacity play is airside, not terminal", type: "airside" })).toBe("airside");
-    expect(groupOf({ verdict: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law" })).toBe("law");
-    expect(groupOf({ verdict: "Insufficient data - not ranked", type: "terminal" })).toBe("other");
+  it("only the territories are left off the map, and every dot lies on the page", async () => {
+    const rows = await national("N");
+    expect(offMap(rows, locate).sort()).toEqual(["BQN", "CPX", "GUM", "PPG", "PSE", "RVR", "SIG", "SJU", "SPN", "STT", "STX", "TNI", "VQS"]);
+    for (const r of rows) {
+      const at = locate(r.lat!, r.lon!);
+      if (at) { expect(at[0]).toBeGreaterThanOrEqual(0); expect(at[0]).toBeLessThanOrEqual(MAP_WIDTH); expect(at[1]).toBeGreaterThanOrEqual(0); expect(at[1]).toBeLessThanOrEqual(MAP_HEIGHT); }
+    }
+  });
+  it("groups follow the verdict rule", () => {
+    expect(groupOf({ rule: "strong" })).toBe("strong");
+    expect(groupOf({ rule: "strong_dampened" })).toBe("watch");
+    expect(groupOf({ rule: "airside" })).toBe("airside");
+    expect(groupOf({ rule: "law" })).toBe("law");
+    expect(groupOf({ rule: "insufficient_data" })).toBe("other");
+    expect(groupOf({})).toBe("other");
   });
   it("the embedded outline stays small", () => {
     expect(statSync(join(import.meta.dirname, "../../web/src/usOutline.ts")).size).toBeLessThan(15_000);

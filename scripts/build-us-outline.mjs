@@ -35,10 +35,13 @@ function simplifyRing(pts, eps) {
   return [...simplify(pts.slice(0, far + 1), eps).slice(0, -1), ...simplify(pts.slice(far), eps)];
 }
 
+// The same bounds the page uses to decide which region a point belongs to.
+const bounds = JSON.parse(readFileSync(new URL("../web/src/usRegions.json", import.meta.url), "utf8"));
+const inBounds = (b) => ([lon, lat]) => lon >= b.lonMin && lon <= b.lonMax && lat >= b.latMin && lat <= b.latMax;
 const regions = {
-  lower48: { keep: ([lon, lat]) => lon > -126 && lon < -66 && lat > 24 && lat < 50, eps: 0.07, minArea: 0.15 },
-  alaska: { keep: ([lon, lat]) => lat > 51 && lon < -129, eps: 0.2, minArea: 1.5 },
-  hawaii: { keep: ([lon, lat]) => lat < 23 && lon < -154 && lon > -161, eps: 0.04, minArea: 0.03 },
+  lower48: { keep: inBounds(bounds.lower48), eps: 0.07, minArea: 0.15 },
+  alaska: { keep: inBounds(bounds.alaska), eps: 0.2, minArea: 1.5 },
+  hawaii: { keep: inBounds(bounds.hawaii), eps: 0.04, minArea: 0.03 },
 };
 const out = Object.entries(regions).map(([name, r]) => {
   const rs = rings.filter((x) => r.keep(center(x)) && area(x) >= r.minArea).map((x) => simplifyRing(x, r.eps));

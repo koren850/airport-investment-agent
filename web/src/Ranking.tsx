@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
 import { rerank } from "./rerank";
@@ -35,6 +35,9 @@ export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreF
   const sortBy = full?.sortBy ?? "score";
   const [weights, setWeights] = useState<Weights>(serverWeights);
   const [selected, setSelected] = useState<string>();
+  const uid = useId();
+  // a click on the map may select a row far down the page: bring it into view
+  useEffect(() => { if (selected) document.getElementById(`${uid}-${selected}`)?.scrollIntoView({ block: "nearest" }); }, [selected, uid]);
   const canRerank = serverRows.every((r) => r.metrics);
   const changed = (Object.keys(weights) as (keyof Weights)[]).some((k) => weights[k] !== serverWeights[k]);
   const rows = useMemo(() => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights) : serverRows), [serverRows, weights, sortBy, serverWeights, canRerank, changed]);
@@ -43,7 +46,7 @@ export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreF
     <div dir="ltr" style={{ overflowX: "auto" }}>
       {canRerank && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
       <Dashboard rows={rows} />
-      <UsMap rows={rows} selected={selected} onSelect={(iata) => setSelected(iata === selected ? undefined : iata)} />
+      <UsMap rows={rows} selected={selected} onSelect={canRerank ? (iata) => setSelected(iata === selected ? undefined : iata) : undefined} />
       {Object.entries(HUBS).map(([hub, title]) => {
         const group = rows.filter((r) => r.hub === hub);
         if (!group.length) return null;
@@ -56,7 +59,7 @@ export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreF
             <tbody>
               {group.map((r) => (
                 <Fragment key={r.iata}>
-                  <tr style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
+                  <tr id={`${uid}-${r.iata}`} style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
                     <td style={cell}>{rank.get(r.iata)}</td>
                     <td style={cell}>
                       {canRerank ? (
