@@ -30,10 +30,23 @@ tested" page):
 | Red-team / core | 18/18 / 26 of 29 (the failure that is still open is named in DESIGN 6) |
 | Fallback drill | 3/3: Flash 429 → Flash-Lite answers; both fail → data reply; one 500 → retried |
 | Judge vs hand labels | 9 of 12 |
-| Tests | about 770 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
+| Tests | 786 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
 
 Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs for two models; core and red-team run once), a single-vendor live chain (a full Gemini
 outage gives the data reply), and judgement weights that are not backtested. ([DESIGN 8](DESIGN.md#8-known-limits-and-next-steps))
+
+### The brief, line by line
+
+| The brief asks | How it is met | Where |
+|---|---|---|
+| "Use public APIs to gather airport/aviation data" | `npm run data:fetch` pulls BTS (the Socrata JSON API, T-100 and On-Time files), FAA (boardings, TAF forecast) and OurAirports into a snapshot with fixed data dates. The agent's tools query that snapshot, not the live hosts, which are slow and rate-limited | `etl/fetch/`, [DESIGN 5](DESIGN.md#5-key-trade-offs) |
+| "most profitable based on increased flight and passenger capacity" | A screening score of need (growth, pressure) and deliverability; the size of the prize is the added boardings to 2035. Flight capacity shows up as airside flags, the congestion index (operations per runway) and departures against 2019. Return on investment needs cost and revenue data that is not public | [DESIGN 4](DESIGN.md#4-scoring-methodology), [DESIGN 8](DESIGN.md#8-known-limits-and-next-steps) |
+| The four example questions | One tool answers each; all four run with no key (commands under [Run](#run)) | [DESIGN 4.7](DESIGN.md#47-what-each-of-the-four-example-questions-uses) |
+| "Rank or compare ... defined logic or KPI" and "deterministic scoring" | Percentile score within the FAA hub class, constraint multiplier, verdict rules; weights changeable in chat or with sliders | `src/core/scoring/`, [DESIGN 4](DESIGN.md#4-scoring-methodology) |
+| "Explain its reasoning clearly" | Answer text plus the score breakdown, flags and verdict from the tool; numbers checked by the number guard | [docs/number-guard.md](docs/number-guard.md) |
+| "Conversational follow-up questions" | Up to 8 turns of history; 7 follow-up eval cases | `src/limits.ts`, `evals/cases.ts` |
+| "Chat interface (voice is a bonus)" | Web chat in English and Hebrew; voice input and read-aloud in the browser; a terminal chat | `web/src/`, `src/cli/` |
+| "Assumption, uncertainty and scoping" | Every tool result carries its window, definitions and assumptions, shown under the answer; each score has a range and a confidence figure | [DESIGN 2](DESIGN.md#2-scope-and-assumptions), [DESIGN 4.4](DESIGN.md#44-confidence-and-range) |
 
 ## What this is
 
@@ -47,7 +60,7 @@ outage gives the data reply), and judgement weights that are not backtested. ([D
 
 - **Planned and specified by the author:** the scoring spec (inputs, weights, constraint multipliers, verdict rules), the architecture, the model and eval method, and the security model.
 - **Code generated with AI coding agents** working to that spec, in small pull requests.
-- **Every PR was reviewed by an independent AI reviewer and by the author.** Typecheck, tests and the mock eval (`npm run check`) run before every merge.
+- **Every PR was reviewed by an independent AI reviewer and by the author.** Typecheck, tests and the mock eval (`npm run check`) run locally before every merge. The GitHub Actions workflow never started (an account billing limit), so it is switched off; `npm run check` passes on a fresh clone of main.
 
 ## Run
 
@@ -59,6 +72,18 @@ npm run airport -- ask "Tell me about SFO" --model mock --trace
 npm run airport -- chat --model mock --trace          # a conversation in the terminal (/exit to quit)
 npm run airport -- tool lookup_airport '{"query":"SFO"}'
 npm run eval -- --model mock                          # scenario table
+```
+
+The mock model is a rule-based stand-in for single-airport lookups; it does not rank. The four questions of the brief
+with no key and no model (the same tools the agent calls):
+
+```bash
+npm run airport -- score --region new-england                                  # BGR 81, PWM 70; BOS 31 airside
+npm run airport -- tool get_delay_stats '{"airports":["LAX","SNA"]}'           # LA vs Santa Ana congestion
+npm run airport -- tool get_route_mix '{"airport":"ANC"}'                      # long-haul share by threshold
+npm run airport -- tool get_unmet_demand_proxies '{"airport":"SFO"}'           # SFO proxies and causes
+npm run sensitivity                                                            # rankings under other weights
+npx playwright install && npm run e2e                                          # browser matrix (about 6 min)
 ```
 
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,c` (a = Gemini 3.8 Flash, c = Gemini 3.5 Flash-Lite; b = Qwen on Groq can be run with `--model b`). The live Worker always uses `a,c`: c has a quota and a cooldown of its own. b is not in the live chain: the compare run found it uses too many tokens per question for Groq's free tier, so when both Gemini models fail the answer is the raw data. `.env` is git-ignored.

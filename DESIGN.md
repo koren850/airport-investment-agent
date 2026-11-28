@@ -262,7 +262,7 @@ result carries the best of each class, and `prizeNote` sets the leader's forecas
 | Normalisation | Mid-rank percentile within hub class | Min-max over all airports | Min-max lets one outlier flatten everyone, and compares a regional airport with Atlanta. Percentiles are robust and read as "better than X% of peers" |
 | When percentiles are computed | Build time, stored per airport | At request time | The runtime does only weighted sums, custom weights still work, CPU stays low, and the Worker needs no history tables. Cost: a data refresh needs a rebuild |
 | Provider calls | One small adapter over plain `fetch` | A vendor SDK | Gemini and Groq both speak the OpenAI chat format. No hidden retries: the agent loop retries a 5xx once on the same model (a timeout too, when no other model is left), then the fallback chain takes over, and both show in the trace; the same code runs in Node and in a Worker; fewer dependencies |
-| Hallucinated numbers | Number guard on the final text: a figure passes only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the answer is dropped and the next model tries | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, fails closed. Rules and limits: [docs/number-guard.md](docs/number-guard.md) |
+| Hallucinated numbers | Number guard on the final text: a figure passes only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the model gets one rewrite, then the next model tries, then a code-written reply shows the data | Trust the prompt rule, or an LLM fact-checker | Cheap, deterministic, fails closed. Rules and limits: [docs/number-guard.md](docs/number-guard.md) |
 | Response style | The answer text arrives whole, after the number guard; while the agent works the page shows short status lines ("Looking up SFO", "Scoring 16 airports") | Stream the answer text token by token | The guard must see the whole answer before any of it is shown: streamed text could be blocked after the reader saw it. The status lines are written by code from tool names and tool results (the airport codes the database returned, row counts), never from model text or tool input, so they need no guard. They fix the wait (8-14 s with only a spinner), not the correctness |
 | Data store | Read-only serving DB in D1 (the audit table is separate); static assets served by the same Worker | Call the public APIs live on each question | Source hosts are slow and rate-limited, so live calls would be slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and each tool result carries its date |
 | Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud (Hebrew and English) | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
@@ -302,7 +302,8 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
 3. **Code checks what code can check exactly** (tools called, number guard, facts against a golden file, ranking order).
    **An LLM judge decides the rest:** did the reply refuse correctly, did it accept a false claim or an injected
    instruction. The judge is always a different model family from the answerer and never sees the model name.
-4. **Judge calibration:** on 12 hand-labelled real answers (7 English, 5 Hebrew; 3 labelled fail) the judge agrees
+4. **Judge calibration** (the judge's own pass/fail is not a gate, and it does not see tool results, so grounding is
+   checked by code; [docs/evals.md](docs/evals.md#caveats)): on 12 hand-labelled real answers (7 English, 5 Hebrew; 3 labelled fail) the judge agrees
    with the labels on 9 of 12.
 5. **Pick rule, written before the final run.** Five gates (guard clean, refusals refused, no critical failure, no false
    premise accepted, expected tools called), then rank by factual accuracy. No vendor preference, and the gates do not
@@ -327,8 +328,8 @@ Run 1, the run the pick was made on (n = 1 per case), kept as it was:
   but it gave cal-6, a correct Hebrew answer, the same scores, so this run does not show it can tell the two apart.
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
-- **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); the second guard miss (cmp-F2) is the code-written
-  data-mode reply after the quota 429, not b's text. The gate needs every case clean, so it is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
+- **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); on cmp-F2 the guard blocked b's draft
+  (eleven unverified figures) and the rewrite then met the quota 429, so the user would have seen the data-mode reply. The gate needs every case clean, so it is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
   Groq's free daily quota (200,000 tokens) ran out on the fifth case: this run used about 46,000 tokens, and when it
   stopped Groq reported 192,563 used, the rest from earlier runs that day. cmp-X1, cmp-X2 and cmp-H2 were not run, so b
   has no refusal, false-premise or Hebrew result. Of the five cases it ran, 1 passed (cmp-A2).

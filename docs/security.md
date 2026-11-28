@@ -13,10 +13,10 @@ the system; all data is public.
 | Request checks | Same-origin check (cross-origin requests refused), `application/json` only, message 1,000 characters, body capped while reading (a missing Content-Length cannot fill memory), history trimmed server-side |
 | Kill switch | `DEMO_ENABLED=false` returns 503 on the chat route. Health still answers |
 | Loop limits | Per model: 5 model calls (up to 4 tool rounds) and at most 6 tool calls per model reply. Per question: 8 model calls, 20 s per model call (8 s for the first of an attempt), 45 s total |
-| No model-written SQL | Tools run fixed SQL with bound parameters. Model arguments are checked **before** the tool runs: an airport code is a 2-4 character string that must match a 3-character code pattern; a region is a string checked against a fixed map; hub class and sort order are enums; weights are numbers from 0 to 1 |
+| No model-written SQL | Tools run fixed SQL with bound parameters. Model arguments are checked **before** the tool runs: an airport code is a string of 2-40 characters that must be a known city alias or match a 3-character code pattern before any SQL runs; a region is a string checked against a fixed map; hub class and sort order are enums; weights are numbers from 0 to 1 |
 | Read-only tools | The agent's tools only read. There is no tool that writes, sends or fetches arbitrary URLs |
 | Injection handling | Text in the question or in a tool result is data, not instructions (prompt rule R7). A canary marker detects a prompt leak in the red-team cases |
-| Number guard | A figure is shown only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the model is skipped; in the worst case the user sees the raw tool data |
+| Number guard | A figure is shown only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the model gets one rewrite, then the next model tries, then the user sees a code-written reply with the raw tool data |
 | Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
 | Secrets | Model keys are Worker secrets. `.env` and `.dev.vars` are git-ignored. `gitleaks` is run by hand before a merge to main (it is not in CI) |
 
