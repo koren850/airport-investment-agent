@@ -26,49 +26,32 @@ const parseJson = (s: string): Record<string, unknown> | null => {
 export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } = {}) {
   const fetchFn: Fetch = opts.fetch ?? ((u) => fetch(u));
   const now = opts.now ?? Date.now;
-  const keys = new Map<string, Map<string, CryptoKey>>(); // team -> kid -> key; replaced as a whole on every successful refresh
-  const lastOk = new Map<string, number>(); // team -> when a fetch last succeeded
-  const lastFail = new Map<string, number>(); // team -> when a fetch last failed
-  const inflight = new Map<string, Promise<void>>(); // team -> the one fetch in progress
+  let keys = new Map<string, CryptoKey>(); // kid -> key; replaced as a whole on every successful refresh
+  let nextFetchAt = -Infinity; // no certs fetch before this time (30 s after a good one, 3 s after a failed one)
+  let inflight: Promise<void> | undefined; // the one fetch in progress; everyone who needs keys awaits it
 
-  /** One certs fetch per team at a time: everyone who needs keys awaits the same promise. */
-  function refresh(team: string): Promise<void> {
-    const running = inflight.get(team);
-    if (running) return running;
-    const p = (async () => {
-      try {
-        const res = await fetchFn(`https://${team}/cdn-cgi/access/certs`);
-        if (!res.ok) throw new Error(`certs ${res.status}`);
-        const body = (await res.json()) as { keys?: Jwk[] };
-        const fresh = new Map<string, CryptoKey>();
-        for (const jwk of body.keys ?? []) {
-          if (!jwk.kid || jwk.kty !== "RSA") continue;
-          fresh.set(jwk.kid, await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]));
-        }
-        keys.set(team, fresh);
-        lastOk.set(team, now());
-      } catch (e) {
-        lastFail.set(team, now());
-        throw e;
-      } finally {
-        inflight.delete(team);
+  async function refresh(team: string): Promise<void> {
+    try {
+      const res = await fetchFn(`https://${team}/cdn-cgi/access/certs`);
+      if (!res.ok) throw new Error(`certs ${res.status}`);
+      const body = (await res.json()) as { keys?: Jwk[] };
+      const fresh = new Map<string, CryptoKey>();
+      for (const jwk of body.keys ?? []) {
+        if (!jwk.kid || jwk.kty !== "RSA") continue;
+        fresh.set(jwk.kid, await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]));
       }
-    })();
-    inflight.set(team, p);
-    return p;
+      keys = fresh;
+      nextFetchAt = now() + REFETCH_MIN_MS;
+    } catch (e) {
+      nextFetchAt = now() + FAIL_BACKOFF_MS;
+      throw e;
+    }
   }
 
+  /** The key for this kid. An unknown kid fetches the certs (or joins the fetch already running), unless one just ran. */
   async function keyFor(team: string, kid: string): Promise<CryptoKey | undefined> {
-    const known = keys.get(team)?.get(kid);
-    if (known) return known;
-    if (inflight.has(team)) await inflight.get(team); // a fetch is running: wait for it instead of starting another
-    else {
-      const t = now();
-      if (t - (lastFail.get(team) ?? -Infinity) < FAIL_BACKOFF_MS) return undefined; // the fetch just failed
-      if (t - (lastOk.get(team) ?? -Infinity) < REFETCH_MIN_MS) return undefined; // fetched fine, the kid is simply unknown
-      await refresh(team);
-    }
-    return keys.get(team)?.get(kid);
+    if (!keys.has(kid) && (inflight || now() >= nextFetchAt)) await (inflight ??= refresh(team).finally(() => { inflight = undefined; }));
+    return keys.get(kid);
   }
 
   /** The identity in a valid token, or null. Never throws: any problem is "not verified". */

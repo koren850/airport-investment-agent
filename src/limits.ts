@@ -21,7 +21,7 @@ export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for t
 export const ANSWER_TARGET_TOKENS = 900; // used in prompt rule R5
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it
 
-// Per verified Access email; the client address (IPv4, or IPv6 /64) is only the fallback when a request has no identity. wrangler.jsonc "ratelimits" must say the same: test/worker/limits.test.ts checks it.
+// Per verified Access email. wrangler.jsonc "ratelimits" must say the same: test/worker/limits.test.ts checks it.
 export const RATE_LIMIT = { requests: 20, perSeconds: 60 };
 
 // Per model family. Gemini 3.8 cannot turn thinking off, the others can be told how much to think.

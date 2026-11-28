@@ -18,19 +18,6 @@ const Body = z.object({
 
 export { trimHistory };
 
-/** The rate-limit key: an IPv4 address as it is, an IPv6 address reduced to its /64 (one subscriber owns a whole /64). */
-export function limiterKey(ip: string): string {
-  const v = ip.trim().toLowerCase();
-  if (!v.includes(":")) return v;
-  const mapped = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) return mapped[1]!;
-  const [head = "", tail] = v.split("::");
-  const front = head ? head.split(":") : [];
-  const back = tail ? tail.split(":") : [];
-  const groups = tail === undefined ? front : [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
-  return `${groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":")}::/64`;
-}
-
 /** Only our own page may call us: a cross-origin Origin or a Sec-Fetch-Site other than same-origin is refused. */
 export function sameOrigin(req: Request): boolean {
   const origin = req.headers.get("origin");
@@ -60,16 +47,13 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
 }
 
 /** The checks for POST /api/ask, in this order. The rate limit comes BEFORE the body is read, so a flood costs almost nothing. */
-export async function gateChat(req: Request, env: Env, email?: string): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
+export async function gateChat(req: Request, env: Env, email: string): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
   if (env.DEMO_ENABLED !== "true") return fail("demo_off", "The demo is switched off.", 503);
   if (req.method !== "POST") return fail("method_not_allowed", "Use POST.", 405);
   if (req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return fail("bad_content_type", "Send JSON.", 415);
   if (!sameOrigin(req)) return fail("forbidden_origin", "Cross-origin requests are not allowed.", 403);
-  // The limit is per verified person; the client address is the fallback when no identity was given.
-  const ip = req.headers.get("cf-connecting-ip");
-  if (!email && !ip) return fail("bad_request", "Missing client address.", 400);
-
-  const { success } = await env.CHAT_LIMITER.limit({ key: email ? `user:${email}` : limiterKey(ip!) });
+  // The limit is per verified person (the email from Cloudflare Access), not per address.
+  const { success } = await env.CHAT_LIMITER.limit({ key: `user:${email}` });
   if (!success) return fail("rate_limited", "Too many questions. Please wait a minute.", 429);
 
   if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return fail("too_large", "Request body is too large.", 413);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { HISTORY_CHARS, HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../../src/limits.js";
-import { gateChat, limiterKey, sameOrigin, trimHistory } from "../../src/worker/gate.js";
+import { gateChat as gateFor, sameOrigin, trimHistory } from "../../src/worker/gate.js";
 import worker from "../../src/worker/index.js";
 
 // A fake environment: the switch, a limiter we can tell to say no, and a database that only knows the health query.
@@ -24,6 +24,7 @@ async function status(res: Response | { ok: boolean; res?: Response }) {
   return "status" in res ? res.status : res.ok ? 200 : res.res!.status;
 }
 
+const gateChat = (req: Request, env: Env, email = "reviewer@bank.example") => gateFor(req, env, email); // every real request has a verified email by now
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
 describe("gateChat", () => {
   it("lets a good request through", async () => {
@@ -103,38 +104,12 @@ describe("gate hardening", () => {
     expect(sameOrigin(new Request("https://x/api/ask"))).toBe(true);
   });
 
-  it("a missing client address is 400 and the limiter is not asked", async () => {
-    const { env, calls } = makeEnv();
-    const req = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "hi" }) });
-    expect(await status(await gateChat(req, env))).toBe(400);
-    expect(calls.limiter).toBe(0);
-  });
-
-  it("the limiter key is the IPv4 address, or the IPv6 /64", () => {
-    expect(limiterKey("203.0.113.9")).toBe("203.0.113.9");
-    expect(limiterKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(limiterKey("2001:DB8:1:2::1"));
-    expect(limiterKey("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).not.toBe(limiterKey("2001:db8:1:3::1"));
-    expect(limiterKey("2001:db8::1")).toBe("2001:0db8:0000:0000::/64");
-    expect(limiterKey("::1")).toBe("0000:0000:0000:0000::/64");
-    expect(limiterKey("::ffff:203.0.113.9")).toBe("203.0.113.9");
-  });
-
-  it("the limiter key is the verified email when there is one (no client address needed), else the address", async () => {
+  it("the limiter key is the verified email", async () => {
     const seen: string[] = [];
     const { env } = makeEnv();
     (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }) };
-    const noIp = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "hi" }) });
-    expect(await status(await gateChat(noIp, env, "reviewer@bank.example"))).toBe(200);
-    await gateChat(withHeaders({}), env);
-    expect(seen).toEqual(["user:reviewer@bank.example", "1.2.3.4"]);
-  });
-
-  it("the limiter is called with the /64 key", async () => {
-    const seen: string[] = [];
-    const { env } = makeEnv();
-    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }) };
-    await gateChat(withHeaders({ "cf-connecting-ip": "2001:db8:1:2:aaaa:bbbb:cccc:dddd" }), env);
-    expect(seen).toEqual(["2001:0db8:0001:0002::/64"]);
+    expect(await status(await gateChat(chat("hi"), env, "reviewer@bank.example"))).toBe(200);
+    expect(seen).toEqual(["user:reviewer@bank.example"]);
   });
 });
 
