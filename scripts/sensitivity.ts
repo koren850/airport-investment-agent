@@ -27,40 +27,57 @@ export const GROUPS: Group[] = [
   { id: "M", label: "National medium hubs", pick: (r) => r.hub === "M" },
 ];
 
-/** Kendall tau-a between two orderings of the same codes (ties in score are already broken by rankAirports). */
-export function kendallTau(a: string[], b: string[]): number {
-  const pos = new Map(b.map((c, i) => [c, i]));
-  let s = 0;
-  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) s += Math.sign(pos.get(a[j]!)! - pos.get(a[i]!)!);
-  const n = a.length;
-  return n < 2 ? 1 : (2 * s) / (n * (n - 1));
+/**
+ * Kendall tau-b between two score vectors over the same airports (ties in either vector are handled).
+ * Throws on vectors of different length or fewer than 2 airports: a correlation of nothing is not 1.
+ */
+export function kendallTau(x: number[], y: number[]): number {
+  if (x.length !== y.length) throw new Error(`kendallTau needs the same airports in both rankings (${x.length} vs ${y.length})`);
+  const n = x.length;
+  if (n < 2) throw new Error("kendallTau needs at least 2 airports");
+  let s = 0, tx = 0, ty = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const dx = Math.sign(x[j]! - x[i]!), dy = Math.sign(y[j]! - y[i]!);
+    s += dx * dy;
+    if (dx !== 0) tx++;
+    if (dy !== 0) ty++;
+  }
+  const d = Math.sqrt(tx * ty);
+  return d === 0 ? 0 : s / d;
 }
 
-const rank = (rows: MetricsRow[], w: Weights): ScoreResult[] => rankAirports(rows, w).filter((r) => r.score !== null);
+/** Ranking value: unrounded base x multiplier, so a tie in the rounded score does not decide a place. */
+const value = (r: ScoreResult) => r.base * r.multiplier;
+const rank = (rows: MetricsRow[], w: Weights): ScoreResult[] =>
+  rankAirports(rows, w).filter((r) => r.score !== null).sort((a, b) => value(b) - value(a) || a.iata.localeCompare(b.iata));
 
 export interface Cell { top5: { iata: string; score: number }[]; tau: number; overlap: number }
-export function analyse(rows: MetricsRow[]): Record<string, Record<string, Cell>> {
-  const out: Record<string, Record<string, Cell>> = {};
+export interface Analysis { cells: Record<string, Record<string, Cell>>; sizes: Record<string, number> }
+export function analyse(rows: MetricsRow[]): Analysis {
+  const cells: Analysis["cells"] = {};
+  const sizes: Analysis["sizes"] = {};
   for (const g of GROUPS) {
     const members = rows.filter(g.pick);
-    const base = rank(members, WEIGHT_SETS[0]!.w);
-    const baseCodes = base.map((r) => r.iata);
-    out[g.id] = {};
-    for (const ws of WEIGHT_SETS) {
-      const ranked = rank(members, ws.w);
-      const codes = ranked.map((r) => r.iata);
-      const common = baseCodes.filter((c) => codes.includes(c)); // same airports in both (data gaps can differ by weight)
-      out[g.id]![ws.id] = {
-        top5: ranked.slice(0, 5).map((r) => ({ iata: r.iata, score: r.score as number })),
-        tau: kendallTau(common, codes.filter((c) => common.includes(c))),
-        overlap: ranked.slice(0, 5).filter((r) => base.slice(0, 5).some((b) => b.iata === r.iata)).length,
+    const ranked = WEIGHT_SETS.map((ws) => rank(members, ws.w));
+    // only airports scored under every set are compared, so tau always sees the same airports
+    const common = new Set(ranked[0]!.map((r) => r.iata).filter((c) => ranked.every((rk) => rk.some((r) => r.iata === c))));
+    sizes[g.id] = common.size;
+    const baseTop = ranked[0]!.slice(0, 5).map((r) => r.iata);
+    const baseVal = new Map(ranked[0]!.map((r) => [r.iata, value(r)]));
+    cells[g.id] = {};
+    WEIGHT_SETS.forEach((ws, k) => {
+      const rk = ranked[k]!.filter((r) => common.has(r.iata));
+      cells[g.id]![ws.id] = {
+        top5: rk.slice(0, 5).map((r) => ({ iata: r.iata, score: r.score as number })),
+        tau: kendallTau(rk.map((r) => baseVal.get(r.iata)!), rk.map(value)),
+        overlap: rk.slice(0, 5).filter((r) => baseTop.includes(r.iata)).length,
       };
-    }
+    });
   }
-  return out;
+  return { cells, sizes };
 }
 
-export function markdown(res: ReturnType<typeof analyse>, sizes: Record<string, number>): string {
+export function markdown({ cells: res, sizes }: Analysis): string {
   const lines: string[] = [];
   const top = (c: Cell) => c.top5.map((t) => `${t.iata} ${t.score}`).join(", ");
   lines.push("| Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |");
@@ -71,13 +88,12 @@ export function markdown(res: ReturnType<typeof analyse>, sizes: Record<string, 
     const o = (c: Cell) => (ws.id === "base" ? "-" : `${c.overlap}/5`);
     lines.push(`| ${ws.label} | ${top(ne)} | ${t(ne)} | ${o(ne)} | ${t(s)} | ${o(s)} | ${t(m)} | ${o(m)} |`);
   }
-  lines.push("", `Airports ranked: New England ${sizes.ne}, small hubs ${sizes.S}, medium hubs ${sizes.M}. tau = Kendall rank correlation of the full ranking vs base; top-5 = how many of the base top 5 stay in the top 5.`);
+  lines.push("", `Airports ranked: New England ${sizes.ne}, small hubs ${sizes.S}, medium hubs ${sizes.M}. tau = Kendall tau-b of the full ranking vs base, on unrounded scores (so ties in the rounded score do not count as order); top-5 = how many of the base top 5 stay in the top 5. Places are decided on unrounded scores, so two airports shown with the same score are still in a fixed order.`);
   return lines.join("\n");
 }
 
 async function main() {
   const rows = await loadMetrics(nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite")));
-  const sizes = Object.fromEntries(GROUPS.map((g) => [g.id, rows.filter(g.pick).length]));
-  console.log(markdown(analyse(rows), sizes));
+  console.log(markdown(analyse(rows)));
 }
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();

@@ -230,24 +230,26 @@ Two contrasts show the multiplier at work:
 
 ### 4.8 Sensitivity to the weights
 
-The weights are judgement, so the question is whether the ranking is an artefact of them. `npm run sensitivity` (`scripts/sensitivity.ts`, pure scoring, no model) re-ranks New England and the national small and medium hubs under five other weight sets. A test pins its base set to `WEIGHTS` in `config.ts`, so this table cannot drift from the code.
+The weights are judgement, so the question is whether the ranking is an artefact of them. `npm run sensitivity` (`scripts/sensitivity.ts`, pure scoring, no model) re-ranks New England and the national small and medium hubs under five other weight sets. The table between the markers below is the script's output. A test re-runs the script on `data/serving.sqlite` and fails if the table here differs, and another pins the base set to `WEIGHTS` in `config.ts`.
 
+<!-- sensitivity:start -->
 | Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |
 |---|---|---|---|---|---|---|---|
-| base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BDL 56, BTV 56 | - | - | - | - | - | - |
-| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, MVY 60, HVN 56, ORH 54 | 0.80 | 3/5 | 0.84 | 3/5 | 0.92 | 4/5 |
-| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, BTV 59, BDL 57, MVY 56 | 0.80 | 5/5 | 0.90 | 5/5 | 0.93 | 4/5 |
-| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.78 | 3/5 | 0.74 | 4/5 | 0.79 | 3/5 |
-| equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.78 | 5/5 | 0.79 | 4/5 | 0.90 | 4/5 |
-| no size prior (renormalised) | BGR 87, PWM 71, MVY 62, BTV 57, ORH 57 | 0.93 | 4/5 | 0.99 | 5/5 | 0.99 | 5/5 |
+| base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BTV 56, BDL 56 | - | - | - | - | - | - |
+| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, MVY 60, HVN 56, ORH 54 | 0.82 | 3/5 | 0.84 | 3/5 | 0.92 | 4/5 |
+| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, BTV 59, BDL 57, MVY 56 | 0.87 | 5/5 | 0.90 | 5/5 | 0.93 | 4/5 |
+| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.78 | 3/5 | 0.74 | 4/5 | 0.82 | 3/5 |
+| equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.78 | 5/5 | 0.78 | 5/5 | 0.91 | 5/5 |
+| no size prior (renormalised) | BGR 87, PWM 71, MVY 62, ORH 57, BTV 57 | 0.93 | 4/5 | 1.00 | 5/5 | 1.00 | 5/5 |
 
-Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall rank correlation of the full ranking vs base; top-5 = how many of the base top 5 stay in the top 5.
+Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall tau-b of the full ranking vs base, on unrounded scores (so ties in the rounded score do not count as order); top-5 = how many of the base top 5 stay in the top 5. Places are decided on unrounded scores, so two airports shown with the same score are still in a fixed order.
+<!-- sensitivity:end -->
 
-What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 0.99 and is highest when the size prior is removed, so that prior is not what drives the order.
+What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 1.00. In New England, where hub classes are mixed, removing the size prior still leaves tau at 0.93, so the prior is not what drives the order there. (Inside one hub class the prior is a constant, so the small and medium results say nothing about it.)
 
-What moves: places 3 to 5. Which of MVY, BDL, BTV, HVN, ORH or PVD takes them depends on the weights, and the gaps there are 1 to 3 points, inside the score range the tool already reports. Among small hubs the leader changes (ILM, TYS or GRR) when pressure or scale is weighted up. So read the top of a list as a tier, not a strict order; the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
+What moves: places 3 to 5 in New England. Which of MVY, BDL, BTV, HVN, ORH or PVD takes them depends on the weights, and places 3 to 8 sit within about 5 points of each other. Among small hubs TYS leads when pressure or scale is weighted up, GRR under equal weights, and ILM otherwise. So read the top of a list as a tier, not a strict order; the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
 
-**Why Bangor beats Boston.** Scores are percentiles within the FAA hub class, so BGR (a non-hub) is the best non-hub in the country and BOS (a large hub) is compared only with other large hubs. BOS is held back by airside delay: its base is 63.5, but `airside_delay` (x0.70) takes the score to 44 and the verdict to "airside, not terminal". Even without the multiplier BGR (base 81.4) would lead. This is not a claim that Bangor is the bigger prize. The agent groups results by hub class and shows added boardings to 2035, so ticket size stays the investor's choice. For a fund that only does large tickets I would filter to large and medium hubs and rank only those. The tool already supports this as `minHub: "M"` (a floor, so it keeps L and M); I would also make added boardings the default sort, since a class-relative percentile says where demand is outgrowing a building, not how much money it is.
+**Why Bangor beats Boston.** Scores are percentiles within the FAA hub class, so BGR (a non-hub) is one of the top-scoring non-hubs in the country (third of 254) and BOS (a large hub) is compared only with other large hubs. BOS is held back by airside delay: its base is 63.5, but `airside_delay` (x0.70) takes the score to 44 and the verdict to "airside, not terminal". Even without the multiplier BGR (base 81.4) would lead. This is not a claim that Bangor is the bigger prize. The agent groups results by hub class and shows added boardings to 2035, so ticket size stays the investor's choice. For a fund that only does large tickets I would filter to large and medium hubs and rank only those. The tool already supports this as `minHub: "M"` (a floor, so it keeps L and M); I would also make added boardings the default sort, since a class-relative percentile says where demand is outgrowing a building, not how much money it is.
 
 ---
 
@@ -278,7 +280,7 @@ What moves: places 3 to 5. Which of MVY, BDL, BTV, HVN, ORH or PVD takes them de
 
 Each cut removes something that would need explaining and testing, and none of them is needed to answer the four questions.
 
-- **Sensitivity analysis of weights and cut-offs.** Weights are config and can be changed per question, but I did not run a systematic sensitivity test. Listed in section 8.
+- **Sensitivity analysis of weights and cut-offs.** Weights are config and can be changed per question, and section 4.8 tests the weights (not the cut-offs, which are still untested). Listed in section 8.
 - **A CSP header and a daily per-user cap.** Responses carry `nosniff`, there are no CORS headers, cross-origin and non-JSON requests are refused, and model text is never rendered as HTML. A CSP and a global daily cost cap are next steps.
 - **Streaming and server-side speech.** Each is a bounded UX feature.
 - **Gate, terminal-area and revenue data.** It is not public. The score uses proxies and says so.
