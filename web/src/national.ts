@@ -106,7 +106,7 @@ export function placeInTable(rows: Pick<RankedRow, "iata" | "hub">[]): Map<strin
   return new Map(rows.map((r) => [r.iata, (seen[r.hub] = (seen[r.hub] ?? 0) + 1)]));
 }
 
-/** Reads /overview.json. A missing file is answered with index.html (the SPA fallback, status 200), so check the type and the shape, not only the status. */
+/** Reads /overview.json. A missing file is a 404 on the site, but a dev server or a proxy may answer with an HTML page (status 200), so check the type and the shape, not only the status. */
 export async function loadOverview(fetchFn: typeof fetch = fetch): Promise<OverviewData> {
   const r = await fetchFn("/overview.json");
   if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) throw new Error(MISSING);

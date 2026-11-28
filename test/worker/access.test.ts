@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { identify, isAdmin, makeAccessVerifier } from "../../src/worker/access.js";
 import worker from "../../src/worker/index.js";
@@ -242,6 +243,28 @@ describe("identify and the worker", () => {
   it("a path outside /api/ is 404 without any identity check", async () => {
     const res = await worker.fetch(new Request("https://x/secret"), env(), ctx);
     expect(res.status).toBe(404);
+  });
+
+  // Static files are answered before the Worker runs; a path with no file reaches it (not_found_handling "none").
+  // It used to get index.html with status 200, and under /assets/ the year-long immutable cache rule of _headers on top.
+  it("a path with no file is 404 and never cached: no HTML page, no long-lived copy of a missing asset", async () => {
+    for (const path of ["/assets/index-missing.js", "/assets/x.css", "/evals", "/overview.json.bak", "/apix"]) {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await worker.fetch(new Request(`https://x${path}`, { method }), env(), ctx);
+        expect(res.status, path).toBe(404);
+        expect(res.headers.get("cache-control"), path).toBe("no-store");
+        expect(res.headers.get("content-type"), path).toContain("application/json");
+        expect(res.headers.get("x-content-type-options"), path).toBe("nosniff");
+      }
+    }
+  });
+
+  it("wrangler.jsonc sends a path with no file to the Worker instead of answering it with index.html", () => {
+    const text = readFileSync("wrangler.jsonc", "utf8");
+    expect(text).toMatch(/"not_found_handling":\s*"none"/);
+    expect(text).not.toContain("single-page-application");
+    // the year-long cache rule covers /assets/ only: it is safe as long as a miss there is never a 200
+    expect(readFileSync("web/public/_headers", "utf8")).toMatch(/\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/);
   });
 
   it("isAdmin only for the configured email and only for real users", () => {

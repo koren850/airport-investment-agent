@@ -6,7 +6,9 @@
 	"compatibility_date": "2026-11-01",
 	"assets": {
 		"directory": "web/dist",
-		"not_found_handling": "single-page-application",
+		// The page routes by hash (#/evals), so no path needs index.html as a fallback. A path with no file reaches the Worker,
+		// which answers 404 no-store: a missing /assets/x.js must never be answered with HTML under the year-long cache rule of _headers.
+		"not_found_handling": "none",
 		"run_worker_first": [
 			"/api/*"
 		]

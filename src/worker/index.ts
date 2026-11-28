@@ -24,6 +24,8 @@ export interface Deps {
 
 async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
+  // Static files are served before the Worker runs. What arrives here outside /api/ is a path with no file (wrangler.jsonc,
+  // not_found_handling "none"): 404 and never cached, so a missing /assets/ file cannot be stored as if it were the real one.
   if (!pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
 
   // Health has no gate and calls no model or database: it answers even when the switch is off. Nothing in it is secret.
