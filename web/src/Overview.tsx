@@ -7,7 +7,6 @@ import { UsMap } from "./UsMap";
 
 const TOP = 5; // candidates listed per hub class
 const t = labelsFor("en"); // the landing page is in English: no question has set a language yet
-const offTab = () => false;
 const num = (n: number) => n.toLocaleString("en-US");
 
 /**
@@ -63,7 +62,6 @@ export function Overview({ onAsk }: { onAsk: (row: RankedRow) => void }) {
           onSelect={(iata) => onAsk(byIata.get(iata)!)}
           t={t}
           action="Ask about"
-          inTabOrder={offTab}
           desc="Each dot is a US hub airport, coloured by verdict and sized by added boardings to 2035. The lists next to the map name the top candidates of each hub class."
         />
         <div className="tops">

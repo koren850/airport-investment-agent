@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildOverview, readOverview, serialise } from "../../scripts/build-overview.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
-import { askAbout, classRanks, loadOverview, overviewRows, topPerClass } from "../../web/src/national.js";
+import { askAbout, classRanks, fillQuestion, loadOverview, overviewRows, topPerClass } from "../../web/src/national.js";
 import type { RankedRow } from "../../web/src/types.js";
 import { join } from "node:path";
 
@@ -15,7 +15,8 @@ const row = (iata: string, hub: string, score: number | null = 50, type: RankedR
   ({ iata, hub, score, type, range: null, confidence: 1, verdict: "", flags: [] }) as RankedRow;
 
 describe("overview file", () => {
-  it("is up to date with data/serving.sqlite (if this fails: npm run data:overview)", async () => {
+  // The file goes stale when the data, the seed list or the scorer's inputs change: then run `npm run data:overview`.
+  it("matches a fresh build from data/serving.sqlite and the seed list (if this fails: npm run data:overview)", async () => {
     expect(serialise(readOverview())).toBe(serialise(await buildOverview(data)));
   });
   it("scored in the browser it is the tool's nationwide ranking: same order, scores, verdicts and added boardings", async () => {
@@ -33,7 +34,7 @@ describe("overview file", () => {
     ];
     expect(overviewRows(readOverview()).map(pick)).toEqual((await national()).map(pick));
   });
-  it("holds inputs only, so a change to the scoring does not make it stale", () => {
+  it("holds the scorer's inputs only, no scores: it is stale when the data, the seed list or the scorer's inputs change", () => {
     const first = readOverview().airports[0]!;
     expect(Object.keys(first).sort()).toEqual(["hub", "iata", "lat", "lon", "metrics", "name"]);
   });
@@ -85,6 +86,20 @@ describe("asking about an airport", () => {
       "Tell me about SFO (San Francisco International Airport)",
     );
     expect(askAbout({ iata: "SFO" })).toBe("Tell me about SFO");
+  });
+});
+
+describe("a click on an airport fills the question box", () => {
+  const sfo = "Tell me about SFO",
+    den = "Tell me about DEN";
+  it("when the box is empty or holds only spaces", () => {
+    expect(fillQuestion("", undefined, sfo)).toBe(sfo);
+    expect(fillQuestion("  \n", undefined, sfo)).toBe(sfo);
+  });
+  it("over the question an earlier click wrote", () => expect(fillQuestion(sfo, sfo, den)).toBe(den));
+  it("never over text the reader typed, or an earlier click's question the reader edited", () => {
+    expect(fillQuestion("Compare LA and Santa Ana", undefined, sfo)).toBe("Compare LA and Santa Ana");
+    expect(fillQuestion(`${sfo} and its delays`, sfo, den)).toBe(`${sfo} and its delays`);
   });
 });
 

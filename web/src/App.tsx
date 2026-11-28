@@ -20,7 +20,7 @@ import { dirFor, labelsFor } from "./labels";
 import { createLock } from "./lock";
 import { Markdown } from "./markdown";
 import { Overview } from "./Overview";
-import { askAbout } from "./national";
+import { askAbout, fillQuestion } from "./national";
 import { Ranking } from "./Ranking";
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
@@ -165,11 +165,17 @@ export function App({ active }: { active: boolean }) {
   }, []);
 
   // A click on an airport of the landing overview writes the question; the reader sends it (or edits it first). No model call on a stray click.
-  const askAirport = useCallback((row: RankedRow) => {
-    spoken.current = false;
-    setInput(clampChars(askAbout(row)));
+  const lastFill = useRef<string>(undefined);
+  const askAirport = (row: RankedRow) => {
+    const next = clampChars(askAbout(row));
+    const filled = fillQuestion(input, lastFill.current, next); // a question the reader typed is left alone
+    lastFill.current = next;
+    if (filled !== input) {
+      spoken.current = false;
+      setInput(filled);
+    }
     box.current?.focus({ preventScroll: true }); // the box is docked at the bottom of the screen, always in view
-  }, []);
+  };
 
   const count = charCount(input);
   const empty = items.length === 0 && pending === undefined && failed === undefined;

@@ -8,7 +8,7 @@ import { type OverviewData, toOverview } from "../web/src/national.js";
 import type { RankedRow } from "../web/src/types.js";
 
 // Writes web/public/overview.json: the scoring inputs of every hub airport, for the landing page of the web UI.
-// The page scores them in the browser with the core scoring code, so the file holds inputs only and changes only when the data does.
+// The page scores them in the browser with the core scoring code, so the file holds inputs only: it is stale when the data, the seed list or the scorer's inputs change.
 // Run after `npm run data:serve`; test/web/overview.test.ts fails while the file is out of date.
 
 export const OVERVIEW_FILE = join(import.meta.dirname, "../web/public/overview.json");

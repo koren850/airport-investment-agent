@@ -450,7 +450,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .overview-head h3 { font-size: var(--t-lg); }
 .overview-stats { display: flex; flex-wrap: wrap; gap: 6px; }
 .overview-stats .meta-chip { white-space: normal; border-radius: var(--r-md); }
-.overview-body { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: var(--s-5); align-items: start; }
+.overview-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s-5); align-items: start; }
 .tops { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
 .tops-note { font-size: var(--t-sm); color: var(--text-2); }
 .tops-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
@@ -465,7 +465,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .top-row:hover { background: var(--accent-soft); }
 .top-row strong { font-weight: 650; color: var(--accent); }
 .top-rank { min-width: 1ch; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.top-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: var(--t-xs); }
+.top-name { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); font-size: var(--t-xs); } /* the full name: it wraps, it is never cut */
 .top-score { font-weight: 650; font-variant-numeric: tabular-nums; }
 .top-row .swatch { margin: 0; flex: none; }
 

@@ -67,6 +67,13 @@ export function topPerClass(rows: RankedRow[], n: number): ClassTop[] {
 /** The question a click on an airport puts in the question box. */
 export const askAbout = (r: Pick<RankedRow, "iata" | "name">) => `Tell me about ${r.iata}${r.name ? ` (${r.name})` : ""}`;
 
+/**
+ * What the question box holds after a click on an airport. The click writes its question only into an empty box, or over the
+ * question an earlier click wrote (`last`): text the reader typed is never replaced.
+ */
+export const fillQuestion = (current: string, last: string | undefined, next: string): string =>
+  current.trim() === "" || current === last ? next : current;
+
 const MISSING = "The national overview could not be loaded. You can still ask a question below.";
 const isData = (x: unknown): x is OverviewData =>
   Array.isArray((x as OverviewData | null)?.airports) &&

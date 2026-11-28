@@ -13,16 +13,17 @@ interface Props {
   onSelect?: (iata: string) => void;
   /** The fixed words, in the answer's language. */
   t?: Labels;
-  /** What a dot does, when it does not open a row of a table below ("Ask about"): it is then a plain button, not a toggle, and the text under the map says so. */
+  /**
+   * What a click on a dot does, when it does not open a row of a table below ("Ask about"). The map is then one image for the keyboard and
+   * for screen readers (hundreds of dots are no way to pick an airport): the dots answer to the pointer only, and the page offers the action elsewhere.
+   */
   action?: string;
-  /** Which dots the Tab key stops at (all, by default). The others still answer to the pointer; the page must offer the same action elsewhere. */
-  inTabOrder?: (iata: string) => boolean;
   /** The text alternative of the map, when the default ("the table below lists the same airports") is not true. */
   desc?: string;
 }
 
 /** Dots on a plain SVG map. `onSelect` is given only when the rows can be opened; then the dots are buttons (Tab, Enter, Space) and the table buttons stay as well. */
-export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, inTabOrder, desc }: Props) {
+export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, desc }: Props) {
   const id = useId();
   const [hover, setHover] = useState<string>();
   const [showAll, setShowAll] = useState(false);
@@ -57,6 +58,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, i
   const dots = located.map((d) => ({ ...d, r: base(d.row) * grow })).sort((a, b) => b.r - a.r);
   const chosen = dots.find((d) => d.row.iata === selected);
   if (!dots.length) return null;
+  const buttons = onSelect !== undefined && !action; // the dots are buttons of their own
   const missing = offMap(rows, locate);
   const tip = rows.find((r) => r.iata === hover);
   return (
@@ -65,7 +67,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, i
         ref={svg}
         className="us-map"
         viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
-        role={onSelect ? "group" : "img"}
+        role={buttons ? "group" : "img"}
         aria-labelledby={`${id}-title ${id}-desc`}
       >
         <title id={`${id}-title`}>{t.mapTitle}</title>
@@ -82,12 +84,13 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, i
               onClick={open}
               onMouseEnter={() => setHover(row.iata)}
               onMouseLeave={() => setHover(undefined)}
-              {...(onSelect
+              aria-hidden={buttons ? undefined : true}
+              {...(buttons
                 ? {
-                    tabIndex: !inTabOrder || inTabOrder(row.iata) ? 0 : -1,
+                    tabIndex: 0,
                     role: "button",
-                    "aria-label": `${action ? `${action} ` : ""}${row.iata}, ${t.score} ${row.score ?? t.na}, ${t.groups[groupOf(row)]}`,
-                    "aria-pressed": action ? undefined : row.iata === selected,
+                    "aria-label": `${row.iata}, ${t.score} ${row.score ?? t.na}, ${t.groups[groupOf(row)]}`,
+                    "aria-pressed": row.iata === selected,
                     onFocus: () => setHover(row.iata),
                     onBlur: () => setHover(undefined),
                     onKeyDown: (e: React.KeyboardEvent) => {

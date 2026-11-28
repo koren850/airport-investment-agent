@@ -104,7 +104,7 @@ describe("weight note", () => {
   it("shows the production weight, or says the question changed it", () => {
     expect(weightNote("growth", WEIGHTS, WEIGHTS)).toBe(`default ${Math.round(WEIGHTS.growth * 100)}%`);
     expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS)).toMatch(/^from your question: 40% \(default \d+%\)$/);
-    expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS, labelsFor("he"))).toMatch(/^מהשאלה שלך: 40% \(ברירת מחדל \d+%\)$/);
+    expect(weightNote("growth", { ...WEIGHTS, growth: 0.4 }, WEIGHTS, labelsFor("he"))).toMatch(/^מהשאלה שלכם: 40% \(ברירת מחדל \d+%\)$/);
   });
 });
 
