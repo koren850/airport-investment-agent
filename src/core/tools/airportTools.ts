@@ -13,6 +13,9 @@ import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
 import { ALIASES, lookupAirport } from "./lookupAirport.js";
 
+/** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
+const hubRank = (hub: string): number => "LMSN".indexOf(hub);
+
 /** All tools the agent gets. */
 export function airportTools(): ToolDef[] {
   return [lookupAirport, scoreAirports, getDelayStats, getRouteMix, getUnmetDemandProxies] as ToolDef[];
@@ -87,11 +90,11 @@ const NATIONAL_ROWS = 15; // nationwide, not sorted by score: the first rows in 
  * (those do not count toward the 5). Any other sort: the first rows in that order, so "busiest" is the true top.
  */
 function rowsForModel<R extends { hub: string; type: string }>(rows: R[], national: boolean, sortBy: string): R[] {
-  if (!national) return [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub)).slice(0, REGIONAL_ROWS); // sort is stable
+  if (!national) return [...rows].sort((a, b) => hubRank(a.hub) - hubRank(b.hub)).slice(0, REGIONAL_ROWS); // sort is stable
   if (sortBy !== "score") return rows.slice(0, NATIONAL_ROWS);
   const shown: R[] = [];
   const perClass: Record<string, number> = {};
-  for (const r of [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub))) {
+  for (const r of [...rows].sort((a, b) => hubRank(a.hub) - hubRank(b.hub))) {
     if (r.type !== "terminal") {
       shown.push(r); // rejects are always shown
     } else if ((perClass[r.hub] ?? 0) < TOP_PER_CLASS) {
@@ -130,12 +133,12 @@ export const scoreAirports = defineTool({
     }
     const wanted = airports && resolveCodes(airports, notes);
     const national = !states && !wanted;
-    const floor = "LMSN".indexOf(minHub ?? (national ? "S" : "N"));
+    const floor = hubRank(minHub ?? (national ? "S" : "N"));
     if (national && !minHub) notes.push("A nationwide ranking shows small hubs and larger (minHub = S); ask for smaller classes if needed.");
 
     const all = await loadMetrics(data);
     if (wanted) wanted.forEach((c) => find(all, c));
-    const subset = all.filter((r) => "LMSN".indexOf(r.hub) <= floor && (!states || states.includes(r.state ?? "")) && (!wanted || wanted.includes(r.iata)));
+    const subset = all.filter((r) => hubRank(r.hub) <= floor && (!states || states.includes(r.state ?? "")) && (!wanted || wanted.includes(r.iata)));
     if (!subset.length) throw new ToolError("no hub airports match these filters");
 
     const w = normaliseWeights(weights ?? {});

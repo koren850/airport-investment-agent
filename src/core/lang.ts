@@ -2,10 +2,13 @@
 
 export type Lang = "he" | "en";
 
+/** The Hebrew block of Unicode (letters, points and cantillation marks), U+0590 to U+05FF. Use it with match(), not test(): the g flag keeps state. */
+export const HEBREW = /[\u0590-\u05FF]/g;
+
 /** Hebrew when at least 2 Hebrew letters and at least a fifth of all letters are Hebrew ("SFO ומה לגבי LAX" is Hebrew, "SFO" alone is not). */
 export function detectLang(text: string): Lang {
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
-  const hebrew = text.match(/[֐-׿]/g)?.length ?? 0;
+  const hebrew = text.match(HEBREW)?.length ?? 0;
   return hebrew >= 2 && hebrew / letters >= 0.2 ? "he" : "en";
 }
 

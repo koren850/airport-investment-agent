@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import type { EvalRow } from "./run.js";
-import { forTag, runsPerCase, summariseModel } from "./summarise.js";
+import { failedChecks, forTag, runsPerCase, summariseModel } from "./summarise.js";
 import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 
 // Collects the newest results folder (evals/results/<name>/) into one small JSON for the web page.
@@ -59,7 +59,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
         continue; // red-team cases have their own list and their own table
       }
       const row = cases.get(r.id) ?? { id: r.id, tags: r.tags, question: r.turns.join(" / "), byModel: {} };
-      row.byModel[f.model] = { pass: r.pass, failedChecks: Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k), failures: r.failures, ms: r.latencyMs, tokens: r.tokens, judge: judge[f.model]?.[r.id] ?? null };
+      row.byModel[f.model] = { pass: r.pass, failedChecks: failedChecks(r), failures: r.failures, ms: r.latencyMs, tokens: r.tokens, judge: judge[f.model]?.[r.id] ?? null };
       cases.set(r.id, row);
     }
   }

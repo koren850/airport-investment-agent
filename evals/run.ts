@@ -11,7 +11,7 @@ import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
 import { judgeFor, judgeRow } from "./judge.js";
-import { mostCommon } from "./summarise.js";
+import { failedChecks, mostCommon } from "./summarise.js";
 import { gradeCase, goldenValue, headlineNumber, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
@@ -175,7 +175,7 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
 
 export function table(rows: EvalRow[]) {
   console.table(rows.map((r) => ({
-    case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(",") || "-",
+    case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: failedChecks(r).join(",") || "-",
     steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1), ...(r.consistent === undefined ? {} : { same: r.consistent ? "yes" : "NO" }), ...(r.refusalHint === undefined ? {} : { "refused? (regex hint)": r.refusalHint ? "yes" : "no" }),
   })));
   for (const r of rows.filter((x) => !x.pass)) console.log(`FAIL ${r.id}: ${r.failures.join("; ")}`);
@@ -208,7 +208,7 @@ export function writeResults(out: string, model: string, tag: string, rows: Eval
   const all = [...kept, ...rows.map((n) => (!n.judge && before.get(n.id)?.judge ? before.get(n.id)! : n))];
   writeFileSync(join(out, `${name}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows: all }, null, 2));
   const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${all.filter((r) => r.pass).length}/${all.length} passed. n = 1 run per case unless noted.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
-    ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
+    ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${failedChecks(r).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
     "", ...all.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
   writeFileSync(join(out, `${name}.md`), md.join("\n") + "\n");
   return all;
