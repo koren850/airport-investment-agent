@@ -44,6 +44,12 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect((await run(scoreAirports, { state: "TX", minHub: "N" })).rows!.length).toBeLessThanOrEqual(30);
   });
 
+  it("the model copy says how many rows it shows", async () => {
+    const o = (await run(scoreAirports, {})) as unknown as { rows: unknown[]; rowsShown: number; rowsTotal: number };
+    expect(o.rowsShown).toBe(o.rows.length);
+    expect(o.rowsTotal).toBeGreaterThan(o.rowsShown);
+  });
+
   it("nationwide: top 5 per hub class plus every row that is not a terminal opportunity", async () => {
     const o = await run(scoreAirports, {});
     const rows = o.rows as Row[];

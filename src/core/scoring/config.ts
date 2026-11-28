@@ -55,7 +55,7 @@ export const LONG_HAUL_MI = 2500;
 export const LONG_HAUL_SENSITIVITY = [2000, 2500, 3000];
 
 // Numbers the tools talk about but do not always return as data: the years they cover, the score scale, the
-// delay and full-flight definitions, the long-haul thresholds. The number guard accepts them as plain numbers (never with %).
+// delay and full-flight definitions, the long-haul thresholds. The number guard accepts them as plain numbers only (with a % they must come from a tool).
 export const DELAY_MINUTES = 15; // "late" = 15 or more minutes
 export const FULL_PCT = 85; // a month is "full" when planes were at least this percent full
 export const REFERENCE_NUMBERS = [2019, 2023, 2024, NOW_YEAR - 1, NOW_YEAR, 2035, 100, DELAY_MINUTES, FULL_PCT, ...LONG_HAUL_SENSITIVITY];

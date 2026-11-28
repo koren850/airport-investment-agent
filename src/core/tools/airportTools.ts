@@ -142,7 +142,7 @@ export const scoreAirports = defineTool({
     if (shown.length < full.rows.length) notes.push(national
       ? (sortBy === "score" ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity` : `The model view has the first ${shown.length} airports in this order`) + `; the page table shows all ${full.rows.length}.`
       : `The model view has the first ${shown.length} of ${full.rows.length} airports; the page table shows all.`);
-    const forModel = { rows: shown, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
+    const forModel = { rows: shown, rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
     const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]));

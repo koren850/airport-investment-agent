@@ -124,13 +124,29 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("about 36,000 departures")).toEqual([]);
   });
 
+  it("ordinals are checked: 99th is blocked, 90th passes for 89.84, 3rd is a small count", () => {
+    const seen = new Set([89.84]);
+    expect(checkAnswer("a 99th percentile airport", seen).unverified).toEqual(["99"]);
+    expect(checkAnswer("the 90th percentile", seen).ok).toBe(true);
+    expect(checkAnswer("the 3rd airport", seen).ok).toBe(true);
+  });
+
+  it("a fraction is read as a percent only below 1.5: 0.97 passes as 97%, 20 does not pass as 2000%", () => {
+    expect(checkAnswer("97% were fine", new Set([0.97])).ok).toBe(true);
+    expect(checkAnswer("2000% growth", new Set([20])).ok).toBe(false);
+  });
+
+  it("list numbering may be followed by bold: 13. **WST**", () => {
+    expect(unverified("13. **WST** is small")).toEqual([]);
+  });
+
   it("list numbering is skipped only for 1-30 followed by a letter", () => {
     expect(unverified("1. BOS\n2) SFO\n30. LAX")).toEqual([]);
     expect(unverified("31. BOS")).toEqual(["31"]);
     expect(unverified("5.6 million is a lot")).toEqual([]);
   });
 
-  it("reference numbers pass as plain numbers: score out of 100, 15 minutes, 2,500 miles; never with %", () => {
+  it("reference numbers pass as plain numbers, but 100% and 15% still need a tool number", () => {
     expect(unverified("a score out of 100 for flights 15 minutes late, 85 full, 2,000 or 3,000 miles")).toEqual([]);
     expect(unverified("100% of flights were late")).toEqual(["100%"]);
     expect(unverified("15% were cancelled")).toEqual(["15%"]);

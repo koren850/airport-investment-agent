@@ -22,7 +22,7 @@ const DIGITS = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, mn: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 };
 const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
 
-// Accepted as plain numbers, never with %: the years, scale and definitions the tools talk about.
+// Accepted as plain numbers only (with a % they must come from a tool): the years, scale and definitions the tools talk about.
 // Years are otherwise ordinary numbers: "2021" must come from a tool.
 const REFERENCE = new Set(REFERENCE_NUMBERS);
 
@@ -39,8 +39,7 @@ function readSuffix(after: string): { raw: string; suffix: string } {
   const percentSign = /^%/.exec(after);
   const gluedLetters = /^[A-Za-z]+/.exec(after); // k, M, bn, mins, ft, pct
   const spacedWord = /^ ?(?:million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)/i.exec(after);
-  const spacedCapital = /^ [KMB]\b/.exec(after); // "5.6 M"
-  const raw = (percentSign ?? gluedLetters ?? spacedWord ?? spacedCapital)?.[0] ?? "";
+  const raw = (percentSign ?? gluedLetters ?? spacedWord)?.[0] ?? "";
   const word = raw.trim();
   return { raw, suffix: PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word };
 }
@@ -55,9 +54,11 @@ function numbersIn(text: string): Found[] {
     const scale = SCALE[suffix.toLowerCase()] ?? 1;
     // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
     const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
-    if (isCode || /^(?:st|nd|rd|th)$/i.test(suffix)) continue; // codes, "20th"
-    const decade = /^s$/i.test(suffix); // "2020s": the decade's s is not a unit
-    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: decade ? "" : suffix, start, end: start + written.length + (decade ? 0 : raw.length) });
+    if (isCode) continue;
+    // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
+    const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
+    const length = written.length + (isEnding ? 0 : raw.length);
+    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: isEnding ? "" : suffix, start, end: start + length });
   }
   return out;
 }
@@ -91,7 +92,7 @@ export function collectNumbers(texts: string[]): Set<number> {
 }
 
 export function checkAnswer(answer: string, known: Set<number>): GuardResult {
-  const text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\p{L})/gmu, " "); // list numbering: "1. SFO"
+  const text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
   const unverified: string[] = [];
   for (const n of numbersIn(text)) {
     const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
@@ -102,7 +103,10 @@ export function checkAnswer(answer: string, known: Set<number>): GuardResult {
   return { ok: unverified.length === 0, unverified };
 }
 
-/** The allowed error. "21.0" -> 0.05 (half a unit of the last digit). A rounded whole number "5,600,000" -> 50,000 (half a unit of its last non-zero digit). */
+/**
+ * The allowed error: half a unit of the last digit written. "21.0" allows +/-0.05.
+ * A rounded whole number keeps at least two significant digits: 500,000 allows +/-5,000; 5,600,000 allows +/-50,000.
+ */
 function tolerance(n: Found): number {
   const scale = SCALE[n.suffix.toLowerCase()] ?? 1;
   const [whole, decimals] = n.written.replace(/,/g, "").split(".");
@@ -116,7 +120,7 @@ function isDerivable(n: Found, known: Set<number>): boolean {
   const allowed = tolerance(n);
   for (const x of known) {
     if (Math.abs(x - n.value) <= allowed) return true;
-    if (n.suffix === "%" && Math.abs(x * 100 - n.value) <= allowed) return true; // the tool gave a fraction
+    if (n.suffix === "%" && x < 1.5 && Math.abs(x * 100 - n.value) <= allowed) return true; // the tool gave a fraction (0.97 is also read as 97%)
   }
   return false;
 }

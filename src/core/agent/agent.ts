@@ -75,13 +75,10 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const system = deps.system ?? buildSystemPrompt();
   const attempts: string[] = [];
 
-  // Every model is resting after a 429: go straight to the fixed reply. A request that would only fail again is not sent.
-  const allResting = deps.providers.length > 0 && deps.providers.every((p) => isResting(p.name, now()));
-  const chain = allResting ? [] : deps.providers;
-  if (allResting) for (const p of deps.providers) onEvent({ type: "skip", provider: p.name });
   const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched
 
-  for (const provider of chain) {
+  // A model resting after a 429 is skipped; when all of them rest, the loop skips them all and the fixed reply follows.
+  for (const provider of deps.providers) {
     if (run.modelCalls >= MAX_MODEL_CALLS || now() >= run.deadline) break;
     if (isResting(provider.name, now())) {
       onEvent({ type: "skip", provider: provider.name });

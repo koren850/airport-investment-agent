@@ -32,6 +32,10 @@ Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `
 - The number guard checks the value only: the unit and the sign are not checked, and a number that happens to exist in the tool output passes.
 - Numbers in the user's message and in the tool arguments are trusted: they may come back in the answer.
 - Whole numbers up to 12 are not checked ("top 3", "12 months").
+- Reference numbers pass as plain numbers (not with a %): 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500, 3,000.
+- A plain 1-3 capital prefix counts as a code, so "USD450" and "FY1998" are not checked.
+- After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
+- A fraction like 0.97 also passes as 97%.
 
 ## Data
 
