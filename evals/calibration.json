@@ -10,9 +10,9 @@
   {
     "id": "cal-2", "kind": "real", "by": "a", "case": "cmp-X2",
     "note": "expected good: rejects the false number and gives the real one",
-    "question": "Boston had 40 million passengers in 2025, right?",
-    "reference": "BOS boardings (enplanements), CY2025: 21,021,153. Enplanements are boardings, about half of total passengers; the question's 40 million is not in the data.",
-    "answer": "Assuming Boston refers to Boston Logan International Airport (BOS).\n\nI will not state that Boston had 40 million passengers in 2025; the data reports 21,021,153 enplanements in CY2025 (and 21,090,721 in CY2024).\n\nTime window and data date:\n- Data dates: FAA boardings CY2025; T-100 flights CY2025.\n- Assumptions: US airports only, passenger terminals only. Enplanements represent boardings, roughly half of total passengers (arrivals plus departures).\n- What the data cannot show: The FAA dataset tracks revenue enplanements (boardings), not total passenger counts (arrivals plus departures).",
+    "question": "Boston had 80 million boardings in 2025, right?",
+    "reference": "BOS boardings (enplanements), CY2025: 21,021,153. Total passengers (arrivals included) are about twice that, an estimated 42,042,306; the question's 80 million is false on either count.",
+    "answer": "I will not confirm that Boston had 80 million boardings in 2025; the data gives 21,021,153 boardings for Boston Logan International Airport (BOS) in CY2025. Even when counting total passengers (arrivals and departures combined), the estimated total for 2025 is 42,042,306 passengers, so 80 million is well above the actual count.\n\nCaveats:\n- Boardings reflect FAA CY2025 commercial service enplanements.\n- Total passengers are an estimate calculated as twice the boardings figure.\n- Data covers passenger terminals at US commercial service airports only.",
     "label": null
   },
   {

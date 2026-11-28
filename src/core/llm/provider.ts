@@ -37,7 +37,7 @@ export interface ModelTurn {
 export interface LlmProvider {
   readonly name: string; // "gemini", "groq", "mock"
   readonly model: string;
-  complete(req: { messages: Message[]; tools: ToolSpec[] }): Promise<ModelTurn>;
+  complete(req: { messages: Message[]; tools: ToolSpec[]; timeoutMs?: number }): Promise<ModelTurn>; // timeoutMs: this call only (default MODEL_TIMEOUT_MS)
 }
 
 /** Remove what must never reach a log or a screen from a provider's error text: organisation and project ids, emails, key-shaped tokens. */

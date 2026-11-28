@@ -28,7 +28,8 @@ export class OpenAiCompatProvider implements LlmProvider {
     this.model = o.model;
   }
 
-  async complete({ messages, tools }: { messages: Message[]; tools: ToolSpec[] }): Promise<ModelTurn> {
+  async complete({ messages, tools, timeoutMs }: { messages: Message[]; tools: ToolSpec[]; timeoutMs?: number }): Promise<ModelTurn> {
+    const timeout = timeoutMs ?? this.o.timeoutMs ?? MODEL_TIMEOUT_MS;
     const body = {
       model: this.o.model,
       messages: this.o.stripReasoning ? messages.map(withoutReasoning) : messages,
@@ -47,12 +48,12 @@ export class OpenAiCompatProvider implements LlmProvider {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${this.o.apiKey}` },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(this.o.timeoutMs ?? MODEL_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeout),
       });
       raw = await res.text();
     } catch (err) {
       if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError"))
-        throw new LlmError("timeout", `no answer in ${this.o.timeoutMs ?? MODEL_TIMEOUT_MS} ms`);
+        throw new LlmError("timeout", `no answer in ${timeout} ms`);
       throw new LlmError("server", `network error: ${errorMessage(err)}`);
     }
 

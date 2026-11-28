@@ -13,7 +13,7 @@ const median = (xs: number[]) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : undefined;
 };
 const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
-const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios and fractions: 3 decimals
+const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios: 3 decimals
 const growthPct = (ratio?: number) => (ratio === undefined ? undefined : Math.round((ratio - 1) * 1000) / 10); // 1.016 -> 1.6
 const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
@@ -36,7 +36,13 @@ export interface UnmetDemand {
     monthsAtFull?: number;
     monthsChecked: number;
   };
-  supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
+  // change since 2019 in percent (-11 = 11% fewer), like every other ...Pct field here
+  supply: {
+    departuresVs2019Pct?: number;
+    seatsVs2019Pct?: number;
+    classMedianDeparturesVs2019Pct?: number;
+    classMedianSeatsVs2019Pct?: number;
+  };
   delay: {
     arrDelayPct?: number;
     classMedianArrDelayPct?: number;
@@ -54,8 +60,8 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   const peers = rows.filter((r) => r.hub === a.hub);
   const ratio = (r: MetricsRow) => (r.enpl && r.e2019 ? r.enpl / r.e2019 : undefined);
   const med = (get: (r: MetricsRow) => number | undefined) => median(some(peers.map(get)));
-  // Units: the stored load factor and arrival delay rate are fractions (0.85); the fields named ...Pct in the result are percent (85). Growth ratios stay as fractions.
-  const pct = (fraction?: number) => (fraction === undefined ? undefined : fraction * 100); // loadFactor and arrDelayPct are stored as fractions
+  // Units: the stored load factor and arrival delay rate are fractions (0.85); every field named ...Pct in the result is percent (85). Only the two growth ratios stay as ratios.
+  const pct = (fraction?: number) => (fraction === undefined ? undefined : fraction * 100);
   const change = (now?: number, then?: number) => (now && then ? now / then - 1 : undefined);
 
   // P1: what the airport would carry if it had grown like its class median since 2019. An upper bound.
@@ -96,10 +102,10 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
       monthsChecked: months.length,
     },
     supply: {
-      departuresVs2019: r3(change(a.dep25, a.dep19)),
-      seatsVs2019: r3(change(a.seats25, a.seats19)),
-      classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))),
-      classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),
+      departuresVs2019Pct: r1(pct(change(a.dep25, a.dep19))),
+      seatsVs2019Pct: r1(pct(change(a.seats25, a.seats19))),
+      classMedianDeparturesVs2019Pct: r1(pct(med((r) => change(r.dep25, r.dep19)))),
+      classMedianSeatsVs2019Pct: r1(pct(med((r) => change(r.seats25, r.seats19)))),
     },
     delay: {
       arrDelayPct: r1(pct(a.arrDelayPct)),

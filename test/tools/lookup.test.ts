@@ -80,4 +80,13 @@ describe("alias and region lookups ignore prototype keys", () => {
     expect(aliasOf("LA")).toBe("LAX");
     expect(statesOf("New England")).toContain("MA");
   });
+
+  it("gives total passengers as an estimate of twice the boardings, so a 'passengers' figure can be checked", async () => {
+    const out = (await lookupAirport.run({ query: "BOS" }, { data: nodeStore(FILE) })) as {
+      matches: { enpl_2025: number; est_total_passengers_2025: number }[];
+      assumptions: string[];
+    };
+    expect(out.matches[0]).toMatchObject({ enpl_2025: 21_021_153, est_total_passengers_2025: 42_042_306 });
+    expect(out.assumptions.join(" ")).toContain("about twice the boardings");
+  });
 });

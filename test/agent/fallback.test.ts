@@ -4,6 +4,7 @@ import { ask, airportTools, type AskDeps } from "../../src/core/index.js";
 import type { AgentEvent } from "../../src/core/events.js";
 import { clearResting } from "../../src/core/agent/fallback.js";
 import { LlmError, type LlmProvider, type ModelTurn } from "../../src/core/llm/provider.js";
+import { FIRST_CALL_TIMEOUT_MS, MODEL_TIMEOUT_MS } from "../../src/limits.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
@@ -112,7 +113,7 @@ describe("fallback: every model resting", () => {
 describe("fallback: no model answered", () => {
   it("says which models were tried and how each ended, and shows the airport the question names", async () => {
     const chain = [fake("A", [rateLimit()]), fake("B", [new LlmError("auth", "401", 401)])];
-    const { r } = await run(chain, {}, "How busy is SFO compared with THE rest?");
+    const { r } = await run(chain, {}, "How busy is SFO next to THE rest?");
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).toContain("(A: rate limit; B: auth)");
     expect(r.reply).toContain("Looked up without a model:\n- SFO: San Francisco International Airport");
@@ -129,10 +130,10 @@ describe("fallback: no model answered", () => {
   });
 
   it("more than 3 airports named: the first 3 are shown and the reply says there are more", async () => {
-    const { r } = await run([fake("A", [rateLimit()])], {}, "compare JFK, LGA, EWR and BOS");
+    const { r } = await run([fake("A", [rateLimit()])], {}, "tell me about JFK, LGA, EWR and BOS");
     expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "JFK" }, { query: "LGA" }, { query: "EWR" }]);
     expect(r.reply).toMatch(/names more airports; these are the first 3\.$/);
-    const three = await run([fake("B", [rateLimit()])], {}, "compare JFK, LGA and EWR");
+    const three = await run([fake("B", [rateLimit()])], {}, "tell me about JFK, LGA and EWR");
     expect(three.r.reply).not.toMatch(/more airports/);
   });
 
@@ -161,6 +162,59 @@ describe("fallback: no model answered", () => {
   });
 });
 
+describe("fallback: no model answered, the code picks the tool by keyword", () => {
+  const noModel = async (message: string) => {
+    clearResting();
+    const { r, events } = await run([fake("A", [rateLimit()])], {}, message);
+    return { reply: r.reply, calls: r.toolResults.map((t) => [t.name, t.input]), events };
+  };
+
+  it("delay, congestion or compare: delay statistics for every airport named, by code, alias or city", async () => {
+    const a = await noModel("Compare LA and Santa Ana airport congestion levels.");
+    expect(a.calls).toEqual([["get_delay_stats", { airports: ["LAX", "SNA"] }]]);
+    expect(a.reply).toMatch(/Looked up without a model:\n- LAX: [\d.]+% of departures 15\+ minutes late.*\n- SNA: /);
+    expect(a.events.filter((e) => e.type === "tool")).toMatchObject([{ name: "get_delay_stats", outcome: "ok" }]);
+    expect((await noModel("compare JFK, LGA, EWR and BOS")).calls).toEqual([
+      ["get_delay_stats", { airports: ["JFK", "LGA", "EWR", "BOS"] }],
+    ]);
+    expect((await noModel("Boston delays?")).calls).toEqual([["get_delay_stats", { airports: ["BOS"] }]]);
+  });
+
+  it("an airport name resolves through lookup_airport, not only a 3-letter code", async () => {
+    expect((await noModel("How late are flights at Bradley airport in Connecticut? Any delays?")).calls).toEqual([
+      ["get_delay_stats", { airports: ["BDL"] }],
+    ]);
+    expect((await noModel("delays at bradley airport")).calls).toEqual([["get_delay_stats", { airports: ["BDL"] }]]);
+    const facts = await noModel("Tell me about Bradley airport in Connecticut");
+    expect(facts.calls).toEqual([["lookup_airport", { query: "BDL" }]]); // no keyword: the basic facts
+    expect(facts.reply).toContain("- BDL: Bradley International Airport");
+  });
+
+  it("long haul: the route mix; unmet or demand: the demand proxies", async () => {
+    const haul = await noModel("What is the percentage of long haul flights out of Anchorage airport?");
+    expect(haul.calls).toEqual([["get_route_mix", { airport: "ANC" }]]);
+    expect(haul.reply).toMatch(/- ANC: [\d.]+% of departures are 2,500\+ miles \(2025\)/);
+    const unmet = await noModel("What is the unmet flight demand in SFO airport and why?");
+    expect(unmet.calls).toEqual([["get_unmet_demand_proxies", { airport: "SFO" }]]);
+    expect(unmet.reply).toMatch(/- SFO: unmet demand between 0 and [\d,]+ enplanements/);
+  });
+
+  it("region, state, ranking or candidates: the ranking, with the place the question names", async () => {
+    const region = await noModel("Which airports in New England are strong candidates for terminal expansion?");
+    expect(region.calls).toEqual([["score_airports", { region: "new england" }]]);
+    expect(region.reply).toMatch(/- BGR \(non-hub\): score \d+, Strong candidate/);
+    expect((await noModel("Best airports in the state of Texas?")).calls).toEqual([["score_airports", { state: "TX" }]]);
+    expect((await noModel("Rank the Bay Area airports")).calls).toEqual([["score_airports", { region: "bay area" }]]);
+    expect((await noModel("Which airport should we invest in?")).calls).toEqual([["score_airports", {}]]);
+  });
+
+  it("no airport and no place: nothing is guessed", async () => {
+    expect((await noModel("Long haul share?")).calls).toEqual([]); // "Long" is not Long Beach
+    expect((await noModel("What is the best pasta in the United States?")).calls).toEqual([]);
+    expect((await noModel("Who is the CEO of the Port of Portland?")).calls).toEqual([["lookup_airport", { query: "PDX" }]]);
+  });
+});
+
 describe("fallback: one retry on a 5xx", () => {
   const server = () => new LlmError("server", "503", 503);
 
@@ -174,7 +228,7 @@ describe("fallback: one retry on a 5xx", () => {
     expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
   });
 
-  it("a timeout is never retried: a times out, c times out, b still gets its calls", async () => {
+  it("a timeout is not retried while another model is left: a times out, c times out, b still gets its calls", async () => {
     const timeout = () => new LlmError("timeout", "no answer in 20000 ms");
     const a = fake("A", [timeout(), text("never")]);
     const c = fake("C", [timeout(), text("never")]);
@@ -183,6 +237,42 @@ describe("fallback: one retry on a 5xx", () => {
     expect(r.reply).toBe(GOOD);
     expect([a.calls, c.calls, b.calls]).toEqual([1, 1, 2]);
     expect(events.some((e) => e.type === "retry")).toBe(false);
+  });
+
+  it("a timeout on the last model left is retried once, when twice the time the call had remains", async () => {
+    const timeout = () => new LlmError("timeout", "no answer in 8000 ms");
+    const only = fake("A", [timeout(), toolTurn, text(GOOD)]);
+    const { r, events } = await run([only]);
+    expect(r.reply).toBe(GOOD);
+    expect(events.filter((e) => e.type === "retry")).toMatchObject([{ provider: "A", after: "timeout" }]);
+
+    const twice = fake("A", [timeout(), timeout(), text("never")]); // one retry per attempt
+    expect((await run([twice])).r.stoppedBy).toBe("data_mode");
+    expect(twice.calls).toBe(2);
+
+    clearResting();
+    const resting = fake("B", [rateLimit()]);
+    await run([resting]); // B now rests, so A is the last model left although B is behind it in the chain
+    const a = fake("A", [timeout(), text("A after a retry")]);
+    expect((await run([a, resting])).r.reply).toBe("A after a retry");
+  });
+
+  it("a timeout with less than twice its own time left is not retried", async () => {
+    let clock = 1_000_000;
+    const script = [toolTurn, new LlmError("timeout", "no answer in 20000 ms"), text("never")];
+    const slow = fake("A", script);
+    const timed = { ...slow, complete: async () => ((clock += 10_000), slow.complete()) }; // the answer call fails at 20 s: 25 s left, 40 s needed
+    const { r, events } = await run([timed], { now: () => clock });
+    expect(events.some((e) => e.type === "retry")).toBe(false);
+    expect(r.reply).toContain("San Francisco"); // data mode: the lookup is shown
+  });
+
+  it("the first call of an attempt gets the short timeout, the later ones the full one", async () => {
+    const seen: (number | undefined)[] = [];
+    const script = [toolTurn, text(GOOD)];
+    const a: LlmProvider = { name: "A", model: "A", complete: async ({ timeoutMs }) => (seen.push(timeoutMs), script[seen.length - 1]!) };
+    await run([a]);
+    expect(seen).toEqual([FIRST_CALL_TIMEOUT_MS, MODEL_TIMEOUT_MS]);
   });
 
   it("a retry that is the last call of the question gets no tools and the answer-now note", async () => {
@@ -229,11 +319,43 @@ describe("fallback: one retry on a 5xx", () => {
 });
 
 describe("fallback: number guard", () => {
-  it("guard fail on A -> B answers, A is not retried", async () => {
+  it("a blocked answer goes back to the same model once, with the flagged numbers named", async () => {
+    const sent: string[] = [];
+    const script = [toolTurn, text("SFO had 31,000,000 boardings. Call +1 415 555 0100."), text(GOOD)];
+    const a: LlmProvider = {
+      name: "A",
+      model: "A",
+      complete: async ({ messages }) => (sent.push(String(messages.at(-1)?.content)), script[sent.length - 1]!),
+    };
+    const { r, events, attempts } = await run([a, fake("B", [text("never")])]);
+    expect(r).toMatchObject({ reply: GOOD, provider: "A", steps: 3 });
+    expect(sent[2]).toMatch(
+      /^Your answer contained numbers not in the tool results: 31,000,000, .*415.*never give phone numbers or contacts\.$/,
+    );
+    expect(events.filter((e) => e.type === "retry")).toMatchObject([{ provider: "A", after: "unverified" }]);
+    expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
+  });
+
+  it("the rewrite counts against the call cap: with no call left the model fails at once", async () => {
+    const loop = fake("L", [toolTurn]); // 5 calls, step limit
+    const a = fake("A", [toolTurn, toolTurn, text(FABRICATED), text(GOOD)]); // calls 6, 7 and 8: no call left for the rewrite
+    const { r, attempts } = await run([loop, a]);
+    expect(a.calls).toBe(3);
+    expect(attempts.at(-1)).toMatchObject({ provider: "A", outcome: "unverified" });
+    expect(r.stoppedBy).toBe("data_mode");
+  });
+
+  it("a blocked answer on the last step still gets its rewrite", async () => {
+    const a = fake("A", [toolTurn, toolTurn, toolTurn, toolTurn, text(FABRICATED), text(GOOD)]);
+    const { r } = await run([a]);
+    expect(r).toMatchObject({ reply: GOOD, steps: 6 });
+  });
+
+  it("guard fail twice on A -> B answers", async () => {
     const a = fake("A", [toolTurn, text(FABRICATED)]);
     const { r, attempts, events } = await run([a, fake("B", [toolTurn, text(GOOD)])]);
     expect(r.reply).toBe(GOOD);
-    expect(a.calls).toBe(2); // tool call + the bad answer, nothing more
+    expect(a.calls).toBe(3); // tool call, the bad answer, the bad rewrite
     expect(attempts).toMatchObject([
       { provider: "A", outcome: "unverified" },
       { provider: "B", outcome: "ok" },

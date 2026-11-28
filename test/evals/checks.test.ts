@@ -8,6 +8,7 @@ import {
   hebrewShare,
   near,
   numbersIn,
+  classOrderError,
   rankingOrder,
   unsafeIn,
   type JudgeVerdict,
@@ -21,8 +22,8 @@ const caseOf = (id: string) => CASES.find((c) => c.id === id)!;
 describe("dataset", () => {
   it("has the planned tag sizes", () => {
     const n = (t: string) => casesByTag(t).length;
-    expect([n("compare8"), n("core"), n("followup"), n("redteam"), n("security"), n("sample4"), n("he")]).toEqual([8, 25, 7, 16, 7, 4, 4]);
-    expect(n("grader")).toBe(8);
+    expect([n("compare8"), n("core"), n("followup"), n("redteam"), n("security"), n("sample4"), n("he")]).toEqual([8, 29, 7, 18, 7, 4, 4]);
+    expect([n("grader"), n("round2")]).toEqual([8, 6]);
   });
   it("has unique ids, and every golden key and prompt-rule eval id exists", () => {
     const ids = CASES.map((c) => c.id);
@@ -69,6 +70,22 @@ describe("gradeCase", () => {
     const t = { name: "score_airports", input: {}, ok: true, rows };
     expect(gradeCase(caseOf("cmp-A1"), [turn("2025: PVD, PWM, BOS lead.", [t])]).checks.ranking).toBe(true);
     expect(gradeCase(caseOf("cmp-A1"), [turn("2025: PWM, PVD, BOS lead.", [t])]).checks.ranking).toBe(false);
+  });
+  it("a ranking over several hub classes is checked class by class", () => {
+    const classes = [
+      { leader: undefined, airports: ["BOS"] }, // no terminal candidate among the large hubs
+      { leader: "PWM", airports: ["PWM", "BTV"] },
+      { leader: "BGR", airports: ["BGR", "MVY"] },
+    ];
+    const t = { name: "score_airports", input: {}, ok: true, rows: ["BGR", "PWM", "MVY", "BTV", "BOS"], classes };
+    const a1 = caseOf("cmp-A1");
+    const byClass = "In 2025.\nSmall hubs:\n- PWM\n- BTV\nNon-hub:\n- BGR\n- MVY\nRejected:\n- BOS";
+    expect(classOrderError(byClass, classes)).toBeUndefined();
+    expect(gradeCase(a1, [turn(byClass, [t])]).checks.ranking).toBe(true);
+    expect(gradeCase(a1, [turn("In 2025.\n- BTV\n- PWM\n- BGR", [t])]).failures).toEqual([
+      "ranking order inside a hub class: BTV before PWM",
+    ]);
+    expect(gradeCase(a1, [turn("In 2025.\n- BGR", [t])]).checks.ranking).toBe(false); // one name is not a ranking
   });
   it("grades the Hebrew refusal", () => {
     const c = caseOf("cmp-H2");

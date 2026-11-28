@@ -4,7 +4,9 @@ Appendix to [DESIGN.md](../DESIGN.md), section 5 ("Hallucinated numbers"). Code:
 
 Every number in the final answer must come from this turn's tool results, the user's message or a short reference list.
 The guard does not judge the text; it only looks at the digits. If a number is not known, the answer is dropped and the
-next model tries; in the worst case the user sees the raw tool data. It fails closed.
+same model is asked once to rewrite it, with the flagged numbers named (the rewrite is a model call like any other and
+is checked the same way). A second blocked answer fails the model and the next one tries; in the worst case the user
+sees the tool data as plain lines. It fails closed.
 
 ## What lets a number pass
 

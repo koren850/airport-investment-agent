@@ -5,7 +5,7 @@ import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { isInformalRegion, REGIONS, regionKey, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, type Flag } from "../scoring/config.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, WEIGHTS, type Flag } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { classRanks, normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
@@ -64,9 +64,12 @@ function round(x: unknown): unknown {
 const RANKING = [
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.",
-  "classRank is the airport's place inside its hub class nationally under these weights (equal scores share a place), out of classSize airports with a score. Scores of different hub classes are not one scale: compare inside a class (topByClass), and use added boardings for size.",
+  "Each airport has a place inside its hub class nationally under these weights (equal scores share a place), out of the airports of that class that have a score. Scores of different hub classes are not one scale: compare inside a class (the best of each class are listed), and use added boardings for size.",
   "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.",
 ];
+
+const COMPUTED_TABLE = "airport_metrics";
+const COMPUTED_CAVEAT = "computed by this project from the FAA boardings, the FAA forecast, T-100 and the on-time data; not a download";
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
@@ -77,7 +80,15 @@ async function sources(data: DataStore, ...tables: [string, string?][]): Promise
   );
   for (const [table, caveat] of tables) {
     const m = meta.find((x) => x.table_name === table);
-    if (m) out.push({ source: m.description, url: m.source_url, dataThrough: toMonth(m.data_through), caveat });
+    if (!m) continue;
+    // A table this project computes has no download of its own: the link stored with it is only one of its inputs, so it is not shown as its source.
+    const computed = table === COMPUTED_TABLE;
+    out.push({
+      source: m.description,
+      url: computed ? undefined : m.source_url,
+      dataThrough: toMonth(m.data_through),
+      caveat: caveat ?? (computed ? COMPUTED_CAVEAT : undefined),
+    });
   }
   return out;
 }
@@ -218,7 +229,11 @@ export const scoreAirports = defineTool({
     "Filter by region, state (2 letters) or airports[] (max 10). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), " +
     "'southeast', 'west coast', 'pacific northwest', or one of four metro areas ('Bay Area', 'New York', 'Washington DC', 'Chicago': their airports); the result says which states or airports were used. " +
     "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity, or every airport when 30 or fewer match (minHub 'L': all large hubs). " +
-    "sortBy: 'enplanements' lists the busiest airports, 'growth2019' the fastest growing since 2019 (past growth), 'addedEnplanements' the largest forecast added boardings to 2035 (a forecast, not past growth); these return the first rows in that order (15 nationwide, 30 with a filter). weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
+    "sortBy: 'enplanements' lists the busiest airports, 'growth2019' the fastest growing since 2019 (past growth), 'addedEnplanements' the largest forecast added boardings to 2035 (a forecast, not past growth); these return the first rows in that order (15 nationwide, 30 with a filter). weights overrides growth/pressure/scale/mix/size as shares of 1 (defaults: " +
+    `${Object.entries(WEIGHTS)
+      .map(([k, x]) => `${k} ${x}`)
+      .join(", ")}; 'growth twice as heavily' is twice its default share): ` +
+    " a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
   schema: z
     .object({
       region: z.string().trim().max(40).optional(),
@@ -327,6 +342,12 @@ export const scoreAirports = defineTool({
       floor === hubRank("N")
         ? "every hub class"
         : `${HUB_NAMES.slice(0, floor + 1).join(" and ")} hubs only${minHub ? "" : " (the default: non-hub airports are left out)"}`;
+    const custom =
+      weights && Object.keys(weights).length
+        ? [
+            `Weights changed by request: ${JSON.stringify(round(w))}. A share asked for is kept as given and the others are scaled to fill the rest; shares that sum to 1 or more are scaled to sum 1 and the others get 0.`,
+          ]
+        : [];
     const forModel = {
       scope: `Showing ${shown.length} of ${lines.length} airports: ${where}, ${classes}.`,
       rows: shown.map(({ confidence, flags, reported, ...l }) => {
@@ -349,13 +370,9 @@ export const scoreAirports = defineTool({
       sortBy,
       minHub: full.minHub,
       weightsPct: Object.fromEntries(Object.entries(w).map(([k, x]) => [k, pct(x)])), // the shares applied: a tool result, so the answer may quote them
+      // with changed weights the defaults go along, so "from 30% to 60%" is two numbers the tool returned
+      ...(custom.length && { defaultWeightsPct: Object.fromEntries(Object.entries(WEIGHTS).map(([k, x]) => [k, pct(x)])) }),
     };
-    const custom =
-      weights && Object.keys(weights).length
-        ? [
-            `Weights changed by request: ${JSON.stringify(round(w))}. A share asked for is kept as given and the others are scaled to fill the rest; shares that sum to 1 or more are scaled to sum 1 and the others get 0.`,
-          ]
-        : [];
     return result(
       forModel,
       full,
@@ -370,7 +387,7 @@ export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
     "Delay and congestion for 1-10 airports over the last 12 months (Oct 2025 - Sep 2026): share of flights 15+ min late, cancellations, taxi-out, " +
-    "NAS delay minutes per arrival, a 0-100 congestion index (large and medium hubs only) with its components, and `context`: hand-made notes (caps, curfews, slots, projects), each marked verified or reported, listed separately. " +
+    "NAS delay minutes per arrival, a congestion index (indexOutOf100: 0-100, large and medium hubs only; peerHubs is how many hubs it was compared with, not its scale) with its components, and `context`: hand-made notes (caps, curfews, slots, projects), each marked verified or reported, listed separately. " +
     "`ties` names airports whose delay rates are too close to rank; `temporaryEvent` appears when a known one-off event (a runway closure) inflates the window. Not for one month.",
   schema: z.object({ airports: codes(10) }).strict(),
   async run({ airports }, { data }) {
@@ -385,14 +402,19 @@ export const getDelayStats = defineTool({
     );
     const ties = delayTies(full, DELAY_TIE_POINTS);
     // tiePoints is data, not only a sentence in the assumptions: the answer may then say "under 0.5 percentage points" and pass the number guard.
+    // The model's copy names the index by its scale: "index 78" next to "peerCount 65" was read as "78 out of 65 hubs".
+    const forModel = full.map(({ congestion: { index, peerCount, ...rest }, ...a }) => ({
+      ...a,
+      congestion: { indexOutOf100: index, peerHubs: peerCount, ...rest },
+    }));
     return result(
-      { airports: round(full), ties, tiePoints: DELAY_TIE_POINTS },
+      { airports: round(forModel), ties, tiePoints: DELAY_TIE_POINTS },
       { airports: full, ties },
       [
         ...BASE,
         `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference. Ties are pairwise: A tied with B and B tied with C does not make A tied with C.`,
         "Delay rate = flights that departed or arrived 15+ minutes late / flights not cancelled. Reporting carriers only; the delay cause cannot separate runway from weather exactly.",
-        "The congestion index is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
+        "The congestion index is a value from 0 to 100 (write it as 'N of 100'), built from percentiles among the large and medium hubs. It is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
         ...notes,
       ],
       await sources(data, ["delay_12m"], ["airport_metrics"]),
@@ -445,7 +467,7 @@ export const getUnmetDemandProxies = defineTool({
   name: "get_unmet_demand_proxies",
   description:
     "Evidence for unmet demand at one airport: gap to its size-class peers since 2019 (an upper bound), load factor and months of 85%+ full planes, " +
-    "flights and seats vs 2019, and arrival delays by month, plus the flags that may explain it. Demand cannot be observed, so this gives a range, never one number.",
+    "flights and seats vs 2019 (percent change), and arrival delays by month, plus the flags that may explain it. Demand cannot be observed, so this gives a range, never one number.",
   schema: z.object({ airport: code }).strict(),
   async run({ airport }, { data }) {
     const notes: string[] = [];

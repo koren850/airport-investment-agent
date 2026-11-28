@@ -55,8 +55,18 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
       log.push(entry);
       const out = await t.run(input, ctx);
       entry.ok = true;
-      const rows = (out as { full?: { rows?: { iata: string }[] } }).full?.rows;
-      if (rows) entry.rows = rows.map((r) => r.iata);
+      const full = (
+        out as {
+          full?: { rows?: { iata: string; hub: string }[]; sortBy?: string; topByClass?: { hub: string; top: { iata: string }[] }[] };
+        }
+      ).full;
+      if (full?.rows) entry.rows = full.rows.map((r) => r.iata);
+      // a score ranking over several hub classes is checked class by class
+      if (full?.rows && full.sortBy === "score" && full.topByClass)
+        entry.classes = full.topByClass.map((c) => ({
+          leader: c.top[0]?.iata,
+          airports: full.rows!.filter((r) => r.hub === c.hub).map((r) => r.iata),
+        }));
       return out;
     },
   };

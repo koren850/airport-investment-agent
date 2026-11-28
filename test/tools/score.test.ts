@@ -256,6 +256,46 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.delay.arrDelayPct).toBeGreaterThan(1); // a percentage (e.g. 21.4), not a fraction
   });
 
+  it("unmet demand: flights and seats vs 2019 are percents, like every other ...Pct field", async () => {
+    const o = (await run(getUnmetDemandProxies, { airport: "SFO" })) as unknown as { supply: Record<string, number> };
+    expect(Object.keys(o.supply)).toEqual([
+      "departuresVs2019Pct",
+      "seatsVs2019Pct",
+      "classMedianDeparturesVs2019Pct",
+      "classMedianSeatsVs2019Pct",
+    ]);
+    expect(o.supply.departuresVs2019Pct).toBe(-11); // 11% fewer departures than in 2019, not -0.11
+    expect(o.supply.seatsVs2019Pct).toBe(-5.2);
+  });
+
+  it("delay stats: the model's copy names the congestion index by its scale, the page keeps `index`", async () => {
+    const o = (await run(getDelayStats, { airports: ["LAX"] })) as unknown as {
+      airports: { congestion: Record<string, unknown> }[];
+      full: { airports: { congestion: { index: number; peerCount: number } }[] };
+      assumptions: string[];
+    };
+    const c = o.airports[0]!.congestion;
+    expect(c).not.toHaveProperty("index");
+    expect(c).not.toHaveProperty("peerCount");
+    expect(c).toMatchObject({ indexOutOf100: o.full.airports[0]!.congestion.index, peerHubs: o.full.airports[0]!.congestion.peerCount });
+    expect(o.assumptions.join(" ")).toContain("'N of 100'");
+  });
+
+  it("assumptions are plain words: no field name of the result", async () => {
+    const o = await run(scoreAirports, { region: "new-england" });
+    expect(o.assumptions.join(" ")).not.toMatch(/classRank|classSize|topByClass|prizeNote|weightsPct/);
+  });
+
+  it("the table this project computes is not given another dataset's link", async () => {
+    const o = (await run(scoreAirports, { region: "new-england" })) as unknown as {
+      sources: { source: string; url?: string; caveat?: string }[];
+    };
+    const computed = o.sources.find((s) => s.source.startsWith("Scoring inputs"))!;
+    expect(computed.url).toBeUndefined();
+    expect(computed.caveat).toContain("computed by this project");
+    expect(o.sources.filter((s) => s.url?.includes("taf.faa.gov"))).toHaveLength(1); // the FAA forecast itself
+  });
+
   it("route mix: the alias note is kept, and an empty destination list is explained", async () => {
     const o = await run(getRouteMix, { airport: "LA" });
     expect(o.assumptions.join(" ")).toContain("I took LA as LAX");

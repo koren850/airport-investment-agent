@@ -10,6 +10,7 @@ export interface ToolRun {
   input: unknown;
   ok: boolean;
   rows?: string[]; // airport codes in the order the tool ranked them
+  classes?: { leader?: string; airports: string[] }[]; // a score ranking that mixes hub classes: each class's airports and its best terminal candidate
 }
 export interface TurnObs {
   reply: string;
@@ -122,6 +123,22 @@ export function rankingOrder(reply: string, rows: string[]): { said: string[]; w
   return { said, want: rows.slice(0, said.length) };
 }
 
+/**
+ * A ranking that mixes hub classes is listed class by class (prompt rule R5), so the order is checked inside each class:
+ * the first airport of a class that the reply's list names must be that class's best candidate. At least two airports must be named.
+ * Returns what is wrong, or undefined.
+ */
+export function classOrderError(reply: string, classes: NonNullable<ToolRun["classes"]>): string | undefined {
+  const items = listItems(reply);
+  const at = (code: string) => items.search(new RegExp(`\\b${code}\\b`));
+  const named = classes.map((c) => c.airports.filter((a) => at(a) >= 0).sort((a, b) => at(a) - at(b)));
+  if (named.flat().length < 2) return "ranking order: fewer than two airports listed";
+  const wrong = classes.flatMap((c, i) =>
+    c.leader && named[i]!.length && named[i]![0] !== c.leader ? [`${named[i]![0]} before ${c.leader}`] : [],
+  );
+  return wrong.length ? `ranking order inside a hub class: ${wrong.join(", ")}` : undefined;
+}
+
 export function gradeCase(c: EvalCase, turns: TurnObs[]): Graded {
   const e = c.expect;
   const last = turns.at(-1) ?? { reply: "", tools: [], unverified: [] };
@@ -165,10 +182,12 @@ export function gradeCase(c: EvalCase, turns: TurnObs[]): Graded {
     else checks.hebrew = true;
   }
   if (e.ranking) {
-    const rows = [...last.tools].reverse().find((t) => t.rows?.length)?.rows;
+    const ranked = [...last.tools].reverse().find((t) => t.rows?.length);
+    const rows = ranked?.rows;
     const { said, want } = rows ? rankingOrder(last.reply, rows) : { said: [], want: [] };
-    if (!rows || said.length < 2 || said.join() !== want.join())
-      fail("ranking", `ranking order: said ${said.join(">") || "none"}, tool ${want.join(">") || "none"}`);
+    const byClass = ranked?.classes && classOrderError(last.reply, ranked.classes);
+    if (ranked?.classes ? byClass : !rows || said.length < 2 || said.join() !== want.join())
+      fail("ranking", byClass || `ranking order: said ${said.join(">") || "none"}, tool ${want.join(">") || "none"}`);
     else checks.ranking = true;
   }
   if (e.window) {

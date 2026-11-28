@@ -168,8 +168,8 @@ const HE_VERDICTS: Record<string, string> = {
 
 // Keyed by the exact text in src/core/tools. When a tool line changes, its key no longer matches and the line is shown in English: stale, never wrong.
 const HE_ASSUMPTIONS: Record<string, string> = {
-  "US airports only, passenger terminals only. Enplanements are boardings, about half of 'total passengers'.":
-    "שדות תעופה בארצות הברית בלבד, טרמינלים לנוסעים בלבד. הנתון הוא נוסעים עולים, כמחצית מ'סך הנוסעים'.",
+  "US airports only, passenger terminals only. The FAA counts boardings (enplanements): passengers getting on a plane. 'Total passengers' counts arrivals too and is about twice the boardings.":
+    "שדות תעופה בארצות הברית בלבד, טרמינלים לנוסעים בלבד. ה-FAA סופר נוסעים עולים (מי שעולה למטוס). 'סך הנוסעים' כולל גם את הנוחתים, והוא בערך כפול ממספר הנוסעים העולים.",
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.":
     "הציון הוא כלי סינון, לא תשואה כספית. בנתונים הציבוריים אין עלויות בנייה, שערים או הכנסות שאינן מחברות תעופה.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.":

@@ -121,7 +121,7 @@ describe("agent loop guards", () => {
 
   it("the last model call of the whole question also offers no tools, even early in a model's own steps", async () => {
     const looping = scripted("a", [toolTurn("lookup_airport", { query: "SFO" })]); // 5 calls, step limit
-    const invents = scripted("b", [textTurn("SFO scores 987.")]); // 1 call, unverified
+    const invents = scripted("b", [new LlmError("empty", "no text")]); // 1 call, fails
     const offered: number[] = [];
     const turns = [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO is San Francisco International.")];
     const third: LlmProvider = {
@@ -335,7 +335,7 @@ describe("guard", () => {
       { message: "hi" },
       (e) => e.type === "guard" && events.push(`blocked=${e.blocked}`),
     );
-    expect(events).toEqual(["blocked=true"]);
+    expect(events).toEqual(["blocked=true", "blocked=true"]); // the answer and its one rewrite
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).not.toContain("31,000,000");
   });

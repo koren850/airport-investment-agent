@@ -8,6 +8,7 @@ const n = (x: unknown) => (typeof x === "number" ? x.toLocaleString("en-US") : "
 
 type Obj = Record<string, any>;
 
+const HUBS: Record<string, string> = { L: "large hub", M: "medium hub", S: "small hub", N: "non-hub" };
 const byScore = (rows: Obj[]) => [...rows].sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
 const LINES: Record<string, (r: Obj) => string[]> = {
@@ -18,14 +19,14 @@ const LINES: Record<string, (r: Obj) => string[]> = {
   score_airports: (r) =>
     (r.sortBy === "score" ? byScore(r.rows ?? []) : (r.rows ?? []))
       .slice(0, 3)
-      .map((a: Obj) => `- ${a.iata}: score ${a.score ?? "n/a"}, ${a.verdict}`),
+      .map((a: Obj) => `- ${a.iata} (${HUBS[a.hub] ?? a.hub}): score ${a.score ?? "n/a"}, ${a.verdict}`),
   get_delay_stats: (r) =>
     (r.airports ?? []).map(
       (a: Obj) => `- ${a.airport}: ${n(a.dep?.del15Pct)}% of departures 15+ minutes late, ${n(a.dep?.cancelPct)}% cancelled (${a.window})`,
     ),
   get_route_mix: (r) => [`- ${r.airport}: ${n(r.sharePct)}% of departures are ${n(r.thresholdMi)}+ miles (${r.year})`],
   calculate: (r) => [`- ${n(r.a)} ${r.op} ${n(r.b)} = ${n(r.result)}`],
-  get_unmet_demand_proxies: (r) => [`- ${r.airport}: load factor ${n(r.fullness?.loadFactorPct)}%, ${r.range}`],
+  get_unmet_demand_proxies: (r) => [`- ${r.airport}: unmet demand ${r.range}; load factor ${n(r.fullness?.loadFactorPct)}%`],
 };
 
 /** At most 8 plain lines, no JSON. */

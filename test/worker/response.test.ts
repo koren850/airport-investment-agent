@@ -41,7 +41,9 @@ describe("buildResponse", () => {
     expect(rows[0]).toHaveProperty("verdict");
     expect(out.assumptions.length).toBeGreaterThan(0);
     expect(out.sources.length).toBeGreaterThan(0);
-    expect(out.sources.every((s) => s.url)).toBe(true);
+    // every downloaded dataset has its link; the table this project computes has none (it used to borrow the FAA forecast's link)
+    expect(out.sources.filter((s) => !s.url).map((s) => s.source)).toEqual([expect.stringContaining("Scoring inputs")]);
+    expect(out.sources.some((s) => s.url?.includes("taf.faa.gov"))).toBe(true);
     expect(out.attempts).toEqual([expect.objectContaining({ model: "scripted:scripted", outcome: "ok" })]);
     expect(out).toMatchObject({ reply: "done", model: "scripted", lang: "en" });
   });

@@ -1,6 +1,15 @@
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
-import { COOLDOWN_MS, LOOKUP_GRACE_MS, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
+import {
+  COOLDOWN_MS,
+  FIRST_CALL_TIMEOUT_MS,
+  LOOKUP_GRACE_MS,
+  MAX_MODEL_CALLS,
+  MAX_STEPS,
+  MAX_TOOL_CALLS_PER_TURN,
+  MODEL_TIMEOUT_MS,
+  REQUEST_TIMEOUT_MS,
+} from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ModelTurn, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
@@ -10,10 +19,12 @@ import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
 import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
+import { answerFromCode } from "./router.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
-// A 5xx gets one retry on the same model; any other failure (a timeout too: the time is better spent on the next model), or a second 5xx, restarts the turn on the next model of the chain.
+// Two things get one more call on the same model: a 5xx (or a stalled call when no other model is left), and an answer the number guard blocked
+// (with a short note naming the numbers). Any other failure, or a second one, restarts the turn on the next model of the chain.
 
 export interface AskDeps {
   providers: LlmProvider[]; // the chain, best first
@@ -74,10 +85,11 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const tried: string[] = []; // one plain line per model that did not answer ("gemini-3.8-flash: rate limit"), for the no-model reply
 
   // A model resting after a 429 is skipped; when all of them rest, the loop skips them all and the fixed reply follows.
-  for (const provider of deps.providers) {
+  const idOf = (p: LlmProvider) => `${p.name}:${p.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
+  for (const [i, provider] of deps.providers.entries()) {
     // A new model needs at least two calls (look up, then answer): with one left it would get no tools and could only answer without data.
     if (run.modelCalls >= MAX_MODEL_CALLS - 1 || now() >= run.deadline) break;
-    const id = `${provider.name}:${provider.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
+    const id = idOf(provider);
     if (isResting(id, now())) {
       onEvent({ type: "skip", provider: provider.name, model: provider.model });
       tried.push(`${provider.model}: resting after a rate limit`);
@@ -100,7 +112,8 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
-      const r = await attempt(provider, messages, specs, run, evidence);
+      const lastModel = !deps.providers.slice(i + 1).some((p) => !isResting(idOf(p), now())); // nobody left to fall back to
+      const r = await attempt(provider, messages, specs, run, evidence, lastModel);
       report("ok");
       return {
         ...r,
@@ -131,7 +144,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   else if (failures.has("step_limit")) reply = fixedReply("stepLimit", lang);
   else {
     reply = noModelReply(lang, tried);
-    const more = await lookupNamedAirports(input.message, run);
+    const more = await answerFromCode(input.message, (name, toolInput, keep) => runByCode(run, name, toolInput, keep));
     if (run.allToolResults.length) reply += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
     if (more) reply += `\n${fixedReply("noModelMore", lang)}`;
   }
@@ -162,53 +175,28 @@ interface Run {
   onEvent: (e: AgentEvent) => void;
 }
 
-// Three capital letters that are words, not airports, in a question ("THE", "USA"); some are real IATA codes of small airports.
-const NOT_AIRPORTS = new Set([
-  "THE",
-  "AND",
-  "FOR",
-  "ALL",
-  "ANY",
-  "NOT",
-  "BUT",
-  "HOW",
-  "WHY",
-  "WHO",
-  "USA",
-  "FAA",
-  "CEO",
-  "SUN",
-  "CAN",
-  "TOP",
-]);
-const NAMED_MAX = 3; // airports shown
-const NAMED_TRIED = 8; // codes looked up at most
-
 /**
- * With no model at all, the code still looks up the airports the question names by code: facts without an explanation.
- * Only an exact code of an airport with an FAA hub class (non-hubs included) counts, and the first 3 are shown. The model calls may have
- * used the whole deadline, so the lookups get a short fixed grace past it (LOOKUP_GRACE_MS) and stop there.
- * Returns true when the question named more airports than it shows.
+ * A tool run by the code itself when no model answered: the input is checked against the schema like a model's, and a result that is kept
+ * is recorded for data mode. The model calls may have used the whole deadline, so these database reads get a short fixed grace past it
+ * (LOOKUP_GRACE_MS) and stop there. Undefined when the tool is missing, refuses the input, fails or runs out of time.
  */
-async function lookupNamedAirports(message: string, run: Run): Promise<boolean> {
-  const lookup = run.tools.get("lookup_airport");
-  const codes = [...new Set(message.match(/\b[A-Z]{3}\b/g) ?? [])].filter((c) => !NOT_AIRPORTS.has(c)).slice(0, NAMED_TRIED);
-  const until = run.deadline + LOOKUP_GRACE_MS;
-  let found = 0;
-  for (const query of lookup ? codes : []) {
-    if (run.now() >= until) break;
-    try {
-      const result = (await withDeadline(lookup!.run({ query }, { data: run.data }), until - run.now())) as {
-        matches?: { iata: string; hub: string | null }[];
-      };
-      const airport = result.matches?.[0];
-      if (airport?.iata !== query || !airport.hub) continue; // an exact code with a hub class only: never a name search
-      if (++found <= NAMED_MAX) run.allToolResults.push({ name: lookup!.name, input: { query }, result });
-    } catch {
-      // not an airport, out of time, or the database failed: nothing to add
+async function runByCode(run: Run, name: string, input: unknown, keep: boolean): Promise<Record<string, unknown> | undefined> {
+  const tool = run.tools.get(name);
+  const parsed = tool?.schema.safeParse(input);
+  const left = run.deadline + LOOKUP_GRACE_MS - run.now();
+  if (!tool || !parsed?.success || left <= 0) return undefined;
+  const t0 = run.now();
+  try {
+    const result = (await withDeadline(tool.run(parsed.data, { data: run.data }), left)) as Record<string, unknown>;
+    if (keep) {
+      run.toolCalls.push({ name, outcome: "ok" });
+      run.onEvent({ type: "tool", name, input, outcome: "ok", ms: run.now() - t0 });
+      run.allToolResults.push({ name, input, result });
     }
+    return result;
+  } catch {
+    return undefined; // not an airport, out of time, or the database failed: nothing to add
   }
-  return found > NAMED_MAX;
 }
 
 // Sent with the last call of an attempt, which gets no tools. Without it a model may still try to call one (seen live), and the attempt is lost.
@@ -226,30 +214,35 @@ interface Evidence {
 }
 
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */
-async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run, evidence: Evidence) {
+async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run, evidence: Evidence, lastModel: boolean) {
   let badTurns = 0; // model turns in this attempt with at least one invalid tool call
-  let retried = false; // a 5xx is often gone a second later: the same model is asked once more, once per attempt
-  for (let steps = 1; steps <= MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS; steps++) {
+  let retried = false; // a 5xx or a stalled call is often gone a second later: the same model is asked once more, once per attempt
+  let corrected = false; // the number guard blocked an answer and the model was asked to rewrite it, once per attempt
+  // The rewrite is one step more than MAX_STEPS when the blocked answer came on the last step.
+  for (let steps = 1; steps <= MAX_STEPS + (corrected ? 1 : 0) && run.modelCalls < MAX_MODEL_CALLS; steps++) {
     if (run.now() >= run.deadline) throw new LlmError("timeout", "the question ran out of time");
     const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
     // The last call we can afford (of this model, or of the whole question) gets no tools: the model can only write text, so it answers from what it has.
     // Asked again for the retry: the retry may be the last call of the whole question.
-    const isLast = () => steps === MAX_STEPS || run.modelCalls === MAX_MODEL_CALLS;
+    const isLast = () => steps >= MAX_STEPS || run.modelCalls === MAX_MODEL_CALLS;
+    const timeoutMs = steps === 1 ? FIRST_CALL_TIMEOUT_MS : MODEL_TIMEOUT_MS; // the first call only picks tools: a slow one is a stalled one
     const call = () =>
       withDeadline(
-        provider.complete(isLast() ? { messages: [...messages, LAST_STEP], tools: [] } : { messages, tools: specs }),
+        provider.complete(isLast() ? { messages: [...messages, LAST_STEP], tools: [], timeoutMs } : { messages, tools: specs, timeoutMs }),
         run.deadline - run.now(),
       );
     let turn: ModelTurn;
     try {
       turn = await call();
     } catch (err) {
-      const transient = err instanceof LlmError && err.kind === "server";
-      if (!transient || retried || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline) throw err;
+      const kind = err instanceof LlmError ? err.kind : undefined;
+      // A timeout is retried only when no other model is left and twice the time it had remains: otherwise the next model, or the data, is the better use of it.
+      const transient = kind === "server" || (kind === "timeout" && lastModel && run.deadline - run.now() >= 2 * timeoutMs);
+      if (!kind || !transient || retried || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline) throw err;
       retried = true;
       run.modelCalls++; // the retry is a model call like any other: it counts against the cap
-      run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: err.kind });
+      run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: kind });
       turn = await call();
     }
     run.usage.inputTokens += turn.usage.inputTokens;
@@ -260,8 +253,15 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     if (!turn.toolCalls.length) {
       const reply = groupDigits(turn.text.trim());
       if (!reply) throw new LlmError("empty", "the model sent no text");
-      guard(reply, provider.name, run, evidence);
-      return { reply, steps, finish: turn.finish };
+      const unverified = guard(reply, provider.name, run, evidence);
+      if (!unverified.length) return { reply, steps, finish: turn.finish };
+      // The model gets one chance to rewrite the answer; a second blocked answer, or no call or time left, fails the model.
+      if (corrected || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline)
+        throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
+      corrected = true;
+      run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: "unverified" });
+      messages.push(turn.message, { role: "user", content: correction(unverified) }); // the note quotes the numbers, but it is not evidence: they stay unverified
+      continue;
     }
     if (isLast()) break; // a tool call although no tools were offered: nothing left to run it with
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
@@ -281,13 +281,16 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
   throw new LlmError("step_limit", `no answer after ${run.modelCalls} model calls`);
 }
 
-/** The number guard: an answer with a number that is not in the tool results fails the model, and ask() moves to the next one. */
-function guard(reply: string, provider: string, run: Run, evidence: Evidence): void {
+/** The number guard: the numbers of an answer that are not in the tool results (as written). Any such number blocks the answer. */
+function guard(reply: string, provider: string, run: Run, evidence: Evidence): string[] {
   const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls);
-  if (ok) return;
-  run.onEvent({ type: "guard", provider, unverified, blocked: true });
-  throw new LlmError("unverified", `numbers not in the tool results: ${unverified.join(", ")}`);
+  if (!ok) run.onEvent({ type: "guard", provider, unverified, blocked: true });
+  return ok ? [] : unverified;
 }
+
+/** What the model is told after a blocked answer. Written by the code, so it is sent as it is; at most 5 numbers are named. */
+const correction = (unverified: string[]): string =>
+  `Your answer contained numbers not in the tool results: ${unverified.slice(0, 5).join(", ")}. Rewrite it using only numbers from the tool results; never give phone numbers or contacts.`;
 
 /** A model call that is still running when the question's time is up counts as a timeout. */
 function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
