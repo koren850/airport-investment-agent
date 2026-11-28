@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { judgeFor, judgeRow } from "./judge.js";
+import { familyOf, judgeFor, judgeRow } from "./judge.js";
 import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
 import { forTag, readCalibration, readResults, summariseAll, summaryLine } from "./summarise.js";
@@ -11,7 +11,7 @@ import { forTag, readCalibration, readResults, summariseAll, summaryLine } from 
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
 // Each model run replaces <out>/<model>.<tag>.json; compare.md is then written from every results file in <out>.
 
-const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; model A has no entry, so it is not throttled
+const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; models A and C have no entry, so it is not throttled
 const FALLBACK_HEADROOM = 1.5;
 
 async function main() {
@@ -29,7 +29,7 @@ async function main() {
     const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
     let judged = rows;
     if (model !== "mock" && !values["no-judge"]) {
-      const judge = judgeFor(model === "b" ? "b" : "a");
+      const judge = judgeFor(familyOf(model));
       judges.add(`${judge.name}:${judge.model} judges ${model}`);
       judged = [];
       for (const r of rows) {

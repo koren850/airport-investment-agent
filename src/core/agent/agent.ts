@@ -74,15 +74,16 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   // A model resting after a 429 is skipped; when all of them rest, the loop skips them all and the fixed reply follows.
   for (const provider of deps.providers) {
     if (run.modelCalls >= MAX_MODEL_CALLS || now() >= run.deadline) break;
-    if (isResting(provider.name, now())) {
-      onEvent({ type: "skip", provider: provider.name });
+    const id = `${provider.name}:${provider.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
+    if (isResting(id, now())) {
+      onEvent({ type: "skip", provider: provider.name, model: provider.model });
       continue;
     }
-    attempts.push(provider.name);
+    attempts.push(id);
     const t0 = now();
     const tokens0 = run.usage.inputTokens + run.usage.outputTokens;
     const report = (outcome: string, detail?: string) =>
-      onEvent({ type: "attempt", provider: provider.name, outcome, detail, ms: now() - t0, tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0 });
+      onEvent({ type: "attempt", provider: provider.name, model: provider.model, outcome, detail, ms: now() - t0, tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0 });
     // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
     const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
@@ -93,7 +94,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     } catch (err) {
       if (!shouldFallback(err)) { report("crash", errorMessage(err)); throw err; } // a bug in our code: the trace still shows it
       failures.add(err.kind);
-      if (err.kind === "rate_limit") rest(provider.name, now(), COOLDOWN_MS);
+      if (err.kind === "rate_limit") rest(id, now(), COOLDOWN_MS);
       report(err.kind, err.message);
     }
   }

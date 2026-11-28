@@ -1,5 +1,5 @@
 import { errorMessage } from "../src/core/errorMessage.js";
-// Risk check before any real work: can both models do a 2-step tool loop through their OpenAI-compatible endpoint?
+// Risk check before any real work: can each model do a 2-step tool loop through their OpenAI-compatible endpoint?
 // Self-contained on purpose (plain fetch, no imports from src), so a failure here is the provider's, not ours.
 // Run: npx tsx --env-file=.env scripts/smoke-tools.ts      Needs GEMINI_API_KEY and GROQ_API_KEY.
 
@@ -8,9 +8,10 @@ interface Model { label: string; url: string; key: string; model: string; effort
 
 const MODELS: Model[] = [
   { label: "A", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", model: "gemini-3.8-flash", effort: "low" },
+  { label: "C", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", model: "gemini-3.5-flash-lite", effort: "low" },
   { label: "B", url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", model: "qwen/qwen3.8-27b", effort: "none", stripReasoning: true },
 ];
-const JUDGE: Model = { label: "judge", url: MODELS[1]!.url, key: "GROQ_API_KEY", model: "openai/gpt-oss-120b", effort: "low", stripReasoning: true };
+const JUDGE: Model = { label: "judge", url: MODELS[2]!.url, key: "GROQ_API_KEY", model: "openai/gpt-oss-120b", effort: "low", stripReasoning: true };
 
 const TOOLS = [{
   type: "function",

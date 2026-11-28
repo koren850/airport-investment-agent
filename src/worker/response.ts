@@ -6,8 +6,8 @@ interface Attempt { model: string; ms: number; tokens: number; outcome: string }
 
 export function buildResponse(message: string, r: AskResult, events: AgentEvent[]) {
   const attempts: Attempt[] = events.flatMap((e) =>
-    e.type === "attempt" ? [{ model: e.provider, ms: e.ms, tokens: e.tokens, outcome: e.outcome }]
-    : e.type === "skip" ? [{ model: e.provider, ms: 0, tokens: 0, outcome: "resting" }]
+    e.type === "attempt" ? [{ model: `${e.provider}:${e.model}`, ms: e.ms, tokens: e.tokens, outcome: e.outcome }]
+    : e.type === "skip" ? [{ model: `${e.provider}:${e.model}`, ms: 0, tokens: 0, outcome: "resting" }]
     : []);
   const results = r.toolResults.map((t) => t.result);
   const assumptions = [...new Set(results.flatMap((x) => (x.assumptions as string[] | undefined) ?? []))];

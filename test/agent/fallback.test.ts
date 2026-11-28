@@ -60,6 +60,17 @@ describe("fallback: 429", () => {
   });
 });
 
+describe("fallback: same provider, two models", () => {
+  it("a 429 on model a does not rest model c of the same provider", async () => {
+    const a = { ...fake("gemini", [rateLimit()]), model: "gemini-3.8-flash" };
+    const c = { ...fake("gemini", [text("c answers")]), model: "gemini-3.5-flash-lite" };
+    const { r, attempts } = await run([a, c]);
+    expect(r.reply).toBe("c answers");
+    expect(attempts).toMatchObject([{ provider: "gemini", model: "gemini-3.8-flash", outcome: "rate_limit" }, { model: "gemini-3.5-flash-lite", outcome: "ok" }]);
+    expect(r.attempts).toEqual(["gemini:gemini-3.8-flash", "gemini:gemini-3.5-flash-lite"]);
+  });
+});
+
 describe("fallback: every model resting", () => {
   it("all resting: no attempt, a skip event per model, the fixed no-model reply", async () => {
     const clock = { t: 1_000_000 };

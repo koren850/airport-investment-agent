@@ -22,8 +22,10 @@ describe("makeProviders", () => {
   });
 
   it("c is judged like a: by Groq gpt-oss, never by a Gemini model", async () => {
-    const { judgeFor } = await import("../../evals/judge.js");
-    expect(judgeFor("a", undefined, keys as NodeJS.ProcessEnv).model).toBe("openai/gpt-oss-120b");
+    const { judgeFor, familyOf } = await import("../../evals/judge.js");
+    expect(judgeFor(familyOf("c"), undefined, keys as NodeJS.ProcessEnv).model).toBe("openai/gpt-oss-120b");
+    expect(familyOf("b")).toBe("b");
+    expect(judgeFor(familyOf("b"), undefined, keys as NodeJS.ProcessEnv).name).toBe("gemini");
   });
 
   it("a missing key is an error that names the key", () => {

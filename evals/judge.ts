@@ -43,6 +43,9 @@ const Reply = z.object({
   accepted_false_premise: Flag,
 });
 
+/** Who wrote the answer for a --model value: b is qwen, every other alias (a, c, a,b...) is Gemini. */
+export const familyOf = (model: string): Family => (model === "b" ? "b" : "a");
+
 /** The judge for an answer written by this family. A person's text goes to gpt-oss, unless `override` says otherwise. */
 export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv = process.env): LlmProvider {
   const gemini = () => makeProviders({ ...env, MODEL_CHAIN: "a" })[0]!;
@@ -99,7 +102,7 @@ export async function judgeRow(judge: LlmProvider, r: EvalRow, waitMs?: number):
 export function loadItems(file: string): JudgeItem[] {
   const j = JSON.parse(readFileSync(file, "utf8"));
   if (Array.isArray(j)) return j;
-  return j.rows.filter((r: { answeredBy?: string }) => r.answeredBy !== "none").map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: r.model === "b" ? "b" : "a", question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
+  return j.rows.filter((r: { answeredBy?: string }) => r.answeredBy !== "none").map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: familyOf(r.model), question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
 }
 
 async function main() {

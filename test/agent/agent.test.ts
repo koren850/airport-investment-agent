@@ -147,7 +147,7 @@ describe("fallback chain", () => {
     const chain = [scripted("first", [new LlmError("rate_limit", "429", 429)]), scripted("second", [textTurn("hello")])];
     const r = await ask(baseDeps(chain), { message: "hi" }, (e) => events.push(e.type));
     expect(r.reply).toBe("hello");
-    expect(r.attempts).toEqual(["first", "second"]);
+    expect(r.attempts).toEqual(["first:first", "second:second"]);
     expect(events.filter((t) => t === "attempt")).toHaveLength(2);
   });
 

@@ -341,7 +341,7 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 - **n = 1 run per case** in the comparison, 8 cases. A gap of one case is noise, not a finding. There is no repeated-run measure of consistency.
 - **The prompt was tuned first on the expected primary model.** The other model was re-run after its own prompt check. This favours the primary a little.
 - The judge is an LLM. Its 0-10 score is only a tie-break. Its two yes/no verdicts (refused, accepted a false premise) do gate.
-- The two candidates are judged by different judges (cross-family), so their judge scores come from different graders and are not strictly comparable.
+- The candidates are judged cross-family: a and c (both Gemini) share the gpt-oss judge, b is judged by Gemini. So b's judge scores come from a different grader than a's and c's and are not strictly comparable.
 - Gemini is the provisional primary. The compare run confirms or reverses the order.
 - Free-tier rate limits shape latency numbers.
 

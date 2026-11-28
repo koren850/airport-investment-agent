@@ -36,7 +36,7 @@ describe("buildResponse", () => {
     expect(out.assumptions.length).toBeGreaterThan(0);
     expect(out.sources.length).toBeGreaterThan(0);
     expect(out.sources.every((s) => s.url)).toBe(true);
-    expect(out.attempts).toEqual([expect.objectContaining({ model: "scripted", outcome: "ok" })]);
+    expect(out.attempts).toEqual([expect.objectContaining({ model: "scripted:scripted", outcome: "ok" })]);
     expect(out).toMatchObject({ reply: "done", model: "scripted", lang: "en" });
   });
 
@@ -48,7 +48,7 @@ describe("buildResponse", () => {
 
 describe("buildSafeResponse", () => {
   it("when ask() throws: the fixed error line in the user's language, with the attempts so far", async () => {
-    const events: AgentEvent[] = [{ type: "attempt", provider: "A", outcome: "server", ms: 5, tokens: 0 }];
+    const events: AgentEvent[] = [{ type: "attempt", provider: "A", model: "A", outcome: "server", ms: 5, tokens: 0 }];
     const he = await buildSafeResponse("שלום", events, async () => { throw new Error("bug"); });
     expect(he.reply).toContain("משהו השתבש");
     expect(he.lang).toBe("he");

@@ -6,6 +6,6 @@ export type AgentEvent =
   | { type: "step"; provider: string; finish: string; usage: Usage; ms: number }
   | { type: "tool"; name: string; input: unknown; outcome: "ok" | "error"; ms: number }
   | { type: "guard"; provider: string; unverified: string[]; blocked: boolean }
-  | { type: "skip"; provider: string } // the model is resting after a 429
+  | { type: "skip"; provider: string; model: string } // the model is resting after a 429
   // One per model tried: how it ended ("ok" or the failure kind), how long it took, how many tokens it used.
-  | { type: "attempt"; provider: string; outcome: string; detail?: string; ms: number; tokens: number };
+  | { type: "attempt"; provider: string; model: string; outcome: string; detail?: string; ms: number; tokens: number };

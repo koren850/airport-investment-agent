@@ -10,7 +10,7 @@ import type { ToolDef } from "../src/core/agent/tools.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
-import { judgeFor, judgeRow } from "./judge.js";
+import { familyOf, judgeFor, judgeRow } from "./judge.js";
 import { isDailyQuota, sleep, waitOn429 } from "./rateLimit.js";
 import { failedChecks } from "./summarise.js";
 import { gradeCase, goldenValue, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
@@ -154,7 +154,7 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
   let j = judge;
   if (!j) {
     try {
-      j = judgeFor(model === "b" ? "b" : "a");
+      j = judgeFor(familyOf(model));
     } catch (err) {
       console.warn(`no judge, so refusal and false-premise cases stay unjudged: ${err instanceof Error ? err.message : err}`);
       return rows;
