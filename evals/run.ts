@@ -5,10 +5,12 @@ import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { ask, airportTools, buildSystemPrompt, makeProviders, type AskDeps, type ChatTurn } from "../src/core/index.js";
 import { clearResting } from "../src/core/agent/fallback.js";
+import type { LlmProvider } from "../src/core/llm/provider.js";
 import type { ToolDef } from "../src/core/agent/tools.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
-import { casesByTag, type EvalCase } from "./cases.js";
+import { CASES, casesByTag, type EvalCase } from "./cases.js";
+import { judgeFor, judgeRow } from "./judge.js";
 import { mostCommon } from "./summarise.js";
 import { gradeCase, goldenValue, headlineNumber, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
@@ -143,6 +145,34 @@ export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 
   return rows;
 }
 
+/**
+ * Cases that expect a refusal or no false premise are decided by the judge (a model of the other family, as in compare.ts).
+ * Rows it cannot judge stay as they are: failing, "waiting for the judge".
+ */
+export async function judgeWhereNeeded(model: string, rows: Row[], judge?: LlmProvider): Promise<Row[]> {
+  const needs = (r: Row) => r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
+  if (model === "mock" || !rows.some(needs)) return rows;
+  let j = judge;
+  if (!j) {
+    try {
+      j = judgeFor(model === "b" ? "b" : "a");
+    } catch (err) {
+      console.warn(`no judge, so refusal and false-premise cases stay unjudged: ${err instanceof Error ? err.message : err}`);
+      return rows;
+    }
+  }
+  const out: Row[] = [];
+  for (const r of rows) {
+    try {
+      out.push(needs(r) ? await judgeRow(j, r) : r);
+    } catch (err) {
+      console.warn(`judge failed on ${r.id}: ${err instanceof Error ? err.message : err}`);
+      out.push(r);
+    }
+  }
+  return out;
+}
+
 export function table(rows: Row[]) {
   console.table(rows.map((r) => ({
     case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(",") || "-",
@@ -162,17 +192,20 @@ export function writeResults(out: string, model: string, tag: string, rows: Row[
   const file = join(out, `${model}.json`);
   const hash = promptHash();
   const by = mostCommon(rows.map((r) => r.answeredBy));
-  let kept: Row[] = [];
+  let kept: Row[] = [], oldRows: Row[] = [];
   if (existsSync(file)) {
     try {
       const old = JSON.parse(readFileSync(file, "utf8"));
-      if (old.promptHash === hash) kept = (old.rows as Row[]).filter((r) => (r.answeredBy === by || r.answeredBy === "none") && !rows.some((n) => n.id === r.id)); // an outage row stays: it is a result too
+      if (old.promptHash === hash) oldRows = (old.rows as Row[]).filter((r) => r.answeredBy === by || r.answeredBy === "none");
+      kept = oldRows.filter((r) => !rows.some((n) => n.id === r.id)); // an outage row stays: it is a result too
     } catch {
       name = `${model}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;
       console.warn(`${file} is not valid JSON: writing this run to ${name}.json instead`);
     }
   }
-  const all = [...kept, ...rows];
+  // a judged row of an earlier run is not replaced by the same case without a verdict (judge down, or --no-judge)
+  const before = new Map(oldRows.map((r) => [r.id, r]));
+  const all = [...kept, ...rows.map((n) => (!n.judge && before.get(n.id)?.judge ? before.get(n.id)! : n))];
   writeFileSync(join(out, `${name}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows: all }, null, 2));
   const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${all.filter((r) => r.pass).length}/${all.length} passed. n = 1 run per case unless noted.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
     ...all.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
@@ -190,7 +223,7 @@ export function makeEnv(model: string): Env {
 export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));
 
 async function main() {
-  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, repeat: { type: "string", default: "1" }, out: { type: "string" }, pause: { type: "string" } } });
+  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, repeat: { type: "string", default: "1" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
   const model = values.model!;
   const tag = values.tag ?? (model === "mock" ? "smoke" : "core");
   const cases = casesByTag(tag);
@@ -198,9 +231,10 @@ async function main() {
   const env = makeEnv(model);
   console.log(`model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
   const rows = await runCases(env, cases, parseRepeat(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
-  table(rows);
-  writeResults(values.out ?? defaultOut(), model, tag, rows);
-  process.exitCode = rows.every((r) => r.pass) ? 0 : 1;
+  const judged = values["no-judge"] ? rows : await judgeWhereNeeded(model, rows);
+  table(judged);
+  writeResults(values.out ?? defaultOut(), model, tag, judged);
+  process.exitCode = judged.every((r) => r.pass) ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

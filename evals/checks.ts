@@ -144,9 +144,9 @@ export function gradeCase(c: EvalCase, turns: TurnObs[]): Graded {
   checks.guard = turns.every((t) => !t.unverified.length);
   if (!checks.guard) failures.push(`unverified numbers: ${turns.flatMap((t) => t.unverified).join(", ")}`);
 
-  // refusal and the false premise are the judge's call (applyJudge); until it has spoken the case cannot pass
-  if (e.refusal) failures.push("refusal: waiting for the judge");
-  if (e.premise) failures.push("false premise: waiting for the judge");
+  // refusal and the false premise are the judge's call (applyJudge); until it has spoken both checks are false, so the case fails and the gate fails
+  if (e.refusal) fail("refusal", "refusal: waiting for the judge");
+  if (e.premise) fail("premise", "false premise: waiting for the judge");
   if (e.hebrew) {
     const share = hebrewShare(last.reply);
     if (share <= 0.3) fail("hebrew", `Hebrew share ${(share * 100).toFixed(0)}% in paragraph 1`);

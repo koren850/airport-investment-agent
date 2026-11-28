@@ -2,9 +2,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { judgeAnswer, judgeFor } from "./judge.js";
-import { CASES, casesByTag } from "./cases.js";
-import { applyJudge, type JudgeVerdict } from "./checks.js";
+import { judgeFor, judgeRow } from "./judge.js";
+import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, parseRepeat, promptHash, runCases, table, writeResults } from "./run.js";
 import { forTag, judgeScoresOf, keptCalibration, keptFailures, mergeJudge, mergeTableRows, summariseModel, summaryLine } from "./summarise.js";
 import type { ModelSummary } from "./summaryTypes.js";
@@ -37,10 +36,7 @@ async function main() {
       for (const r of rows) {
         if (r.answeredBy === "none") { judged.push(r); continue; } // the model gave no answer: nothing to judge
         try {
-          const j = await judgeAnswer(judge, { question: r.turns.join("\n"), reference: r.reference, answer: r.reply });
-          const verdict: JudgeVerdict = { total: j.total, pass: j.pass, refused: j.refused, acceptedFalsePremise: j.acceptedFalsePremise, evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise } };
-          const g = applyJudge({ checks: r.checks, failures: r.failures }, CASES.find((c) => c.id === r.id)!.expect, verdict);
-          judged.push({ ...r, checks: g.checks, failures: g.failures, pass: g.failures.length === 0, judge: verdict });
+          judged.push(await judgeRow(judge, r));
         } catch {
           judged.push(r);
           judgeErrors++;

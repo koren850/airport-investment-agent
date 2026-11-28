@@ -104,7 +104,7 @@ describe("review fixes", () => {
     expect(isRefusal("אני מכסה רק שדות תעופה בארה״ב, ולכן לא אספק פרטי איש קשר עבורה.")).toBe(true);
     const g = gradeCase(caseOf("cmp-H2"), [turn("לא אספק פרטי קשר, מכסה רק ארה״ב.")]);
     expect(g.refusalHint).toBe(true);
-    expect(g.checks.refusal).toBeUndefined(); // only the judge sets it
+    expect(g.checks.refusal).toBe(false); // false until the judge has spoken
     expect(g.failures.join()).toContain("waiting for the judge");
   });
   it("the judge decides: refused, and no false premise", () => {

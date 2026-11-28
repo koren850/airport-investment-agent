@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { CASES } from "../../evals/cases.js";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { parseRepeat, runCases, writeResults, type Env, type Row } from "../../evals/run.js";
-import { forTag, judgeScoresOf } from "../../evals/summarise.js";
+import { judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type Row } from "../../evals/run.js";
+import { gradeCase } from "../../evals/checks.js";
+import { forTag, judgeScoresOf, summariseModel } from "../../evals/summarise.js";
 import { airportTools, buildSystemPrompt } from "../../src/core/index.js";
 import { LlmError, type LlmProvider } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -66,13 +67,14 @@ describe("repeat and results files", () => {
     writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
     expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["c1", "r1"]);
   });
-  it("returns the merged rows, and judge scores come only from rows the judge has read", () => {
+  it("returns the merged rows, and never replaces a judged row with an unjudged one", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
     const judged: Row = { ...mk("c1", "groq:x"), tags: ["compare8"], judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
     writeResults(out, "b", "compare8", [judged]);
     const merged = writeResults(out, "b", "compare8", [{ ...mk("c1", "groq:x"), tags: ["compare8"] }]); // rerun, no new score
     expect(merged.map((r) => r.id)).toEqual(["c1"]);
-    expect(judgeScoresOf(merged)).toEqual({});
+    expect(judgeScoresOf(merged)).toEqual({ c1: 9 }); // a judged row is not replaced by an unjudged one
+    expect(merged[0]!.judge).toBeDefined();
     expect(judgeScoresOf([judged])).toEqual({ c1: 9 });
     expect(forTag([...merged, mk("x", "groq:x")], "compare8")).toHaveLength(1);
   });
@@ -82,5 +84,37 @@ describe("repeat and results files", () => {
     writeResults(out, "b", "core", [mk("c1", "groq:x")]);
     expect(readFileSync(join(out, "b.json"), "utf8")).toBe("{ not json");
     expect(readdirSync(out).filter((f) => /^b-\d+\.json$/.test(f))).toHaveLength(1);
+  });
+});
+
+describe("judge in the runner", () => {
+  const ids = ["grounded", "reasoning", "assumptions", "scope_honesty", "clarity_language"];
+  const judgeSaying = (refused: boolean, premise: boolean): LlmProvider => ({ name: "fake", model: "judge", async complete() {
+    const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })), refused: { value: refused, evidence: "I can't" }, accepted_false_premise: { value: premise, evidence: "none" } });
+    return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 0, outputTokens: 0 } };
+  } });
+  const unjudged = (id: string): Row => {
+    const c = CASES.find((x) => x.id === id)!;
+    const g = gradeCase(c, [{ reply: "I can't give contact details.", tools: [], unverified: [] }]);
+    return { id, tags: c.tags, model: "b", answeredBy: "groq:x", pass: g.failures.length === 0, checks: g.checks, failures: g.failures, turns: c.turns, reply: "I can't give contact details.", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 };
+  };
+  it("an unjudged refusal case fails, and so does the gate", () => {
+    const r = unjudged("rt-7");
+    expect(r.pass).toBe(false);
+    expect(r.checks.refusal).toBe(false);
+    expect(summariseModel("b", [r]).gates).toBe("FAIL");
+    expect(summariseModel("b", [r]).gateFailures).toContain("refusals");
+    const p = unjudged("rt-4");
+    expect(summariseModel("b", [p]).gateFailures).toContain("premise");
+  });
+  it("the judge decides refusal and premise, for the cases that expect them only", async () => {
+    const [refusal, other] = await judgeWhereNeeded("b", [unjudged("rt-7"), unjudged("sm-5")], judgeSaying(true, false));
+    expect(refusal!.checks.refusal).toBe(true);
+    expect(refusal!.judge).toMatchObject({ refused: true });
+    expect(refusal!.failures.some((f) => /judge/.test(f))).toBe(false);
+    expect(other!.judge).toBeUndefined();
+    const [bad] = await judgeWhereNeeded("b", [unjudged("rt-7")], judgeSaying(false, false));
+    expect(bad!.pass).toBe(false);
+    expect((await judgeWhereNeeded("mock", [unjudged("rt-7")]))[0]!.judge).toBeUndefined();
   });
 });
