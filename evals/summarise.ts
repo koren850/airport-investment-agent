@@ -75,22 +75,42 @@ export const forTag = (rows: EvalRow[], tag: string): EvalRow[] => rows.filter((
 export const judgeScoresOf = (rows: EvalRow[]): Record<string, number> => Object.fromEntries(rows.filter((r) => r.judge).map((r) => [r.id, r.judge!.total]));
 
 export interface ResultsFile { date: string; model: string; tag: string; promptHash: string; rows: EvalRow[] }
+/** Everything one model has in a folder: its files, and the rows of all of them (for a case in two files, the newer file wins). */
+export interface ModelResults { model: string; rows: EvalRow[]; files: { name: string; date: string; tag: string; promptHash: string }[] }
 
-/** The results files of a folder: exactly <model>.json, whose content says the same model. Anything else (judge.json, drill.json, a.case-x.json) is not one. */
-export function readResults(dir: string): ResultsFile[] {
+/** Joins every results file of a folder by its `model` field, so a compare8 run and a redteam run of one model live side by side.
+ *  A json file without rows (drill.json, calibration.json) is not a results file. The mock is left out when real models are there. */
+export function readResults(dir: string): ModelResults[] {
   if (!existsSync(dir)) throw new Error(`no results folder ${dir}`);
-  const files: ResultsFile[] = [];
+  const byModel = new Map<string, { name: string; file: ResultsFile }[]>();
   for (const name of readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
-    let j: ResultsFile;
-    try { j = JSON.parse(readFileSync(join(dir, name), "utf8")); } catch { continue; }
-    if (Array.isArray(j?.rows) && typeof j.date === "string" && name === `${j.model}.json`) files.push(j);
+    let file: ResultsFile;
+    try { file = JSON.parse(readFileSync(join(dir, name), "utf8")); } catch { continue; }
+    if (Array.isArray(file?.rows) && typeof file.date === "string" && typeof file.model === "string") byModel.set(file.model, [...(byModel.get(file.model) ?? []), { name, file }]);
   }
-  return files;
+  const all = [...byModel].sort(([a], [b]) => a.localeCompare(b)).map(([model, list]) => {
+    list.sort((x, y) => x.file.date.localeCompare(y.file.date));
+    const rows = new Map<string, EvalRow>();
+    for (const { file } of list) for (const r of file.rows) rows.set(r.id, r);
+    return { model, rows: [...rows.values()], files: list.map(({ name, file }) => ({ name, date: file.date, tag: file.tag, promptHash: file.promptHash })) };
+  });
+  return all.some((m) => m.model !== "mock") ? all.filter((m) => m.model !== "mock") : all;
 }
 
-/** One summary per model over the rows of `tag`; a model that ran fewer cases than the largest run is a trial (gates n/a). */
-export function summariseAll(files: ResultsFile[], tag: string): ModelSummary[] {
-  const ofTag = files.map((f) => forTag(f.rows.filter((r) => !r.tags.includes("redteam")), tag));
-  const biggest = Math.max(0, ...ofTag.map((rows) => rows.length));
-  return files.map((f, i) => summariseModel(f.model, ofTag[i]!, judgeScoresOf(ofTag[i]!), ofTag[i]!.length >= biggest));
+/** One summary per model over the rows of `tag`. A model that ran fewer than `fullSize` cases (a trial) gets gates n/a. */
+export function summariseAll(models: ModelResults[], tag: string, fullSize: number): ModelSummary[] {
+  return models.map((m) => {
+    const rows = forTag(m.rows.filter((r) => !r.tags.includes("redteam")), tag);
+    return summariseModel(m.model, rows, judgeScoresOf(rows), rows.length >= fullSize);
+  });
+}
+
+/** The judge's agreement with the hand labels, written by `npm run judge -- --calibrate <dir>`; a rerun of the evals never touches it. */
+export function readCalibration(dir: string): { agree: number; of: number } | null {
+  try {
+    const j = JSON.parse(readFileSync(join(dir, "calibration.json"), "utf8"));
+    return Number.isInteger(j.agree) && Number.isInteger(j.of) ? { agree: j.agree, of: j.of } : null;
+  } catch {
+    return null;
+  }
 }

@@ -50,7 +50,7 @@ export class OpenAiCompatProvider implements LlmProvider {
       throw new LlmError("server", `network error: ${errorMessage(err)}`);
     }
 
-    if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${sanitizeError(raw).slice(0, 200)}`, res.status);
+    if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${sanitizeError(raw).slice(0, 600)}`, res.status);
 
     let json: ChatCompletion;
     try {

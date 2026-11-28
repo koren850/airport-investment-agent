@@ -59,7 +59,7 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 - Numbers in the user's message and in the tool arguments are trusted: they may come back in the answer.
 - Whole numbers up to 12 are not checked ("top 3", "12 months").
 - Reference numbers pass as plain numbers (not with a %): 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500, 3,000.
-- A 1-3 capital prefix before 1-4 plain digits counts as a code (A320, T-100). After USD, EUR, GBP, FY or CY, or with a comma or decimal ("USD4,500,000", "LAX-5,612,088"), it is a number and is checked.
+- A 1-3 capital prefix before 1-4 plain digits counts as a code (A320, T-100). After USD, EUR, GBP, ILS, NIS, JPY, CAD, AUD, CHF, FY or CY, or with a comma or decimal ("USD4,500,000", "LAX-5,612,088"), it is a number and is checked.
 - Digits that are not 0-9 after NFKC (Arabic-Indic, Devanagari) are not read: the answer is flagged with them as written.
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
 - A fraction like 0.97 also passes as 97%.
@@ -69,12 +69,15 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`).
 
 ```bash
-npm run compare                       # both candidates + judge: <out>/a.json, b.json, compare.md
+npm run compare                       # both candidates + judge: <out>/a.compare8.json, b.compare8.json, compare.md
+npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (trial)
+npm run eval -- --model a --tag redteam --out <out>   # <out>/a.redteam.json, next to the compare8 file
 npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cmp-A1.json
+npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand labels -> <out>/calibration.json
 npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
 
-Each run replaces its own `<model>.json` (and `.md`) in its `--out` folder; nothing is merged with an earlier run. A `--case` run has a file of its own, so it never replaces a full run. A different `--tag` replaces the same file, so give it another `--out` to keep both. `compare.md` is written from every `<model>.json` in the folder.
+Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 
 ## Data
 

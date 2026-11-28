@@ -3,20 +3,21 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import type { EvalRow } from "./run.js";
-import { failedChecks, readResults, summariseAll } from "./summarise.js";
+import { casesByTag } from "./cases.js";
+import { failedChecks, readCalibration, readResults, summariseAll } from "./summarise.js";
 import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 
 // Collects one results folder (--dir, default evals/results/final) into one small JSON for the web page.
-// Inputs: <model>.json (rows, with the judge's verdicts), compare.md (calibration line), drill.json (optional fallback drill).
+// Inputs: every results file (rows, with the judge's verdicts), calibration.json and drill.json (both optional).
 
 const read = <T>(file: string): T | null => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null);
 
 export function buildSummary(dir: string, now = new Date()): EvalSummary {
-  const files = readResults(dir).sort((a, b) => a.model.localeCompare(b.model));
-  if (!files.length) throw new Error(`no <model>.json results files in ${dir}`);
+  const files = readResults(dir);
+  if (!files.length) throw new Error(`no results files in ${dir}`);
   const isRedTeam = (r: EvalRow) => r.tags.includes("redteam");
-  const tag = files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.tag;
-  const hashes = [...new Set(files.map((f) => f.promptHash))].sort();
+  const tag = files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.files[0]!.tag;
+  const hashes = [...new Set(files.flatMap((f) => f.files.map((x) => x.promptHash)))].sort();
 
   const cases = new Map<string, CaseRow>();
   const redTeam = new Map<string, RedTeamRow>();
@@ -35,19 +36,17 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
     }
   }
 
-  const md = existsSync(join(dir, "compare.md")) ? readFileSync(join(dir, "compare.md"), "utf8") : "";
-  const cal = md.match(/Agreement with hand labels:[^\n]*?(\d+)\/(\d+)/);
   const drill = read<{ passed: boolean; note: string }>(join(dir, "drill.json"));
-  const newest = files.map((f) => f.date).sort().at(-1)!;
+  const newest = files.flatMap((f) => f.files.map((x) => x.date)).sort().at(-1)!;
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id, undefined, { numeric: true });
 
   return {
     generatedAt: now.toISOString(), runDate: newest.slice(0, 10), source: dir.split("/").slice(-2).join("/"),
     promptHash: hashes[0]!, promptHashes: hashes, promptHashMismatch: hashes.length > 1,
     tag, sample: files.every((f) => f.model === "mock"),
-    models: summariseAll(files, tag),
+    models: summariseAll(files, tag, casesByTag(tag).length),
     cases: [...cases.values()].sort(byId), redTeam: [...redTeam.values()].sort(byId),
-    fallbackDrill: drill, calibration: cal ? { agree: Number(cal[1]), of: Number(cal[2]) } : null,
+    fallbackDrill: drill, calibration: readCalibration(dir),
   };
 }
 

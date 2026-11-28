@@ -181,8 +181,8 @@ export function table(rows: EvalRow[]) {
   console.log(`\n${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
 
-/** Writes <out>/<stem>.json and .md, replacing what was there: a run owns its file. */
-export function writeResults(out: string, model: string, tag: string, rows: EvalRow[], stem = model): void {
+/** Writes <out>/<stem>.json and .md, replacing what was there: a run owns its file (one per model and tag). */
+export function writeResults(out: string, model: string, tag: string, rows: EvalRow[], stem = `${model}.${tag}`): void {
   mkdirSync(out, { recursive: true });
   const hash = promptHash();
   writeFileSync(join(out, `${stem}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows }, null, 2));
@@ -211,7 +211,7 @@ async function main() {
   const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
   const judged = values["no-judge"] ? rows : await judgeWhereNeeded(model, rows);
   table(judged);
-  writeResults(values.out ?? defaultOut(), model, tag, judged, values.case ? `${model}.case-${values.case}` : model); // a --case run has a file of its own: it never replaces a full run
+  writeResults(values.out ?? defaultOut(), model, tag, judged, values.case ? `${model}.case-${values.case}` : undefined); // a --case run has a file of its own: it never replaces a full run
   process.exitCode = judged.every((r) => r.pass) ? 0 : 1;
 }
 

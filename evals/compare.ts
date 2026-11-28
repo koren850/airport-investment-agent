@@ -5,11 +5,11 @@ import { pathToFileURL } from "node:url";
 import { judgeFor, judgeRow } from "./judge.js";
 import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
-import { forTag, readResults, summariseAll, summaryLine } from "./summarise.js";
+import { forTag, readCalibration, readResults, summariseAll, summaryLine } from "./summarise.js";
 
 // Runs the compare8 cases on both candidates (B first: it is the slowest) and writes compare.md.
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
-// Each model run replaces <out>/<model>.json; compare.md is then written from every <model>.json in <out>.
+// Each model run replaces <out>/<model>.<tag>.json; compare.md is then written from every results file in <out>.
 
 const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; model A has no entry, so it is not throttled
 const FALLBACK_HEADROOM = 1.5;
@@ -47,17 +47,21 @@ async function main() {
   }
 
   const files = readResults(out);
-  const summaries = summariseAll(files, values.tag!);
+  const summaries = summariseAll(files, values.tag!, all.length);
   const failedLines = files.flatMap((f) => forTag(f.rows, values.tag!).filter((r) => !r.pass).map((r) => `${f.model} ${r.id}: ${r.failures.join("; ")}`));
   const eligible = summaries.filter((s) => s.model in FREE_TPM).map((s) => `${s.model}: ${s.tokensPerQuestion} tokens per question against a ceiling of ${Math.floor(FREE_TPM[s.model]! / FALLBACK_HEADROOM)} (free TPM ${FREE_TPM[s.model]} / ${FALLBACK_HEADROOM}) - ${s.tokensPerQuestion <= FREE_TPM[s.model]! / FALLBACK_HEADROOM ? "eligible as fallback" : "NOT eligible as fallback"}`);
-  const mdFile = join(out, "compare.md");
+  const mdFile = join(out, "compare.md"), cal = readCalibration(out);
+  const used = files.flatMap((f) => f.files);
+  const hashes = new Set(used.map((f) => f.promptHash));
   const md = [
     "| Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |",
     "|---|---|---|---|---|---|---|---|---|---|---|",
     ...summaries.map(summaryLine), "",
-    `- Date: ${new Date().toLocaleDateString("sv")}. Case set: ${values.tag} (${all.length} cases${values.trial ? ", trial: 2 on B" : ""}). Prompt hash: ${promptHash()}.`,
+    `- Date: ${new Date().toLocaleDateString("sv")}. Case set: ${values.tag} (${all.length} cases${values.trial ? ", trial: 2 on B" : ""}).`,
+    `- Files: ${used.map((f) => `${f.name} (tag ${f.tag}, ${f.date.slice(0, 16)}Z, prompt ${f.promptHash})`).join("; ")}.`,
+    ...(hashes.size > 1 ? [`- WARNING: these files ran different prompts (${[...hashes].join(", ")}): not like for like.`] : []),
     `- Judges: ${[...judges].join("; ") || "none run"}. Judge errors: ${judgeErrors}.`,
-    "- Agreement with hand labels: run `npm run judge -- --in evals/calibration.json` and write x/6 here.",
+    cal ? `- Agreement with hand labels: ${cal.agree}/${cal.of}.` : "- Agreement with hand labels: not run yet (`npm run judge -- --in evals/calibration.json --calibrate <out>`).",
     `- Fallback eligibility: ${eligible.join("; ") || "not measured (needs a model with a known free TPM)"}.`,
     "- n = 1 run per case. A gap of one case is noise.",
     ...(failedLines.length ? ["- Failed cases:", ...failedLines.map((l) => `  - ${l}`)] : []),

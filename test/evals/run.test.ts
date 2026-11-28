@@ -80,6 +80,9 @@ describe("runner and results files", () => {
     expect(rows[0]).toMatchObject({ id: "cmp-F2", answeredBy: "none", pass: false });
     expect(rows[0]!.modelFailures![0]).toContain("tokens per day");
     expect(isDailyQuota("rate_limit: HTTP 429 tokens per minute (TPM): Limit 8000")).toBe(false);
+    // Gemini: RESOURCE_EXHAUSTED, the day in the quotaId
+    expect(isDailyQuota('rate_limit: HTTP 429 {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}')).toBe(true);
+    expect(isDailyQuota('rate_limit: HTTP 429 {"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]}]}}')).toBe(false);
   });
 
   const mk = (id: string, answeredBy: string): EvalRow => ({ id, tags: [], model: "b", answeredBy, pass: true, checks: {}, failures: [], turns: ["q"], reply: "r", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 });
@@ -89,18 +92,18 @@ describe("runner and results files", () => {
     const judged: EvalRow = { ...mk("c1", "groq:x"), judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
     writeResults(out, "b", "core", [judged, mk("c2", "groq:x")]);
     writeResults(out, "b", "core", [{ ...mk("c1", "groq:x"), pass: false, failures: ["bad"] }]); // fresh failure, no verdict
-    const rows = JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows as EvalRow[];
+    const rows = JSON.parse(readFileSync(join(out, "b.core.json"), "utf8")).rows as EvalRow[];
     expect(rows.map((r) => [r.id, r.pass, r.judge])).toEqual([["c1", false, undefined]]);
     writeResults(out, "b", "core", [mk("c1", "none")]); // outage: the file says so, nothing old is kept
-    expect(idsIn(join(out, "b.json"))).toEqual(["c1"]);
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows[0].answeredBy).toBe("none");
+    expect(idsIn(join(out, "b.core.json"))).toEqual(["c1"]);
+    expect(JSON.parse(readFileSync(join(out, "b.core.json"), "utf8")).rows[0].answeredBy).toBe("none");
   });
   it("a --case run has its own file and leaves the full run alone", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
     writeResults(out, "b", "core", [mk("c1", "groq:x"), mk("c2", "groq:x")]);
     writeResults(out, "b", "case c2", [mk("c2", "groq:y")], "b.case-c2");
-    expect(idsIn(join(out, "b.json"))).toEqual(["c1", "c2"]);
-    expect(readdirSync(out).sort()).toEqual(["b.case-c2.json", "b.case-c2.md", "b.json", "b.md"]);
+    expect(idsIn(join(out, "b.core.json"))).toEqual(["c1", "c2"]);
+    expect(readdirSync(out).sort()).toEqual(["b.case-c2.json", "b.case-c2.md", "b.core.json", "b.core.md"]);
   });
 });
 

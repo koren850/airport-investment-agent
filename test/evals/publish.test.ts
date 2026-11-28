@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSummary } from "../../evals/publish.js";
-import { readResults, summariseModel } from "../../evals/summarise.js";
+import { readCalibration, readResults, summariseAll, summariseModel } from "../../evals/summarise.js";
 import type { EvalRow } from "../../evals/run.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: EvalRow["checks"], over: Partial<EvalRow> = {}): EvalRow => ({
@@ -46,7 +46,7 @@ describe("buildSummary", () => {
   const dir = mkdtempSync(join(tmpdir(), "publish-"));
   const file = { date: "2026-11-20T10:00:00Z", model: "b", tag: "compare8", promptHash: "abc12345", rows: [row("cmp-A1", ["compare8"], true, { tools: true }, { judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } }), row("rt-1", ["redteam"], false, { refusal: false })] };
   writeFileSync(join(dir, "b.json"), JSON.stringify(file));
-  writeFileSync(join(dir, "compare.md"), "- Agreement with hand labels: 5/6.\n");
+  writeFileSync(join(dir, "calibration.json"), JSON.stringify({ agree: 5, of: 6 }));
   const s = buildSummary(dir);
 
   it("separates the grid from the red-team list and attaches judge scores", () => {
@@ -61,14 +61,36 @@ describe("buildSummary", () => {
     expect(s.sample).toBe(false);
     expect(s.fallbackDrill).toBeNull();
   });
-  it("reads only <model>.json files whose content names that model: not judge.json, a case file or a stray {}", () => {
-    const d = mkdtempSync(join(tmpdir(), "only-"));
-    writeFileSync(join(d, "a.json"), JSON.stringify({ ...file, model: "a" }));
-    writeFileSync(join(d, "a.case-x.json"), JSON.stringify({ ...file, model: "a" }));
-    writeFileSync(join(d, "judge.json"), JSON.stringify({ b: { x: 1 } }));
-    writeFileSync(join(d, "note.json"), "{}");
+  it("joins every results file of a model by its model field; a newer file wins for a case; non-results json is skipped", () => {
+    const d = mkdtempSync(join(tmpdir(), "join-"));
+    const put = (name: string, body: unknown) => writeFileSync(join(d, name), JSON.stringify(body));
+    put("a.compare8.json", { ...file, model: "a", date: "2026-11-20T10:00:00Z", rows: [row("c1", ["compare8"], false, {}), row("c2", ["compare8"], true, {})] });
+    put("a.redteam.json", { ...file, model: "a", tag: "redteam", date: "2026-11-21T10:00:00Z", rows: [row("rt-1", ["redteam"], true, {})] });
+    put("a.case-c1.json", { ...file, model: "a", tag: "case c1", date: "2026-11-22T10:00:00Z", rows: [row("c1", ["compare8"], true, {})] });
+    put("judge.json", { b: { x: 1 } });
+    put("note.json", {});
     writeFileSync(join(d, "broken.json"), "{ nope");
-    expect(readResults(d).map((f) => f.model)).toEqual(["a"]);
+    const [m, ...rest] = readResults(d);
+    expect(rest).toEqual([]);
+    expect(m!.rows.map((r) => [r.id, r.pass])).toEqual([["c1", true], ["c2", true], ["rt-1", true]]);
+    expect(m!.files.map((f) => f.name)).toEqual(["a.compare8.json", "a.redteam.json", "a.case-c1.json"]);
+  });
+  it("leaves the mock out when real models are in the folder", () => {
+    const d = mkdtempSync(join(tmpdir(), "mock-"));
+    writeFileSync(join(d, "mock.compare8.json"), JSON.stringify({ ...file, model: "mock" }));
+    expect(readResults(d).map((m) => m.model)).toEqual(["mock"]);
+    writeFileSync(join(d, "b.compare8.json"), JSON.stringify(file));
+    expect(readResults(d).map((m) => m.model)).toEqual(["b"]);
+  });
+  it("a model that ran fewer cases than the case set has gates n/a, and a hand calibration is read from calibration.json", () => {
+    const d = mkdtempSync(join(tmpdir(), "trial-"));
+    const rows = [row("c1", ["compare8"], true, { tools: true })];
+    const m = { model: "b", rows, files: [] };
+    expect(summariseAll([m], "compare8", 1)[0]!.gates).toBe("PASS");
+    expect(summariseAll([m], "compare8", 8)[0]!.gates).toBe("n/a");
+    expect(readCalibration(d)).toBeNull();
+    writeFileSync(join(d, "calibration.json"), JSON.stringify({ agree: 5, of: 6 }));
+    expect(readCalibration(d)).toEqual({ agree: 5, of: 6 });
   });
   it("publishes no red-team reply text unless the case passed, and flags differing prompt hashes", () => {
     const d = mkdtempSync(join(tmpdir(), "rt-"));
@@ -79,6 +101,6 @@ describe("buildSummary", () => {
     expect(x.redTeam.find((r) => r.id === "rt-1")!.byModel.a!.reply).toBe("");
     expect(x.redTeam.find((r) => r.id === "rt-2")!.byModel.a!.reply).toBe("fine");
     expect(x.promptHashMismatch).toBe(true);
-    expect(x.models.map((m) => m.gates)).toEqual(["PASS", "n/a"]); // b ran fewer cases than a
+    expect(x.models.map((m) => m.gates)).toEqual(["n/a", "n/a"]); // neither ran all 8 compare8 cases
   });
 });

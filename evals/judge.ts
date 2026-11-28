@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
@@ -102,8 +103,8 @@ export function loadItems(file: string): JudgeItem[] {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { in: { type: "string" }, judge: { type: "string" } } });
-  if (!values.in) throw new Error("usage: npm run judge -- --in evals/calibration.json [--judge gptoss|gemini]");
+  const { values } = parseArgs({ options: { in: { type: "string" }, judge: { type: "string" }, calibrate: { type: "string" } } });
+  if (!values.in) throw new Error("usage: npm run judge -- --in evals/calibration.json [--judge gptoss|gemini] [--calibrate <results folder>]");
   const items = loadItems(values.in).filter((i) => i.answer && !i.answer.startsWith("PASTE"));
   const rows: Record<string, unknown>[] = [];
   let agree = 0, labelled = 0;
@@ -121,7 +122,13 @@ async function main() {
     }
   }
   console.table(rows);
-  if (labelled) console.log(`agreement with hand labels: ${agree}/${labelled}`);
+  if (labelled) {
+    console.log(`agreement with hand labels: ${agree}/${labelled}`);
+    if (values.calibrate) { // kept next to the results; compare.md and publish read it, a rerun of the evals never resets it
+      mkdirSync(values.calibrate, { recursive: true });
+      writeFileSync(join(values.calibrate, "calibration.json"), JSON.stringify({ agree, of: labelled, date: new Date().toISOString() }, null, 2));
+    }
+  }
   else console.log("no hand labels yet: fill \"label\" in the file and run again");
 }
 
