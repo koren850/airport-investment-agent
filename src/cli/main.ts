@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { airportTools, buildSystemPrompt, makeProviders } from "../core/index.js";
 import { askCommand } from "./commands/ask.js";
 import { toolCommand } from "./commands/tool.js";
+import { withFault } from "./fault.js";
 import { nodeStore } from "./nodeStore.js";
 
 // The Node command line. This is the only place that reads the environment or the disk.
@@ -17,7 +18,7 @@ const tools = airportTools();
 
 try {
   if (command === "ask" && args[0]) {
-    const providers = makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN });
+    const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
     await askCommand({ providers, tools, data, system: buildSystemPrompt() }, args.join(" "), values.trace ?? false);
   } else if (command === "tool" && args[0] && args[1]) {
     await toolCommand(tools, data, args[0], args[1]);

@@ -26,12 +26,27 @@ const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.region, a.lat, a.
   (SELECT max(length_ft) FROM runway r WHERE r.iata = a.iata AND r.closed = 0) AS longest_runway_ft
 FROM airport a LEFT JOIN enplanements_cy e ON e.locid = a.iata AND e.year = 2025`;
 
-export async function findAirports(data: DataStore, query: string, limit = 5): Promise<AirportFacts[]> {
+// Names people use that the LIKE search would get wrong. Moves to data/aliases.ts later.
+const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
+
+/** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
+const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");
+
+export async function findAirports(data: DataStore, query: string, limit = 5): Promise<{ matches: AirportFacts[]; assumed?: string }> {
   const q = query.trim();
-  const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [q.toUpperCase()]);
-  if (exact.length) return exact;
-  // Name/city match, commercial airports first (by enplanements).
-  return data.all<AirportFacts>(`${SQL} WHERE a.name LIKE ? OR a.municipality LIKE ? ORDER BY e.enplanements DESC NULLS LAST LIMIT ?`, [`%${q}%`, `%${q}%`, limit]);
+  const code = ALIASES[q.toLowerCase()];
+  const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [(code ?? q).toUpperCase()]);
+  if (exact.length) return { matches: exact, assumed: code ? `${q} taken as ${code}` : undefined };
+  // Any other two-letter query is too vague to search by name.
+  if (/^[A-Za-z]{2}$/.test(q)) throw new ToolError(`two-letter query "${q}" is not recognised; use a 3-letter IATA code or an airport name`);
+  if (!q.replace(/[%_]/g, "").trim()) return { matches: [] }; // only wildcards would match every airport
+  // Name or city, commercial airports first (by enplanements). The pattern is a parameter, never part of the SQL text.
+  const like = `%${escapeLike(q)}%`;
+  const matches = await data.all<AirportFacts>(
+    `${SQL} WHERE a.name LIKE ? ESCAPE '\\' OR a.municipality LIKE ? ESCAPE '\\' ORDER BY e.enplanements DESC NULLS LAST LIMIT ?`,
+    [like, like, limit],
+  );
+  return { matches };
 }
 
 async function sourceMeta(data: DataStore, source: string) {
@@ -45,13 +60,13 @@ export const lookupAirport = defineTool({
     "FAA enplanements CY2024/CY2025, runway count and longest runway. Use it to resolve names like 'Santa Ana' to codes.",
   schema: z.object({ query: z.string().min(2).max(80).describe("IATA code, airport name or city") }),
   async run({ query }, { data }) {
-    const matches = await findAirports(data, query);
+    const { matches, assumed } = await findAirports(data, query);
     if (!matches.length) throw new ToolError(`no US commercial airport matches "${query}"`);
     const enpl = await sourceMeta(data, "faa_enplanements_cy2025");
     const sources: SourceRef[] = [
       { source: "FAA CY2025 Commercial Service Enplanements", url: enpl?.url, dataThrough: "2025-12", caveat: "boardings (enplanements), not total passengers" },
       { source: "OurAirports airports + runways", dataThrough: (await sourceMeta(data, "ourairports_airports"))?.data_through },
     ];
-    return { matches, sources };
+    return { matches, assumed, sources };
   },
 });

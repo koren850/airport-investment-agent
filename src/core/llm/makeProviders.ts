@@ -1,15 +1,29 @@
+import { REASONING_EFFORT } from "../../limits.js";
 import { MockProvider } from "./mock.js";
+import { OpenAiCompatProvider } from "./openaiCompat.js";
 import type { LlmProvider } from "./provider.js";
 
-// MODEL_CHAIN is a comma list, best first: "mock" today; "a,b" once the real adapter exists.
+// The environment the core may read. The CLI passes its .env, the Worker passes its bindings.
 export interface ProviderEnv {
-  MODEL_CHAIN?: string;
+  MODEL_CHAIN?: string; // comma list, best first: "a,b" | "b" | "mock"
+  GEMINI_API_KEY?: string;
+  GROQ_API_KEY?: string;
 }
 
-export function makeProviders(env: ProviderEnv): LlmProvider[] {
+// The two candidates. The compare run decides which one goes first in MODEL_CHAIN.
+const MODELS = {
+  a: { name: "gemini", model: "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", effort: REASONING_EFFORT.gemini },
+  b: { name: "groq", model: "qwen/qwen3.8-27b", url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", effort: REASONING_EFFORT.qwen, stripReasoning: true },
+} as const;
+
+export function makeProviders(env: ProviderEnv, fetchFn?: typeof fetch): LlmProvider[] {
   const chain = (env.MODEL_CHAIN ?? "mock").split(",").map((s) => s.trim()).filter(Boolean);
   return chain.map((id) => {
     if (id === "mock") return new MockProvider();
-    throw new Error(`unknown model "${id}" in MODEL_CHAIN`);
+    if (id !== "a" && id !== "b") throw new Error(`unknown model "${id}" in MODEL_CHAIN (use a, b or mock)`);
+    const { key, ...m } = MODELS[id];
+    const apiKey = env[key];
+    if (!apiKey) throw new Error(`${key} is not set (needed for model ${id})`);
+    return new OpenAiCompatProvider({ ...m, apiKey, fetch: fetchFn });
   });
 }

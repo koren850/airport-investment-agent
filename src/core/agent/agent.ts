@@ -89,9 +89,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
     if (turn.finish === "length") throw new LlmError("truncated", "the answer hit the token cap");
     if (!turn.toolCalls.length) {
-      const reply = turn.text.trim();
-      if (!reply) throw new LlmError("empty", "no text and no tool call");
-      return { reply, steps, finish: turn.finish };
+      return { reply: turn.text.trim(), steps, finish: turn.finish };
     }
     if (steps === MAX_STEPS) break; // another tool round would need a step we do not have
     messages.push(turn.message); // unchanged: the provider may need fields we do not understand
