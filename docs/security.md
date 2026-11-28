@@ -31,8 +31,9 @@ Next step: a scheduled 30-day purge.
 npx wrangler d1 execute airport-agent --remote --command "DELETE FROM audit WHERE ts < strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')"
 ```
 
-**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). Per provider terms
-(Nov 2026), the paid Gemini tier is not used to improve products; Groq's free tier terms may differ. Voice input uses
+**Where data goes.** Questions and tool results are sent to the model provider (Google). Per provider terms
+(Nov 2026), the paid Gemini tier is not used to improve products. Groq is used only by the offline evals (model b and the
+judge), never by the live site. Voice input uses
 the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data
 only. In a regulated enterprise, the same code would run against a paid, no-training model endpoint inside the company's
 cloud.

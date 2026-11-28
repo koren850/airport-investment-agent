@@ -15,3 +15,7 @@
   - b cmp-A3: the model did not answer (data mode); expected get_route_mix to succeed; reply has no number equal to G8_ANC_2025.pct.2000 (14.3); unverified numbers: 58.4%, 8,893, 15,222, 54.1%, 62.2%, 11,240, 6.5%, 7.6%, 11,240, 10,493, 747, 6.6%, 6.5%, 0.7%, 62.9%, 64.4%, 55.4%, 33.9%, 58.4%, 62.9%, 62.9%, 64.4%, 55.4%; reply does not state a year or period
   - b cmp-A4: reply missing /proxy|proxies|no direct|cannot be (directly )?observed/
   - b cmp-F2: the model did not answer (data mode); unverified numbers: 31, 13.3%, 20.4%, 58.9, 42.0, 20.5M, 5.6M, 812,081, 5.6M, 0.3%, 0.1%
+
+Note, added by hand after the run: this file and compare.log were written before the calibration and before the core and
+red-team runs. Agreement with hand labels is 5/6 (calibration.json). The "n/a (trial)" for b means an incomplete run:
+5 of 8 cases, stopped by the daily quota; its guard gate is already failed (3/5).

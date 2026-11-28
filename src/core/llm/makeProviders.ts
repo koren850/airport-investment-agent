@@ -5,7 +5,7 @@ import type { LlmProvider } from "./provider.js";
 
 // The environment the core may read. The CLI passes its .env, the Worker passes its bindings.
 export interface ProviderEnv {
-  MODEL_CHAIN?: string; // comma list, best first: "a,c,b" | "b" | "c" | "mock"
+  MODEL_CHAIN?: string; // comma list, best first: "a,c" | "b" | "c" | "mock"
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
 }
@@ -14,12 +14,13 @@ export interface ProviderEnv {
 //   alias    = "a", "b" or "c", the id you put in MODEL_CHAIN;
 //   provider = the company that serves the model (gemini, groq), the `name` below;
 //   family   = the kind of model (gemini, qwen, gptoss): reasoning settings are per family and the judge must be of another family than the answerer.
-// The three models. The compare run decides which one goes first in MODEL_CHAIN.
+// The three models the CLI and the evals can run. Two of them are in the live chain.
 /**
- * The chain of the live site. c sits between a and b: it is a Gemini model with a quota of its own (and a cooldown of its own, keyed
- * provider:model), so a 429 on a does not block it, and b's free daily quota on Groq is only spent when both Gemini models fail.
+ * The chain of the live site. c follows a: it is a Gemini model with a quota of its own (and a cooldown of its own, keyed
+ * provider:model), so a 429 on a does not block it. b (Qwen on Groq's free tier) is not in it: the compare run measured 9,209 tokens
+ * per question against a fallback ceiling of 4,666 (DESIGN.md section 6). When both Gemini models fail, the answer is the raw data.
  */
-export const LIVE_CHAIN = "a,c,b";
+export const LIVE_CHAIN = "a,c";
 const MODELS = {
   a: {
     name: "gemini",

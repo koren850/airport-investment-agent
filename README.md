@@ -26,9 +26,9 @@ npm run airport -- tool lookup_airport '{"query":"SFO"}'
 npm run eval -- --model mock                          # scenario table
 ```
 
-Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,c,b` (a = Gemini 3.8 Flash, c = Gemini 3.5 Flash-Lite, b = Qwen on Groq). The live Worker always uses `a,c,b`: c has a quota and a cooldown of its own, so b's free daily quota is only spent when both Gemini models fail. `.env` is git-ignored.
+Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,c` (a = Gemini 3.8 Flash, c = Gemini 3.5 Flash-Lite; b = Qwen on Groq can be run with `--model b`). The live Worker always uses `a,c`: c has a quota and a cooldown of its own. b is not in the live chain: the compare run found it uses too many tokens per question for Groq's free tier, so when both Gemini models fail the answer is the raw data. `.env` is git-ignored.
 
-Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c` or `b`. `500` works the same way.
+Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c`. `500` works the same way.
 Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
 
 ## Run the chat UI locally

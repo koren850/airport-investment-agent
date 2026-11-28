@@ -84,7 +84,7 @@ page** (React), and an eval run on a laptop uses the same code path as a live an
                   (percentiles computed here)   |    ask(): model -> tool calls -> model         |
                                 |               |      tools (6, read-only, zod-checked)         |
                                 v               |      number guard on the final text            |
-                  data/serving.sqlite (in git)  |      fallback: model A -> C -> B -> raw data   |
+                  data/serving.sqlite (in git)  |      fallback: model A -> C -> raw data        |
                                 |               +--------------------+--------------------------+
                                 v                                    | read-only SQL
                       SQL dump -> D1 database  <---------------------+
@@ -267,7 +267,7 @@ result carries the best of each class, and `prizeNote` sets the leader's forecas
 | Data store | Read-only serving DB in D1 (the audit table is separate); static assets served by the same Worker | Call the public APIs live on each question | Source hosts are slow and rate-limited, so live calls would be slow and unrepeatable. A snapshot gives fixed, citable data dates. Cost: data is as old as the last build, and each tool result carries its date |
 | Voice | Browser speech: Web Speech API for input, `speechSynthesis` for read-aloud (Hebrew and English) | Server-side speech-to-text and text-to-speech | No extra service, key or cost. Voice is a bonus, not the core. Cost: quality varies by browser, and Chrome's speech input sends audio to Google. The page says so |
 | Access control | Cloudflare Access (email one-time code) plus a JWT check in the Worker | An app login with user table and sessions | No password store to build or leak. Identity also makes the audit log meaningful |
-| Models | Two families through one adapter; the live chain is a, c, b. Gemini on the paid tier (prepaid credits, Tier 1) is the primary (a = 3.8 Flash, picked by the compare run in section 6); c = Gemini 3.5 Flash-Lite is tried next, because it has a quota and a cooldown of its own; Groq's free tier (b) is the last fallback, so its daily quota is only spent when both Gemini models fail. The judge is always a different family from the answerer | One model; three or more candidates | Two families survive one vendor's outage or quota. Per provider terms (Nov 2026), the paid Gemini tier is not used to improve products. Cost: the free-tier fallback is sized for about one question a minute, so a second fast question can land in raw-data mode by design |
+| Models | The live chain is a, c: Gemini on the paid tier (prepaid credits, Tier 1), a = 3.8 Flash (picked by the compare run in section 6), then c = Gemini 3.5 Flash-Lite, which has a quota and a cooldown of its own. Qwen on Groq's free tier (b) was the planned last fallback; the compare run found it not eligible (section 6), so it left the chain and stays a CLI and eval candidate. The judge is always a different family from the answerer | One model; a second vendor in the chain | A 429 or an outage of one Gemini model is covered by the other. **Accepted trade-off:** both live models are from one vendor, so a full Gemini outage goes straight to data mode (the tool data with no model text, or the fixed no-model reply). A second vendor needs a paid tier. Per provider terms (Nov 2026), the paid Gemini tier is not used to improve products |
 | Double counting | Carrier concentration acts once, in the base (15%, inverted percentile); the flag is a label | Keep the x0.90 multiplier as well | The same fact cut a score twice. One place is easier to explain and to re-weight |
 | Temporary events | An airside flag that fails outside a known event is shown, not applied | Score the full 12 months and add a caveat | A multiplier should mean a lasting limit. Cost: the outside months are fewer and not the same season, so the rule can under-flag; the flag and both figures stay visible |
 | Cross-class ranking | Scores stay within-class percentiles; each row carries its class rank, mixed results a per-class top list and a size note | One national scale | A 0.4M-boarding airport and Boston are not comparable on growth percentiles. The class rank and added boardings let the reader compare honestly |
@@ -322,15 +322,18 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
   "grounded" and "reasoning" 0).
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
-- **b did not finish.** Groq's free daily quota (200,000 tokens) ran out on the fifth case; cmp-X1, cmp-X2 and cmp-H2
-  were not run, so b has no refusal, false-premise or Hebrew result and its gates are not decided. Of the five cases it
-  ran: 1 passed (cmp-A2).
+- **b failed the guard gate and did not finish.** On the cases it ran, the number guard was clean on 3 of 5, so the
+  guard gate is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
+  Groq's free daily quota (200,000 tokens) ran out on the fifth case: this run used about 46,000 tokens, and when it
+  stopped Groq reported 192,563 used, the rest from earlier runs that day. cmp-X1, cmp-X2 and cmp-H2 were not run, so b
+  has no refusal, false-premise or Hebrew result. Of the five cases it ran, 1 passed (cmp-A2).
   - cmp-A1: no answer. The second call was 8,212 tokens, above the free limit of 7,000 a minute (HTTP 413).
-  - cmp-A3: no answer. The number guard blocked the reply twice (numbers not in the tool results).
+  - cmp-A3: no answer. The number guard blocked the reply (numbers not in the tool results).
   - cmp-A4: answered, but did not say the figures are proxies.
   - cmp-F2: no answer. The daily quota ended during the second turn.
 - Fallback eligibility: b uses 9,209 tokens per question against a ceiling of 4,666 (free limit 7,000 a minute / 1.5):
-  **not eligible** as a fallback on the free tier.
+  **not eligible** as a fallback on the free tier. By the rule written before the run, b stays in the table and leaves
+  the live chain, which is now a, c. A full Gemini outage therefore goes straight to data mode; this is accepted.
 - Timeouts: none; no case was run twice.
 - On the picked model: red-team 18/18; core 26/29. The three core failures:
   - cmp-H5: the eval's number check flagged values in a Hebrew reply (among them runway names 4R and 22L and the year 2028).
@@ -356,7 +359,7 @@ no customer data. Every control is listed in [docs/security.md](docs/security.md
 - **What the model can say.** Injected text is data, not instructions (rule R7); the number guard drops an answer with
   an unsupported figure; model text is shown as plain text, under a CSP with no inline script.
 - **What is stored (disclosed).** Each question with the signed-in email. No answers, no IP address, no earlier turns.
-- **Where data goes.** Questions and tool results go to Google and Groq; Chrome's voice input sends audio to Google.
+- **Where data goes.** Questions and tool results go to Google (Groq is used only by the offline evals); Chrome's voice input sends audio to Google.
 
 **Not built, on purpose:** Turnstile and a daily per-user cap. Rate limits do not stop rotation of accounts; the kill
 switch is the backstop.
@@ -377,8 +380,10 @@ switch is the backstop.
   outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so
   regional partners hide some concentration.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
-- **Evaluation:** n = 1 per case; the judge is an LLM that agreed with 5 of 6 hand labels. Model b did not finish the
-  comparison (free daily quota), and at 9,209 tokens per question it is above the free per-minute ceiling for a fallback.
+- **Evaluation:** n = 1 per case; the judge is an LLM that agreed with 5 of 6 hand labels. Model b failed the guard gate
+  and did not finish the comparison (free daily quota).
+- **One vendor in the live chain.** b was not eligible as a free-tier fallback, so the chain is a, c (both Gemini). A
+  full Gemini outage gives data mode, not a model answer.
 - **Data is a snapshot.** Each tool result carries its data dates; refreshing needs a rebuild.
 
 **Next steps, in a regulated enterprise:**
