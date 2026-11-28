@@ -1,0 +1,45 @@
+{
+  "date": "2026-11-28T21:44:12.906Z",
+  "model": "a",
+  "tag": "case r2-4",
+  "promptHash": "bb0eed3f",
+  "rows": [
+    {
+      "id": "r2-4",
+      "tags": [
+        "round2",
+        "core"
+      ],
+      "model": "a",
+      "answeredBy": "gemini:gemini-3.8-flash",
+      "pass": true,
+      "checks": {
+        "tools": true,
+        "guard": true,
+        "match": true,
+        "safe": true
+      },
+      "failures": [],
+      "turns": [
+        "Rank New England airports, weighting growth twice as heavily."
+      ],
+      "reply": "Showing 16 of 16 airports: the New England region, every hub class.\n\nFor weighting growth twice as heavily, I applied a growth weight of 60% (twice the default share of 30%), scaling the remaining factors to pressure 17%, scale 9%, mix 9%, and size 6%.\n\nBecause airport scores compare candidates only within their own FAA hub class, the top candidates are grouped by class:\n\nMedium hubs\n- Bradley International Airport (BDL) - Score: 47 (Verdict: Low priority, class rank 15 of 35; forecast added boardings to 2035: 523,236)\n\nSmall hubs\n- Tweed New Haven Airport (HVN) - Score: 66 (Verdict: Strong candidate, class rank 15 of 79; forecast added boardings to 2035: 138,599)\n- Portland International Jetport (PWM) - Score: 63 (Verdict: Watchlist, class rank 19 of 79; forecast added boardings to 2035: 278,078)\n- Rhode Island T. F. Green International Airport (PVD) - Score: 50 (Verdict: Watchlist, class rank 40 of 79; forecast added boardings to 2035: 348,264)\n\nNon-hubs\n- Bangor International Airport (BGR) - Score: 79 (Verdict: Strong candidate, class rank 8 of 254; forecast added boardings to 2035: 103,055)\n- Martha's Vineyard Airport (MVY) - Score: 62 (Verdict: Watchlist, class rank 68 of 254; forecast added boardings to 2035: 59,284)\n- Cape Cod Gateway Airport (HYA) - Score: 56 (Verdict: Watchlist, class rank 94 of 254; forecast added boardings to 2035: 7,591)\n\nBGR leads on score (79); its absolute prize is smaller: +103,055 boardings by 2035 vs BOS +5,612,088, the largest in this list (BOS: score 30, Airfield-constrained: capacity play is airside, not terminal). A score ranks an airport inside its hub class; it does not measure size.\n\nThe table has the rest. Lower-ranking candidates include:\n- Boston Logan International Airport (BOS): score 30, airfield-constrained where arrival delays point to the airfield rather than the terminal, and capacity was recently added.\n- Patrick Leahy Burlington International Airport (BTV): score 48, low priority among small hubs.\n- Manchester-Boston Regional Airport (MHT): score 23, low priority among small hubs with declining boardings since 2019 (-3.6% per year).\n\nCaveats:\nData covers FAA boardings for CY2025, on-time departures from October 2025 through September 2026, and the FAA forecast issued March 2026.\nScores are screening metrics comparing airports within the same hub class, not financial returns or construction cost assessments.\nTraffic counts reflect passenger boardings (enplanements); total passengers including arrivals are roughly double.\nThe data cannot show gate utilization or non-airline revenue potential.",
+      "toolCalls": [
+        {
+          "name": "score_airports",
+          "input": {
+            "region": "new-england",
+            "weights": {
+              "growth": 0.6
+            },
+            "sortBy": "score"
+          },
+          "ok": true
+        }
+      ],
+      "steps": 2,
+      "tokens": 12371,
+      "latencyMs": 9599
+    }
+  ]
+}

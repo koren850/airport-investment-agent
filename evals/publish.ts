@@ -63,7 +63,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
     models: summariseAll(files, tag, casesByTag(tag).length),
     cases: [...cases.values()].sort(byId),
     redTeam: [...redTeam.values()].sort(byId),
-    fallbackDrill: drill,
+    fallbackDrill: drill && { passed: drill.passed, note: drill.note }, // the page gets the verdict and one line; the scenarios stay in drill.json
     calibration: readCalibration(dir),
   };
 }

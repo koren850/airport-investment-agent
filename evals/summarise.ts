@@ -12,10 +12,10 @@ export function mostCommon(values: string[]): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
 }
 
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-const round1 = (x: number) => Math.round(x * 10) / 10;
+export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+export const round1 = (x: number) => Math.round(x * 10) / 10;
 /** The true middle: the average of the two middle values when there is an even number. */
-function median(xs: number[]): number {
+export function median(xs: number[]): number {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
   const mid = s.length >> 1;
@@ -74,9 +74,17 @@ export function summariseModel(model: string, rows: EvalRow[], judge: Record<str
 
 const show = (f: Frac | null) => (f ? `${f.ok}/${f.of}` : "-");
 
-/** The compare.md table row of a model. */
-export function summaryLine(s: ModelSummary): string {
-  const gates = s.gates === "n/a" ? "n/a (trial)" : s.gates === "FAIL" ? `FAIL: ${s.gateFailures.join(", ")}` : "PASS";
+/** What the Gates cell says. A model that ran fewer cases than the set has no verdict, but a gate it already failed is named. */
+function gatesCell(s: ModelSummary, fullSize: number): string {
+  if (s.gates === "PASS") return "PASS";
+  if (s.gates === "FAIL") return `FAIL: ${s.gateFailures.join(", ")}`;
+  if (s.model === "mock") return "n/a (mock)";
+  return `n/a (ran ${s.cases} of ${fullSize} cases${s.gateFailures.length ? `; already failed: ${s.gateFailures.join(", ")}` : ""})`;
+}
+
+/** The compare.md table row of a model. `fullSize`: how many cases the case set has. */
+export function summaryLine(s: ModelSummary, fullSize: number): string {
+  const gates = gatesCell(s, fullSize);
   const judge = s.judgeAvg === null ? "-" : `${s.judgeAvg.toFixed(1)} (n=${s.judgedN})`;
   const cells = [
     s.model,

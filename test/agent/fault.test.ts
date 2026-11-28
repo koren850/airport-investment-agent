@@ -17,6 +17,13 @@ describe("FAULT=<provider>:429", () => {
     await expect(broken!.complete({ messages: [], tools: [] })).rejects.toMatchObject({ kind: "rate_limit" });
     expect(kept).toBe(other);
   });
+
+  it("FAULT=<provider>:500x1 fails the first call only", async () => {
+    const [flaky] = withFault([new MockProvider()], "mock:500x1");
+    await expect(flaky!.complete({ messages: [], tools: [] })).rejects.toMatchObject({ kind: "server", status: 500 });
+    await expect(flaky!.complete({ messages: [{ role: "user", content: "hello" }], tools: [] })).resolves.toMatchObject({ finish: "stop" });
+    expect(withFault([new MockProvider()], "mock:500x")[0]).toBeInstanceOf(MockProvider); // not a status: no fault
+  });
 });
 
 describe("--trace lines", () => {

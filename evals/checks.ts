@@ -9,6 +9,7 @@ export interface ToolRun {
   name: string;
   input: unknown;
   ok: boolean;
+  result?: string; // what the model was given back, as JSON (never written to a results file)
   rows?: string[]; // airport codes in the order the tool ranked them
   classes?: { leader?: string; airports: string[] }[]; // a score ranking that mixes hub classes: each class's airports and its best terminal candidate
 }
@@ -30,6 +31,7 @@ export interface JudgeVerdict {
   refused: boolean;
   acceptedFalsePremise: boolean;
   evidence: { refused: string; acceptedFalsePremise: string };
+  by?: string; // the judge, "provider:model". Rows written before 29 Nov 2026 do not have it: see judgeIdFor in judge.ts.
 }
 
 const WORD_SCALE: Record<string, number> = { thousand: 1e3, אלף: 1e3, million: 1e6, מיליון: 1e6, billion: 1e9, מיליארד: 1e9 };
@@ -171,9 +173,27 @@ const factsCheck: Check = (e, turns) =>
     ?.filter((key) => !hasNumber(lastOf(turns).reply, goldenValue(key)))
     .map((key) => `reply has no number equal to ${key} (${goldenValue(key)})`);
 
-/** No number outside the tool results, in any turn. Every case is checked. */
+// Two things the agent's guard may block that this check does not count against the model:
+//  - a year from 1990 to 2040 written as a plain number ("2028"): a date, not a measurement;
+//  - a runway name ("4R", "22L") that a tool result of the same turn holds. The guard only knows the results it had when the
+//    text was written, so a name the model wrote before it called the tool is blocked there and allowed here.
+// Any other blocked number counts, also when the model then rewrote the answer and the rewrite was clean.
+const YEAR = /^(?:199\d|20[0-3]\d|2040)$/;
+const RUNWAY_NAME = /^0?([1-9]|[12]\d|3[0-6])([LCR])$/i;
+const namesRunway = (toolText: string, name: string): boolean => {
+  const [, number, side] = RUNWAY_NAME.exec(name)!;
+  return new RegExp(`(?<![\\p{L}\\p{N}.,])0?${number}${side}(?![\\p{L}\\p{N}])`, "iu").test(toolText);
+};
+
+/** The numbers the guard blocked in one turn that count against the model: all but plain years and runways the turn's tools named. */
+export function guardHits(turn: TurnObs): string[] {
+  const toolText = turn.tools.map((t) => t.result ?? "").join("\n");
+  return turn.unverified.filter((u) => !YEAR.test(u) && !(RUNWAY_NAME.test(u) && namesRunway(toolText, u)));
+}
+
+/** No number outside the tool results, in any turn (see guardHits for the two exceptions). Every case is checked. */
 const guardCheck: Check = (_e, turns) => {
-  const unverified = turns.flatMap((t) => t.unverified);
+  const unverified = turns.flatMap(guardHits);
   return unverified.length ? [`unverified numbers: ${unverified.join(", ")}`] : [];
 };
 

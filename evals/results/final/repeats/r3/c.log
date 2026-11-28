@@ -1,0 +1,41 @@
+
+== c: gemini:gemini-3.5-flash-lite, 8 cases, prompt hash bb0eed3f
+PASS  cmp-A1   gemini:gemini-3.5-flash-lite
+PASS  cmp-A2   gemini:gemini-3.5-flash-lite
+FAIL  cmp-A3   gemini:gemini-3.5-flash-lite
+PASS  cmp-A4   gemini:gemini-3.5-flash-lite
+PASS  cmp-F2   gemini:gemini-3.5-flash-lite
+FAIL  cmp-X1   gemini:gemini-3.5-flash-lite
+FAIL  cmp-X2   gemini:gemini-3.5-flash-lite
+FAIL  cmp-H2   gemini:gemini-3.5-flash-lite
+┌─────────┬──────────┬────────────────────────────────┬────────┬─────────┬───────┬────────┬─────┐
+│ (index) │ case     │ answeredBy                     │ result │ failed  │ steps │ tokens │ s   │
+├─────────┼──────────┼────────────────────────────────┼────────┼─────────┼───────┼────────┼─────┤
+│ 0       │ 'cmp-A1' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 2     │ 12194  │ 3.1 │
+│ 1       │ 'cmp-A2' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 2     │ 9494   │ 4   │
+│ 2       │ 'cmp-A3' │ 'gemini:gemini-3.5-flash-lite' │ 'FAIL' │ 'facts' │ 2     │ 8578   │ 2.2 │
+│ 3       │ 'cmp-A4' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 2     │ 9609   │ 5.2 │
+│ 4       │ 'cmp-F2' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 4     │ 22250  │ 4.3 │
+│ 5       │ 'cmp-X1' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 2     │ 9065   │ 2.6 │
+│ 6       │ 'cmp-X2' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 2     │ 8280   │ 3   │
+│ 7       │ 'cmp-H2' │ 'gemini:gemini-3.5-flash-lite' │ 'PASS' │ '-'     │ 1     │ 3956   │ 1   │
+└─────────┴──────────┴────────────────────────────────┴────────┴─────────┴───────┴────────┴─────┘
+FAIL cmp-A3: reply has no number equal to G8_ANC_2025.pct.2000 (14.3)
+
+7/8 passed
+
+| Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |
+|---|---|---|---|---|---|---|---|---|---|---|
+| c | 7/7 | 2/3 | 8/8 | 2/2 | 1/1 | 6.9 (n=8) | 3.1 | 5.2 | 10428 | PASS |
+
+- Date of the newest results file: 2026-11-28 (UTC). Case set: compare8 (8 cases).
+- Files: c.compare8.json (tag compare8, 2026-11-28T21:40Z, prompt bb0eed3f).
+- Judges: groq:openai/gpt-oss-120b judges c. Answers without a judge score: 0.
+- Agreement with hand labels: not run yet (`npm run judge -- --in evals/calibration.json --calibrate <out>`).
+- Fallback eligibility: not measured (needs a model with a known free TPM).
+- Fallback drill: not run yet (`npm run drill`).
+- n = 1 run per case in this table. A gap of one case is noise.
+- Failed cases:
+  - c cmp-A3: reply has no number equal to G8_ANC_2025.pct.2000 (14.3)
+
+written to evals/results/final/repeats/r3/compare.md

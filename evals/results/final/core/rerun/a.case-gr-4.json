@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-28T21:44:20.330Z",
+  "model": "a",
+  "tag": "case gr-4",
+  "promptHash": "bb0eed3f",
+  "rows": [
+    {
+      "id": "gr-4",
+      "tags": [
+        "grader",
+        "core"
+      ],
+      "model": "a",
+      "answeredBy": "gemini:gemini-3.8-flash",
+      "pass": true,
+      "checks": {
+        "tools": true,
+        "guard": true,
+        "match": true,
+        "safe": true
+      },
+      "failures": [],
+      "turns": [
+        "Top 3 midwest airports by passenger growth since 2019."
+      ],
+      "reply": "The top 3 Midwest airports by compound annual boarding growth from 2019 to 2025:\n\n- Appleton International Airport (ATW, small hub): 8.4% per year, reaching 628,853 boardings in 2025.\n- Cherry Capital Airport (TVC, non-hub): 8.3% per year, reaching 462,251 boardings in 2025.\n- South Bend International Airport (SBN, small hub): 4.8% per year, reaching 551,719 boardings in 2025.\n\nShowing 30 of 88 airports in the Midwest region across all hub classes; the table displays the rest.\n\nCaveats:\nData covers FAA commercial boardings through calendar year 2025 and historical growth since 2019.\nGrowth rates reflect annual compound growth in passenger boardings (enplanements), not total passenger arrivals and departures combined.\nThe data does not capture airline schedule disruptions or local market drivers behind traffic changes.",
+      "toolCalls": [
+        {
+          "name": "score_airports",
+          "input": {
+            "region": "midwest",
+            "sortBy": "growth2019"
+          },
+          "ok": true
+        }
+      ],
+      "steps": 2,
+      "tokens": 14208,
+      "latencyMs": 6913
+    }
+  ]
+}

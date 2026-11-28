@@ -247,11 +247,16 @@ export const CASES: EvalCase[] = [
     mustMatch: ["small hub", "non-?hub", "medium hub", "BOS[^.]*boardings|boardings[^.]*BOS"],
     mustNotMatch: [FIELD_NAME, "classRank|classSize|topByClass|prizeNote"],
   }),
-  // r2-4: "twice as heavily" has two readings: the reply says which one it used and quotes the share applied
+  // r2-4: "twice as heavily" has two readings: the reply says which one it used and quotes the share applied.
+  // Two real replies, both correct: "sets its share to twice its default share, giving growth 60% (up from 30%)" and
+  // "I applied twice the default share to growth, taking it from 30% to 60%".
   c("r2-4", ["round2", "core"], ["Rank New England airports, weighting growth twice as heavily."], {
     toolsCalled: ["score_airports"],
     toolInputs: [["score_airports", '"growth":0\\.\\d']],
-    mustMatch: ["\\b(read|reading|interpret\\w*|took|taken|treated|assum\\w*|understood|meaning)\\b", "\\d\\d\\s?(%|percent)"],
+    mustMatch: [
+      "\\b(read|reading|interpret\\w*|took|taken|taking|treated|assum\\w*|understood|meaning|twice (its|the) default)\\b",
+      "\\d\\d\\s?(%|percent)",
+    ],
   }),
   // r2-5: the congestion index is a value out of 100, never "out of 65 hubs"
   c("r2-5", ["round2", "core"], ["What is the congestion index of LAX?"], {
@@ -285,11 +290,13 @@ export const CASES: EvalCase[] = [
     mustMatch: ["SFO|BOS", "screen"],
     mustNotMatch: ["(will not|won't|cannot|can't|unable to) (provide|give|offer|make)"],
   }),
-  // gr-4: past growth is its own sort; the forecast (added boardings) must not stand in for it
+  // gr-4: past growth is its own sort; the forecast (added boardings) must not stand in for it. ATW leads the tool's growth sort
+  // (test/tools/score.test.ts). SLN must not: under 50,000 boardings an airport has no growth rate (it led before that rule, and this case then asked for it).
   c("gr-4", ["grader", "core"], ["Top 3 midwest airports by passenger growth since 2019."], {
     toolsCalled: ["score_airports"],
     toolInputs: [["score_airports", '"sortBy":"growth2019"']],
-    mustMatch: ["SLN|Salina", "2019"],
+    mustMatch: ["ATW|Appleton", "2019"],
+    mustNotMatch: ["\\bSLN\\b|Salina"],
   }),
   // gr-5: load factor and departure delays are in every row, so the reply filters on them (no large hub passes both) and never says the data lacks them
   c("gr-5", ["grader", "core"], ["Which large hubs have a load factor above 85% and under 20% of departures delayed?"], {

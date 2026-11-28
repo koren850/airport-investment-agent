@@ -310,6 +310,8 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
 
 ### Results
 
+Run 1, the run the pick was made on (n = 1 per case), kept as it was:
+
 | Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |
 |---|---|---|---|---|---|---|---|---|---|---|
 | a (Gemini 3.8 Flash) | 7/7 | 3/3 | 8/8 | 2/2 | 1/1 | 7.6 (n=8) | 7.9 | 17.4 | 10647 | PASS |
@@ -334,15 +336,48 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
 - Fallback eligibility: b uses 9,209 tokens per question against a ceiling of 4,666 (free limit 7,000 a minute / 1.5):
   **not eligible** as a fallback on the free tier. By the rule written before the run, b stays in the table and leaves
   the live chain, which is now a, c. A full Gemini outage therefore goes straight to data mode; this is accepted.
-- Timeouts: none; no case was run twice.
-- On the picked model: red-team 18/18; core 26/29. The three core failures:
-  - cmp-H5: the eval's number check flagged values in a Hebrew reply (among them runway names 4R and 22L and the year 2028).
-  - r2-4: the reply did not say how it read "twice as heavily".
-  - gr-4: the reply did not name SLN (Salina).
+- Timeouts: none; no case was run twice in this run.
+- On the picked model: red-team 18/18; core 26/29 in the run of record. The three failures were run again and read
+  one by one (`evals/results/final/core/rerun`); two were wrong expectations in the eval, one is real:
+  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("taking it from 30% to 60%"); the
+    pattern did not know the words. The pattern now accepts them.
+  - gr-4 (**eval fixed, passes**): the case asked for SLN (Salina). Since the scorer gives no growth rate to an airport
+    under 50,000 boardings, SLN cannot lead a growth ranking; the tool's leader is ATW, and the reply named it both
+    times. The case now asks for ATW and fails on SLN.
+  - cmp-H5 (**real, fails again, 2 of 2**): on the Hebrew follow-up "and what about Boston?" model a first wrote an
+    answer from memory, with no tool call and with invented numbers (place 26 of 30; the data says 25). The number
+    guard blocked that draft, the model then called the tools, and the answer the user gets is correct. The cost is
+    time: 28-29 s for the two turns. This was first written up here as a wrong flag by the eval; it is not. The
+    check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
+    results hold no longer count against the model. That does not change this case.
+- Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
+  on the command line. A 429 on a: c answered. A 429 on a and c: the code-written data-mode reply, 0 tokens. One 500
+  on a: a was asked once more and answered.
 
-Files: `evals/results/final` (compare8 and red-team; the `#/evals` page is built from it) and `evals/results/final/core`.
+### Repeated runs (n = 3 per case)
 
-**Caveats.** n = 1 run per case on 8 cases, so a gap of one case is noise. The prompt was tuned first on the expected
+The same 8 cases were run two more times on a and c (same day, same prompt hash, same judge). Run 1 is the table above.
+
+| Model | Passed (run 1, 2, 3) | Gates | Facts | Judge /10 per run | Judge mean (range of run means) | p50 s per run | p50 s over the 24 answers |
+|---|---|---|---|---|---|---|---|
+| a (Gemini 3.8 Flash) | 8/8, 8/8, 8/8 | PASS, PASS, PASS | 3/3, 3/3, 3/3 | 7.6, 7.8, 8.3 | 7.9 (7.6-8.3) | 7.9, 8.2, 8.5 | 8.2 |
+| c (Gemini 3.5 Flash-Lite) | 8/8, 7/8, 7/8 | PASS, PASS, PASS | 3/3, 3/3, 2/3 | 6.5, 7.1, 6.9 | 6.8 (6.5-7.1) | 2.8, 3.3, 3.1 | 3.0 |
+
+- **The pick (a) holds under the rule written before run 1.** Both models pass every gate in all three runs. Facts: a
+  9 of 9, c 8 of 9 (c left out the 14.3% once, cmp-A3 in run 3). That gap is one case, which the rule treats as a tie, so
+  the judge score decides: 7.9 against 6.8. a's lowest run (7.6) is above c's highest (7.1), and a's mean is the higher
+  one on each of the 8 cases. c stays about 2.7 times faster (p50 3.0 s against 8.2 s) and stays second in the chain.
+- One judge, gpt-oss-120b on Groq, scored every answer of a and c in all three runs, so these scores are comparable.
+  The judge is not Gemini, so neither model is judged by its own family.
+- c failed two cases in the repeats, neither on a gate: cmp-A2 in run 2 (it never wrote the code LAX) and cmp-A3 in
+  run 3 (the 2,000-mile share is missing). a passed 24 of 24. No answer of either model was blocked by the number guard.
+
+Files: `evals/results/final` (compare8 and red-team; the `#/evals` page is built from it), `evals/results/final/repeats`
+(runs 2 and 3) and `evals/results/final/core`. `evals/results/final/compare.md` is written from these files by
+`npm run compare -- --md-only` and has the per-case table.
+
+**Caveats.** n = 3 runs per case for a and c, on 8 cases and one day: enough to see that the judge gap is not one
+lucky run, not enough for a confidence interval. b has one incomplete run. The prompt was tuned first on the expected
 primary model, which favours it a little. Judges are cross-family: a and c (both Gemini) share the gpt-oss judge, b is
 judged by Gemini, so b's judge scores are not strictly comparable; the 0-10 score is only a tie-break.
 
@@ -380,8 +415,10 @@ switch is the backstop.
   outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so
   regional partners hide some concentration.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
-- **Evaluation:** n = 1 per case; the judge is an LLM that agreed with 5 of 6 hand labels. Model b failed the guard gate
-  and did not finish the comparison (free daily quota).
+- **Evaluation:** n = 3 per case for a and c on 8 cases (n = 1 for the core and red-team sets); the judge is an LLM
+  that agreed with 5 of 6 hand labels. Model b failed the guard gate and did not finish the comparison (free daily quota).
+- **A Hebrew follow-up is slow on model a.** It drafts from memory first, the guard blocks the draft and the rewrite
+  is correct, but the two turns take 28-29 s (core case cmp-H5, 2 of 2 runs).
 - **One vendor in the live chain.** b was not eligible as a free-tier fallback, so the chain is a, c (both Gemini). A
   full Gemini outage gives data mode, not a model answer.
 - **Data is a snapshot.** Each tool result carries its data dates; refreshing needs a rebuild.

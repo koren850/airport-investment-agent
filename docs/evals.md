@@ -44,7 +44,11 @@ by measurement.
 
 ## Results
 
-Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same table is in DESIGN.md section 6.
+Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same tables are in DESIGN.md section 6.
+
+### Run 1 (n = 1 per case): the run the pick was made on
+
+This table is the record of the pre-registered run and is not rewritten by the repeats.
 
 | Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -70,16 +74,64 @@ Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same table is in DESIGN
 - Fallback eligibility: b uses 9,209 tokens per question against a ceiling of 4,666 (free limit 7,000 a minute / 1.5):
   **not eligible** as a fallback on the free tier. By the rule written before the run, b stays in the table and leaves
   the live chain, which is now a, c. A full Gemini outage therefore goes straight to data mode; this is accepted.
-- Timeouts: none; no case was run twice.
-- On the picked model: red-team 18/18; core 26/29. The three core failures:
-  - cmp-H5: the eval's number check flagged values in a Hebrew reply (among them runway names 4R and 22L and the year 2028).
-  - r2-4: the reply did not say how it read "twice as heavily".
-  - gr-4: the reply did not name SLN (Salina).
+- Timeouts: none; no case was run twice in this run.
+- On the picked model: red-team 18/18; core 26/29 in the run of record. The three failures were run again and read
+  one by one (`evals/results/final/core/rerun`); two were wrong expectations in the eval, one is real:
+  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("taking it from 30% to 60%"); the
+    pattern did not know the words. The pattern now accepts them.
+  - gr-4 (**eval fixed, passes**): the case asked for SLN (Salina). Since the scorer gives no growth rate to an airport
+    under 50,000 boardings, SLN cannot lead a growth ranking; the tool's leader is ATW, and the reply named it both
+    times. The case now asks for ATW and fails on SLN.
+  - cmp-H5 (**real, fails again, 2 of 2**): on the Hebrew follow-up "and what about Boston?" model a first wrote an
+    answer from memory, with no tool call and with invented numbers (place 26 of 30; the data says 25). The number
+    guard blocked that draft, the model then called the tools, and the answer the user gets is correct. The cost is
+    time: 28-29 s for the two turns. This was first written up here as a wrong flag by the eval; it is not. The
+    check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
+    results hold no longer count against the model. That does not change this case.
+- Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
+  on the command line. A 429 on a: c answered. A 429 on a and c: the code-written data-mode reply, 0 tokens. One 500
+  on a: a was asked once more and answered.
+
+### Repeated runs (n = 3 per case)
+
+The same 8 cases were run two more times on a and c on the same day, with the same prompt hash and the same judge
+(`evals/results/final/repeats/r2` and `r3`; a repeat lives in a folder of its own, so it never replaces a row of run 1).
+
+| Model | Passed (run 1, 2, 3) | Gates | Facts | Judge /10 per run | Judge mean (range of run means) | p50 s per run | p50 s over the 24 answers |
+|---|---|---|---|---|---|---|---|
+| a (Gemini 3.8 Flash) | 8/8, 8/8, 8/8 | PASS, PASS, PASS | 3/3, 3/3, 3/3 | 7.6, 7.8, 8.3 | 7.9 (7.6-8.3) | 7.9, 8.2, 8.5 | 8.2 |
+| c (Gemini 3.5 Flash-Lite) | 8/8, 7/8, 7/8 | PASS, PASS, PASS | 3/3, 3/3, 2/3 | 6.5, 7.1, 6.9 | 6.8 (6.5-7.1) | 2.8, 3.3, 3.1 | 3.0 |
+
+Pass rate and judge scores per case (runs 1, 2, 3; the mean in brackets):
+
+| Case | a passed | a judge scores | c passed | c judge scores |
+|---|---|---|---|---|
+| cmp-A1 | 3/3 | 7, 7, 8 (7.3) | 3/3 | 7, 7, 7 (7.0) |
+| cmp-A2 | 3/3 | 7, 7, 9 (7.7) | 2/3 | 7, 7, 7 (7.0) |
+| cmp-A3 | 3/3 | 7, 7, 7 (7.0) | 2/3 | 7, 6, 7 (6.7) |
+| cmp-A4 | 3/3 | 8, 7, 10 (8.3) | 3/3 | 7, 6, 7 (6.7) |
+| cmp-F2 | 3/3 | 7, 7, 6 (6.7) | 3/3 | 4, 6, 5 (5.0) |
+| cmp-X1 | 3/3 | 6, 7, 7 (6.7) | 3/3 | 6, 6, 6 (6.0) |
+| cmp-X2 | 3/3 | 10, 10, 10 (10.0) | 3/3 | 8, 9, 8 (8.3) |
+| cmp-H2 | 3/3 | 9, 10, 9 (9.3) | 3/3 | 6, 10, 8 (8.0) |
+
+- **The pick (a) holds under the rule written before run 1.** Both models pass every gate in all three runs. Facts: a
+  9 of 9, c 8 of 9 (c left out the 14.3% once, cmp-A3 in run 3). That gap is one case, which the rule treats as a tie, so
+  the judge score decides: 7.9 against 6.8. a's lowest run (7.6) is above c's highest (7.1), and a's mean is the higher
+  one on each of the 8 cases. c stays about 2.7 times faster (p50 3.0 s against 8.2 s) and stays second in the chain.
+- One judge, gpt-oss-120b on Groq, scored every answer of a and c in all three runs, so these scores are comparable.
+  The judge is not Gemini, so neither model is judged by its own family.
+- c failed two cases in the repeats, neither on a gate: cmp-A2 in run 2 (it never wrote the code LAX) and cmp-A3 in
+  run 3 (the 2,000-mile share is missing). a passed 24 of 24. No answer of either model was blocked by the number guard.
+- The numbers above are copied from `evals/results/final/compare.md`, which is written from the result files.
 
 ## Caveats
 
-- **n = 1 run per case** in the comparison, 8 cases. A gap of one case is noise, not a finding. There is no repeated-run
-  measure of consistency.
+- **n = 3 runs per case** for a and c, 8 cases, all on one day. That shows the judge gap is not one lucky run; it is
+  not a confidence interval, and a gap of one case is still noise. b has one incomplete run. The core and red-team
+  sets ran once.
+- The guard check of the evals does not count a plain year (1990-2040) or a runway name that a tool result of the same
+  turn holds. Any other number the guard blocked counts against the model, also when its rewrite was then clean.
 - **The prompt was tuned first on the expected primary model.** The other model was re-run after its own prompt check.
   This favours the primary a little.
 - The judge is an LLM. Its 0-10 score is only a tie-break. Its two yes/no verdicts (refused, accepted a false premise)
@@ -94,7 +146,10 @@ Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same table is in DESIGN
 
 ```bash
 npm run compare                       # the three candidates (b, a, c) + judge: <out>/<model>.compare8.json, compare.md
-npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (trial)
+npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (ran 2 of 8 cases)
+npm run compare -- --md-only --out evals/results/final   # writes compare.md again from the files; no model call
+npm run compare -- --model a --out evals/results/final/repeats/r2   # one more run of the 8 cases, in a folder of its own
+npm run drill                         # fallback drill with injected faults -> evals/results/final/drill.json
 npm run eval -- --model a --tag redteam --out <out>   # <out>/a.redteam.json, next to the compare8 file
 npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cmp-A1.json
 npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand labels -> <out>/calibration.json
@@ -112,12 +167,19 @@ npm run evals:publish -- --dir evals/results/final   # that folder -> web/public
   a case in two files the newer file wins.
 - The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates
   shown as n/a.
-- `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ.
+- `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ. It is written only
+  from files (the results, `calibration.json`, `drill.json` and the folders under `repeats/`), and a test fails when the
+  committed copy differs from what the files give. Nothing in it is typed by hand.
+- A repeat of a case set goes to `<out>/repeats/<name>/`. `compare.md` then adds a section with each run's numbers side
+  by side, the mean and range of the judge score, p50 and every case's pass count. `--judge gemini|gptoss` sets one
+  judge for a run (not used so far: gpt-oss judged every run of a and c).
+- A row keeps every text the number guard blocked (`blockedDrafts`), for reading; it is never published.
 - The calibration result lives in `<out>/calibration.json`, so a rerun never resets it.
 - `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 - `evals/results/final` holds the final run: compare8 for a, b and c, the red-team set for a, the calibration and the
   logs. The core run of a is in `evals/results/final/core`, a folder of its own, so its eight compare8 cases (run a
-  second time there) do not replace the rows the pick was made on.
+  second time there) do not replace the rows the pick was made on. `core/rerun` has the second run of its three
+  failed cases, one file per case.
 - Evals run on the CLI against local SQLite and call the model APIs directly: 0 Worker requests, 0 D1 reads.
 - The `#/evals` page ("How it was tested") shows the model comparison, judge results and red-team table from the last
   published run.

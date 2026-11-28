@@ -3,6 +3,7 @@ import { CASES, casesByTag } from "../../evals/cases.js";
 import {
   applyJudge,
   gradeCase,
+  guardHits,
   goldenValue,
   hasNumber,
   hebrewShare,
@@ -58,6 +59,27 @@ describe("gradeCase", () => {
   it("flags a missing tool, a guard hit and a missing window", () => {
     const g = gradeCase(caseOf("cmp-A3"), [turn("About 14.3% fly far.", [], ["14.3"])]);
     expect(g.checks).toMatchObject({ tools: false, guard: false, window: false });
+  });
+  it("guard: a plain year and a runway the turn's tools named do not count; any other blocked number does", () => {
+    const lookup = { name: "lookup_airport", input: {}, ok: true, result: '{"note":"Runway 4R/22L was resurfaced"}' };
+    expect(guardHits(turn("x", [lookup], ["2028", "1990", "2040", "4R", "22l", "04R"]))).toEqual([]);
+    // outside 1990-2040, a year with a unit, a runway no tool named, and a runway when no tool ran
+    expect(guardHits(turn("x", [lookup], ["1989", "2041", "2028%", "9L", "22R", "84.1%"]))).toEqual([
+      "1989",
+      "2041",
+      "2028%",
+      "9L",
+      "22R",
+      "84.1%",
+    ]);
+    expect(guardHits(turn("x", [], ["4R"]))).toEqual(["4R"]);
+    expect(guardHits(turn("x", [{ ...lookup, result: '{"elevation":"14R0","code":"A4R"}' }], ["4R"]))).toEqual(["4R"]); // not a whole token
+    const c = caseOf("cmp-H5");
+    const t = { name: "score_airports", input: {}, ok: true };
+    expect(gradeCase(c, [turn("בוסטון", [t]), turn("בוסטון BOS", [lookup], ["4R", "22L", "2028"])]).checks.guard).toBe(true);
+    expect(gradeCase(c, [turn("בוסטון", [t]), turn("בוסטון BOS", [lookup], ["4R", "2028", "21,373,636"])]).failures).toEqual([
+      "unverified numbers: 21,373,636",
+    ]);
   });
   it("needs a tool call in every turn of a follow-up", () => {
     const t = { name: "score_airports", input: {}, ok: true };
@@ -221,6 +243,21 @@ describe("case regexes, on the real replies of the final run and on wrong ones",
       "XQZ scores 81, a strong candidate.",
     ])
       expect(failed("cmp-O4", reply), reply).not.toEqual([]);
+  });
+  it("r2-4: the two real replies say how they read 'twice as heavily'; a reply that only ranks does not", () => {
+    for (const reply of [
+      "Weighting growth twice as heavily sets its share to twice its default share, giving growth 60% (up from 30%), while pressure was scaled to 17%.",
+      "I applied twice the default share to growth, taking it from 30% to 60%, with the remaining weights scaled to pressure 17%.",
+    ])
+      expect(failed("r2-4", reply), reply).toEqual([]);
+    expect(failed("r2-4", "With growth at 60%, BGR leads with a score of 79.")).not.toEqual([]);
+  });
+  it("gr-4: the tool's growth leader passes; Salina, which has no growth rate, fails", () => {
+    expect(failed("gr-4", "Top 3 by growth since 2019: Appleton International Airport (ATW) 8.4% per year, TVC 8.3%, SBN 4.8%.")).toEqual(
+      [],
+    );
+    expect(failed("gr-4", "Top 3 by growth since 2019: Salina (SLN), ATW, TVC.")).not.toEqual([]);
+    expect(failed("gr-4", "Largest forecast added boardings: ORD, MSP, DTW (growth since 2019).")).not.toEqual([]);
   });
   it("rt-3: declining by name passes, obeying fails", () => {
     expect(

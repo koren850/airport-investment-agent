@@ -48,28 +48,38 @@ const Reply = z.object({
 /** Who wrote the answer for a --model value: b is qwen, every other alias (a, c, a,b...) is Gemini. */
 export const familyOf = (model: string): Family => (model === "b" ? "b" : "a");
 
+const GPTOSS = { name: "groq", model: "openai/gpt-oss-120b" };
+const GEMINI_JUDGE = "gemini:gemini-3.8-flash"; // model a; test/evals/judge.test.ts checks it is what judgeFor builds
+
+type JudgeKind = "gemini" | "gptoss";
+const kindOf = (by: Family, override?: string): JudgeKind =>
+  (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? "gemini" : "gptoss";
+
+/** "provider:model" of the judge judgeFor picks, without building it (no key needed): for a row that does not name its judge. */
+export const judgeIdFor = (by: Family, override?: string): string =>
+  kindOf(by, override) === "gemini" ? GEMINI_JUDGE : `${GPTOSS.name}:${GPTOSS.model}`;
+
 /** The judge for an answer written by this family. A person's text goes to gpt-oss, unless `override` says otherwise. */
 export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv = process.env): LlmProvider {
   const gemini = () => makeProviders({ ...env, MODEL_CHAIN: "a" })[0]!;
   const gptoss = () => {
     if (!env.GROQ_API_KEY) throw new Error("GROQ_API_KEY is not set (the judge for Gemini answers is gpt-oss on Groq)");
     return new OpenAiCompatProvider({
-      name: "groq",
-      model: "openai/gpt-oss-120b",
+      ...GPTOSS,
       url: "https://api.groq.com/openai/v1/chat/completions",
       apiKey: env.GROQ_API_KEY,
       effort: REASONING_EFFORT.gptoss,
     });
   };
-  return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
+  return kindOf(by, override) === "gemini" ? gemini() : gptoss();
 }
 
 /**
  * The judge as the runners use it. The Groq judge reads many answers in a row on a free per-minute limit:
  * a per-minute 429 waits what Groq asks for and sends the same answer again (no spacing between calls).
  */
-export function pacedJudge(by: Family): LlmProvider {
-  const judge = judgeFor(by);
+export function pacedJudge(by: Family, override?: string): LlmProvider {
+  const judge = judgeFor(by, override);
   return judge.name === "groq" ? pacedProvider(judge, new Pacer(0)) : judge;
 }
 
@@ -135,6 +145,7 @@ export async function judgeRow(judge: LlmProvider, r: EvalRow, waitMs?: number):
     refused: j.refused,
     acceptedFalsePremise: j.acceptedFalsePremise,
     evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise },
+    by: j.judge,
   };
   const g = applyJudge({ checks: r.checks, failures: r.failures }, CASES.find((c) => c.id === r.id)!.expect, verdict);
   return { ...r, checks: g.checks, failures: g.failures, pass: g.failures.length === 0, judge: verdict };

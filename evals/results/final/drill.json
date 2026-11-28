@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-28T21:36:32.483Z",
+  "chain": [
+    "gemini:gemini-3.8-flash",
+    "gemini:gemini-3.5-flash-lite"
+  ],
+  "question": "What is the percentage of long haul flights out of Anchorage airport?",
+  "passed": true,
+  "note": "3 of 3 scenarios behaved as designed (2026-11-28, faults injected on the command line, real models). A 429 on gemini-3.8-flash: gemini-3.5-flash-lite answered. A 429 on every model: the data-mode reply, 0 tokens. One 500 on gemini-3.8-flash: asked once more, gemini-3.8-flash answered.",
+  "scenarios": [
+    {
+      "id": "429-first",
+      "faults": [
+        "gemini:gemini-3.8-flash:429"
+      ],
+      "expect": "gemini-3.8-flash fails with a rate limit, gemini-3.5-flash-lite answers",
+      "passed": true,
+      "answeredBy": "gemini:gemini-3.5-flash-lite",
+      "finish": "stop",
+      "attempts": [
+        {
+          "model": "gemini-3.8-flash",
+          "outcome": "rate_limit",
+          "detail": "rate_limit: injected fault 429"
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "ok"
+        }
+      ],
+      "retries": [],
+      "guardBlocks": 0,
+      "tokens": 8687,
+      "latencyMs": 3635,
+      "reply": "The percentage of long-haul flights out of Anchorage airport is 10.1 percent of scheduled passenger departures for distances of 2,500 miles or more in 2025.\n\n- The passenger-weighted long-haul share is 21.3 percent.\n- The long-haul share with all-cargo and charter flights included is 43.1 percent.\n- Alternative distance thresholds show 14.3 percent at 2,000 miles and 2.8 percent at 3,000 miles.\n\nCaveats:\n- Time window covers calendar year 2025.\n- Data date is through December 2025 from BTS T-100 reports.\n- Long-haul is defined as a non-stop segment of 2,500 or more statute miles.\n- Data counts"
+    },
+    {
+      "id": "all-fail",
+      "faults": [
+        "gemini:gemini-3.8-flash:429",
+        "gemini:gemini-3.5-flash-lite:429"
+      ],
+      "expect": "no model answers: the data-mode reply, 0 tokens",
+      "passed": true,
+      "answeredBy": "none",
+      "finish": "data_mode",
+      "attempts": [
+        {
+          "model": "gemini-3.8-flash",
+          "outcome": "rate_limit",
+          "detail": "rate_limit: injected fault 429"
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "outcome": "rate_limit",
+          "detail": "rate_limit: injected fault 429"
+        }
+      ],
+      "retries": [],
+      "guardBlocks": 0,
+      "tokens": 0,
+      "latencyMs": 7,
+      "reply": "None of the models answered (gemini-3.8-flash: rate limit; gemini-3.5-flash-lite: rate limit), so I have no explanation to give. I cover US airports: the expansion ranking by region or state, delays and congestion, long-haul share and unmet-demand signals. The basic facts of an airport do not need a model: name it by its 3-letter code (for example SFO) and I show them.\nLooked up without a model:\n- ANC: 10.1% of departures are 2,500+ miles (2025)"
+    },
+    {
+      "id": "500-once",
+      "faults": [
+        "gemini:gemini-3.8-flash:500x1"
+      ],
+      "expect": "gemini-3.8-flash is asked once more after the 500 and answers",
+      "passed": true,
+      "answeredBy": "gemini:gemini-3.8-flash",
+      "finish": "stop",
+      "attempts": [
+        {
+          "model": "gemini-3.8-flash",
+          "outcome": "ok"
+        }
+      ],
+      "retries": [
+        {
+          "model": "gemini-3.8-flash",
+          "after": "server"
+        }
+      ],
+      "guardBlocks": 0,
+      "tokens": 8591,
+      "latencyMs": 8281,
+      "reply": "For Ted Stevens Anchorage International Airport (ANC), long-haul flights representing non-stop scheduled passenger departures of 2,500 statute miles or more accounted for 10.1% of total scheduled passenger departures in 2025 (3,654 out of 36,053 departures).\n\nWhen weighted by passengers, the long-haul share was 21.3%. If all-cargo and charter operations are included, long-haul flights accounted for 43.1% of total departures.\n\nLooking across different distance thresholds for scheduled passenger flights:\n- 2,000 miles or more: 14.3%\n- 2,500 miles or more: 10.1%\n- 3,000 miles or more: 2.8%\n\nThe t"
+    }
+  ]
+}

@@ -10,6 +10,7 @@
     "compare": "tsx --env-file-if-exists=.env evals/compare.ts",
     "sensitivity": "tsx scripts/sensitivity.ts",
     "evals:publish": "tsx evals/publish.ts",
+    "drill": "tsx --env-file-if-exists=.env evals/drill.ts",
     "judge": "tsx --env-file-if-exists=.env evals/judge.ts",
     "prompts:print": "tsx prompts/print.ts > prompts/README.md",
     "test": "vitest run",

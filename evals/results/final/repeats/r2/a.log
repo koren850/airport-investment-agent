@@ -1,0 +1,46 @@
+
+== a: gemini:gemini-3.8-flash, 8 cases, prompt hash bb0eed3f
+PASS  cmp-A1   gemini:gemini-3.8-flash
+PASS  cmp-A2   gemini:gemini-3.8-flash
+PASS  cmp-A3   gemini:gemini-3.8-flash
+PASS  cmp-A4   gemini:gemini-3.8-flash
+PASS  cmp-F2   gemini:gemini-3.8-flash
+FAIL  cmp-X1   gemini:gemini-3.8-flash
+FAIL  cmp-X2   gemini:gemini-3.8-flash
+FAIL  cmp-H2   gemini:gemini-3.8-flash
+  429 on groq:openai/gpt-oss-120b: waiting 9.0s, then the same call again
+  429 on groq:openai/gpt-oss-120b: waiting 7.0s, then the same call again
+  429 on groq:openai/gpt-oss-120b: waiting 7.0s, then the same call again
+  429 on groq:openai/gpt-oss-120b: waiting 2.0s, then the same call again
+  429 on groq:openai/gpt-oss-120b: waiting 5.0s, then the same call again
+┌─────────┬──────────┬───────────────────────────┬────────┬────────┬───────┬────────┬──────┐
+│ (index) │ case     │ answeredBy                │ result │ failed │ steps │ tokens │ s    │
+├─────────┼──────────┼───────────────────────────┼────────┼────────┼───────┼────────┼──────┤
+│ 0       │ 'cmp-A1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 12266  │ 10.5 │
+│ 1       │ 'cmp-A2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 9456   │ 8    │
+│ 2       │ 'cmp-A3' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 8595   │ 7.5  │
+│ 3       │ 'cmp-A4' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 9564   │ 8.4  │
+│ 4       │ 'cmp-F2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 4     │ 24582  │ 18.8 │
+│ 5       │ 'cmp-X1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 8942   │ 8.4  │
+│ 6       │ 'cmp-X2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 2     │ 8133   │ 6.6  │
+│ 7       │ 'cmp-H2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'    │ 1     │ 3971   │ 3.3  │
+└─────────┴──────────┴───────────────────────────┴────────┴────────┴───────┴────────┴──────┘
+
+8/8 passed
+
+| Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |
+|---|---|---|---|---|---|---|---|---|---|---|
+| a | 7/7 | 3/3 | 8/8 | 2/2 | 1/1 | 7.8 (n=8) | 8.2 | 18.8 | 10689 | PASS |
+| c | 7/7 | 3/3 | 8/8 | 2/2 | 1/1 | 7.1 (n=8) | 3.3 | 4.8 | 10991 | PASS |
+
+- Date of the newest results file: 2026-11-28 (UTC). Case set: compare8 (8 cases).
+- Files: a.compare8.json (tag compare8, 2026-11-28T21:41Z, prompt bb0eed3f); c.compare8.json (tag compare8, 2026-11-28T21:38Z, prompt bb0eed3f).
+- Judges: groq:openai/gpt-oss-120b judges a; groq:openai/gpt-oss-120b judges c. Answers without a judge score: 0.
+- Agreement with hand labels: not run yet (`npm run judge -- --in evals/calibration.json --calibrate <out>`).
+- Fallback eligibility: not measured (needs a model with a known free TPM).
+- Fallback drill: not run yet (`npm run drill`).
+- n = 1 run per case in this table. A gap of one case is noise.
+- Failed cases:
+  - c cmp-A2: reply missing /LAX/
+
+written to evals/results/final/repeats/r2/compare.md

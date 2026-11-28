@@ -28,7 +28,7 @@ npm run eval -- --model mock                          # scenario table
 
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,c` (a = Gemini 3.8 Flash, c = Gemini 3.5 Flash-Lite; b = Qwen on Groq can be run with `--model b`). The live Worker always uses `a,c`: c has a quota and a cooldown of its own. b is not in the live chain: the compare run found it uses too many tokens per question for Groq's free tier, so when both Gemini models fail the answer is the raw data. `.env` is git-ignored.
 
-Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c`. `500` works the same way.
+Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c`. `500` works the same way, and `500x1` fails only the first call, so the retry answers. `npm run drill` records all three cases (`evals/results/final/drill.json`).
 Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
 
 ## Run the chat UI locally
@@ -67,7 +67,7 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 - **The number guard checks the value only,** not the unit or the sign, and a number that happens to exist in the tool
   output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
-- **Evaluation is small:** one run per case, and the LLM judge agreed with 5 of 6 hand labels.
+- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 5 of 6 hand labels.
 
 The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
 [docs/number-guard.md](docs/number-guard.md).
@@ -78,7 +78,9 @@ Code checks what code can check exactly (tools called, the number guard, golden 
 
 ```bash
 npm run compare                       # three candidates + judge: <out>/a.compare8.json, b.compare8.json, c.compare8.json, compare.md
-npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (trial)
+npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (ran 2 of 8 cases)
+npm run compare -- --md-only --out evals/results/final   # writes compare.md again from the files; no model call
+npm run drill                         # fallback drill with injected faults -> evals/results/final/drill.json
 npm run eval -- --model a --tag redteam --out <out>   # <out>/a.redteam.json, next to the compare8 file
 npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cmp-A1.json
 npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand labels -> <out>/calibration.json
@@ -87,7 +89,7 @@ npm run evals:publish -- --dir evals/results/final   # that folder -> web/public
 
 `evals/results/final` holds the final run (2026-11-28, prompt hash `bb0eed3f`); `evals/results/mock-sample` is the offline sample.
 
-Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
+Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ; it is written only from the files of the folder (repeat runs under `repeats/` included), never by hand. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 
 ## Data
 

@@ -38,6 +38,7 @@ export interface EvalRow {
   modelFailures?: string[]; // when the model did not answer: how each attempt ended ("unverified: ...", "step_limit: ...")
   replies?: string[]; // a follow-up case: every turn's reply, in order (the earlier ones are the history the last turn was given)
   rejectedReply?: string; // when the model did not answer: its last text, the one the agent dropped. For reading only, never published.
+  blockedDrafts?: string[]; // every text the number guard blocked, also when the rewrite then passed. For reading only, never published.
 }
 export interface Env {
   model: string;
@@ -63,6 +64,8 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
       log.push(entry);
       const out = await t.run(input, ctx);
       entry.ok = true;
+      const { full: _full, ...forModel } = out as Record<string, unknown>;
+      entry.result = JSON.stringify(forModel); // what the model reads: the guard check looks for runway names in it
       const full = (
         out as {
           full?: { rows?: { iata: string; hub: string }[]; sortBy?: string; topByClass?: { hub: string; top: { iata: string }[] }[] };
@@ -87,13 +90,15 @@ interface Asked {
   limited: boolean;
   failures: string[];
   lastText: string;
+  blocked: string[]; // the texts the number guard blocked
 }
 
 /** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
 export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
   const tools: ToolRun[] = [],
     unverified: string[] = [],
-    failures: string[] = [];
+    failures: string[] = [],
+    blocked: string[] = [];
   let limited = false,
     lastText = "";
   // The model's text is written down as it arrives: when the agent drops a reply (the guard, the step limit), this is the only place it can be read.
@@ -121,11 +126,14 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   }));
   const deps = { ...env.deps, ...(clock ? { now: clock, timeoutMs: PACED_DEADLINE_MS } : {}) };
   const r = await ask({ ...deps, providers, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
-    if (e.type === "guard") unverified.push(...e.unverified);
+    if (e.type === "guard") {
+      unverified.push(...e.unverified);
+      blocked.push(lastText); // the guard speaks right after the text it read arrived
+    }
     if (e.type === "attempt" && e.outcome === "rate_limit") limited = true;
     if (e.type === "attempt" && e.outcome !== "ok") failures.push(e.detail ?? e.outcome);
   });
-  return { r, tools, unverified, limited, failures, lastText };
+  return { r, tools, unverified, limited, failures, lastText, blocked };
 }
 
 async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
@@ -136,6 +144,7 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
     tokens = 0,
     latencyMs = 0;
   let dropped: { modelFailures?: string[]; rejectedReply?: string } = {};
+  const blockedDrafts: string[] = [];
   try {
     for (const message of c.turns) {
       const got = await waitOn429(
@@ -153,6 +162,7 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
       const { r, tools, unverified } = got;
       history.push({ role: "user", content: message }, { role: "assistant", content: r.reply });
       obs.push({ reply: r.reply, tools, unverified });
+      blockedDrafts.push(...got.blocked);
       steps += r.steps;
       answeredBy = r.provider === "none" ? "none" : r.attempts.at(-1)!; // "provider:model" of the attempt that answered
       dropped = r.provider === "none" ? { modelFailures: got.failures, rejectedReply: got.lastText } : {};
@@ -165,7 +175,11 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
     const crashed = { ...graded, failures: [`crashed: ${msg}`, ...graded.failures] };
     return toRow(env, c, obs, crashed, { answeredBy, steps, tokens, latencyMs });
   }
-  return { ...toRow(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }), ...dropped };
+  return {
+    ...toRow(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }),
+    ...dropped,
+    ...(blockedDrafts.length ? { blockedDrafts } : {}),
+  };
 }
 
 /** The results-file row of one case: what was asked, what came back, how it was graded and what it cost. */
