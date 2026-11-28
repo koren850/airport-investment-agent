@@ -14,6 +14,8 @@ interface ScoreTableRow {
   boardings2025: number;
   addedBoardingsTo2035: number;
 }
+/** "+1,234" or "-1,825": a falling forecast keeps its minus sign and gets no plus. */
+export const signed = (n: number): string => `${n < 0 ? "-" : "+"}${Math.abs(n).toLocaleString("en-US")}`;
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 
 const WEIGHT_NAMES = ["growth", "pressure", "scale", "mix", "size"];
@@ -53,7 +55,7 @@ export async function scoreCommand(tools: ToolDef[], data: DataStore, opts: Reco
     for (const r of rows) {
       const note = [...r.flags.map((f) => (r.reported.includes(f) ? `${f} (reported)` : f))].join(", ");
       console.log(
-        `  ${r.iata}  ${String(r.score ?? "-").padStart(3)} (${(r.range ?? "-").padEnd(5)})  conf ${r.confidence.toFixed(2)}  +${r.addedBoardingsTo2035.toLocaleString("en-US").padStart(10)} boardings by 2035  ${r.verdict}${note ? `  [${note}]` : ""}`,
+        `  ${r.iata}  ${String(r.score ?? "-").padStart(3)} (${(r.range ?? "-").padEnd(5)})  conf ${r.confidence.toFixed(2)}  ${signed(r.addedBoardingsTo2035).padStart(11)} boardings by 2035  ${r.verdict}${note ? `  [${note}]` : ""}`,
       );
     }
   }

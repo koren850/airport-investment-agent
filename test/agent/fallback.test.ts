@@ -120,6 +120,27 @@ describe("fallback: no model answered", () => {
     expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "SFO" }]); // "THE" is not an airport code: no name search
   });
 
+  it("words in capitals are not airports, even when they are real IATA codes", async () => {
+    const { r } = await run([fake("A", [rateLimit()])], {}, "THE airport AND USA SFO on a SUN DAY, CAN ALL of FAA see it?");
+    expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "SFO" }]);
+  });
+
+  it("more than 3 airports named: the first 3 are shown and the reply says there are more", async () => {
+    const { r } = await run([fake("A", [rateLimit()])], {}, "compare JFK, LGA, EWR and BOS");
+    expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "JFK" }, { query: "LGA" }, { query: "EWR" }]);
+    expect(r.reply).toMatch(/names more airports; these are the first 3\.$/);
+    const three = await run([fake("B", [rateLimit()])], {}, "compare JFK, LGA and EWR");
+    expect(three.r.reply).not.toMatch(/more airports/);
+  });
+
+  it("past the deadline nothing is looked up", async () => {
+    let clock = 1_000_000;
+    const slow = { ...fake("A", [rateLimit()]), complete: async () => ((clock += 50_000), Promise.reject(rateLimit())) };
+    const { r } = await run([slow], { now: () => clock }, "How busy is SFO?");
+    expect(r.toolResults).toEqual([]);
+    expect(r.reply).not.toContain("Looked up");
+  });
+
   it("with no airport code in the question it says what it can answer, in the language of the question", async () => {
     const en = await run([fake("A", [rateLimit()])], {}, "hello");
     expect(en.r.reply).toMatch(/^None of the models answered \(A: rate limit\).*3-letter code/);
@@ -130,7 +151,7 @@ describe("fallback: no model answered", () => {
   });
 });
 
-describe("fallback: one retry on a 5xx or a timeout", () => {
+describe("fallback: one retry on a 5xx", () => {
   const server = () => new LlmError("server", "503", 503);
 
   it("a 5xx is retried once on the same model, and the retry is in the trace", async () => {
@@ -143,9 +164,38 @@ describe("fallback: one retry on a 5xx or a timeout", () => {
     expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
   });
 
-  it("a model's own timeout is retried once too", async () => {
-    const a = fake("A", [new LlmError("timeout", "no answer in 20000 ms"), text("A after a retry")]);
-    expect((await run([a, fake("B", [text("from B")])])).r.reply).toBe("A after a retry");
+  it("a timeout is never retried: a times out, c times out, b still gets its calls", async () => {
+    const timeout = () => new LlmError("timeout", "no answer in 20000 ms");
+    const a = fake("A", [timeout(), text("never")]);
+    const c = fake("C", [timeout(), text("never")]);
+    const b = fake("B", [toolTurn, text(GOOD)]);
+    const { r, events } = await run([a, c, b]);
+    expect(r.reply).toBe(GOOD);
+    expect([a.calls, c.calls, b.calls]).toEqual([1, 1, 2]);
+    expect(events.some((e) => e.type === "retry")).toBe(false);
+  });
+
+  it("a retry that is the last call of the question gets no tools and the answer-now note", async () => {
+    const seen: { tools: number; note: boolean }[] = [];
+    const loop = fake("A", [toolTurn]); // 5 calls, step limit
+    const script = [toolTurn, new LlmError("server", "503", 503), text(GOOD)]; // call 6, call 7 is the 5xx, its retry is call 8
+    const b: LlmProvider = {
+      name: "B",
+      model: "B",
+      complete: async ({ tools, messages }) => {
+        seen.push({ tools: tools.length, note: /No more tool calls/.test(String(messages.at(-1)?.content)) });
+        const t = script[seen.length - 1]!;
+        if (t instanceof Error) throw t;
+        return t;
+      },
+    };
+    const { r } = await run([loop, b]);
+    expect(seen).toEqual([
+      { tools: 6, note: false },
+      { tools: 6, note: false },
+      { tools: 0, note: true },
+    ]);
+    expect(r.reply).toBe(GOOD);
   });
 
   it("a second 5xx moves on to the next model: one retry per attempt, not per call", async () => {

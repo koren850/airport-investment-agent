@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { readArgs, USAGE } from "../../src/cli/args.js";
+import { signed } from "../../src/cli/commands/score.js";
+
+describe("score table", () => {
+  it("a falling forecast is printed with a minus, not as + -1,825", () => {
+    expect([signed(103055), signed(-1825), signed(0)]).toEqual(["+103,055", "-1,825", "+0"]);
+  });
+});
 
 describe("command line arguments", () => {
   it("--help and -h ask for the usage text, with or without a command", () => {

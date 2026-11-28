@@ -5,7 +5,15 @@ import { SEED_CONTEXT, seedCoverage } from "../../src/core/data/context.js";
 import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
-import { airportTools, getDelayStats, getRouteMix, getUnmetDemandProxies, scoreAirports } from "../../src/core/tools/airportTools.js";
+import {
+  airportTools,
+  flagLabels,
+  getDelayStats,
+  getRouteMix,
+  getUnmetDemandProxies,
+  scoreAirports,
+} from "../../src/core/tools/airportTools.js";
+import { FLAGS } from "../../src/core/scoring/config.js";
 import { rankAirports } from "../../src/core/scoring/score.js";
 import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -90,6 +98,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(sfo).toMatchObject({ growthSince2019PctPerYear: -0.9, loadFactorPct: 82.3, departuresDelayedPct: 26.21 });
     const jfk = o.rows.find((r) => r.iata === "JFK")!;
     expect(jfk.flags).toContain("flights are slot controlled");
+    for (const id of Object.keys(FLAGS)) expect(flagLabels([id])[0], id).toMatch(/^[^\d_]+$/); // every flag has a label, with no digit and no id
     expect(JSON.stringify(o.rows)).not.toMatch(/slot_controlled|airside_delay/); // ids stay out of the model's copy
     expect(o.full.rows.find((r) => r.iata === "JFK")!.flags).toContain("slot_controlled"); // the page still gets the ids
   });

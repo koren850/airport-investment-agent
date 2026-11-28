@@ -22,6 +22,7 @@ const REPLIES = {
     noModel:
       "None of the models answered ({tried}), so I have no explanation to give. I cover US airports: the expansion ranking by region or state, delays and congestion, long-haul share and unmet-demand signals. The basic facts of an airport do not need a model: name it by its 3-letter code (for example SFO) and I show them.",
     noModelData: "Looked up without a model:",
+    noModelMore: "The question names more airports; these are the first 3.",
     unverified:
       "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
     stepLimit: "I could not finish this analysis within the step limit. Please narrow the question (fewer airports or one metric).",
@@ -34,6 +35,7 @@ const REPLIES = {
     noModel:
       "אף מודל לא ענה ({tried}), ולכן אין לי הסבר לתת. אני עונה על שדות תעופה בארה״ב: דירוג להרחבה לפי אזור או מדינה, עיכובים ועומס, שיעור הטיסות הארוכות וסימנים לביקוש שלא נענה. נתוני הבסיס של שדה תעופה לא דורשים מודל: כתבו את הקוד שלו בן 3 האותיות (למשל SFO) ואציג אותם.",
     noModelData: "נשלף בלי מודל:",
+    noModelMore: "בשאלה מופיעים שדות תעופה נוספים; אלה 3 הראשונים.",
     unverified: "לא הצלחתי לאמת את המספרים בתשובה שלי, ולכן אני לא מציג אותה. נסו לשאול על שדות תעופה מסוימים כדי שאוכל לשלוף את הנתונים.",
     stepLimit: "לא הצלחתי לסיים את הניתוח במספר הצעדים המותר. נסו לצמצם את השאלה (פחות שדות תעופה או מדד אחד).",
   },

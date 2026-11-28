@@ -5,7 +5,7 @@ import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { isInformalRegion, REGIONS, regionKey, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, FLAGS, LONG_HAUL_MI, NOW_YEAR, type Flag } from "../scoring/config.js";
+import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR, type Flag } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { classRanks, normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
@@ -35,8 +35,23 @@ const result = (forModel: object, full: object, assumptions: string[], sources: 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** A fraction as a percent with one decimal (0.8231 -> 82.3); undefined stays undefined. */
 const pct1 = (fraction?: number) => (fraction === undefined ? undefined : Math.round(fraction * 1000) / 10);
-/** Flags in plain words for the model ("flights are slot controlled"), so an answer never shows an id like slot_controlled. The page reads the ids from `full`. */
-const flagLabels = (ids: string[]): string[] => ids.map((id) => FLAGS[id as Flag]?.reason ?? id);
+// Flags in plain words for the model, so an answer never shows an id like slot_controlled. No digits: a label is wording, and the
+// number guard does not read it as data (the thresholds are in src/core/scoring/config.ts and on the page). The page reads the ids from `full`.
+const FLAG_LABELS: Record<Flag, string> = {
+  cap_binds: "traffic is at its legal cap",
+  cap_near: "traffic is close to its legal cap",
+  slot_controlled: "flights are slot controlled",
+  airside_delay: "arrival delays point to the airfield, not the terminal",
+  airside_event: "arrival delays look airside only because of a temporary event (flag only)",
+  recent_project: "capacity was just added",
+  short_runway: "the longest runway is short",
+  curfew: "night curfew",
+  carrier_concentration: "one airline has most of the seats",
+  seasonal: "strongly seasonal traffic",
+  cargo_hub: "cargo hub (flag only)",
+  small_base: "very few boardings (flag only)",
+};
+export const flagLabels = (ids: string[]): string[] => ids.map((id) => FLAG_LABELS[id as Flag] ?? id);
 
 /** Every number inside a value rounded for the model: it needs 2 decimals, not 15. */
 function round(x: unknown): unknown {

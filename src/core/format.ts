@@ -3,11 +3,12 @@ import type { AgentEvent } from "./events.js";
 /**
  * Counts in an answer get thousands separators: "30792806 boardings" becomes "30,792,806 boardings". The model copies tool numbers as
  * they are, and the number guard reads both forms as the same number. Left alone: years (1900-2099), decimals, and digits that are
- * part of a code, a link or an id (next to a letter, "/", "=", "#" or ":").
+ * part of a code, a link or an id (next to a letter, "/", "=", "#" or ":"; after "UA-"; a phone-like 555-123-4567), a leading zero
+ * (a zip code) and anything over 15 digits. The digits are regrouped as text, never parsed, so none can change.
  */
 export function groupDigits(text: string): string {
-  return text.replace(/(?<![\w.,/=#:])\d{4,}(?![\w/=]|[.,:]\d)/g, (digits) =>
-    /^(19|20)\d\d$/.test(digits) ? digits : Number(digits).toLocaleString("en-US"),
+  return text.replace(/(?<![\w.,/=#:]|[A-Za-z\d]-)[1-9]\d{3,14}(?![\w/=]|[.,:]\d|-\d)/g, (digits) =>
+    /^(19|20)\d\d$/.test(digits) ? digits : digits.replace(/\B(?=(\d{3})+$)/g, ","),
   );
 }
 

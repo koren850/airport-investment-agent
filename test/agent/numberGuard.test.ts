@@ -63,6 +63,14 @@ describe("number guard", () => {
 });
 
 describe("number guard: suffixes, years and prose fields", () => {
+  it("flag labels are wording, not data: a number inside one never verifies an answer", () => {
+    const known = collectNumbers(
+      dataOnly({ rows: [{ iata: "SJC", flags: ["one airline has more than 60% of seats"], reported: ["under 6,000 ft"] }] }),
+    );
+    expect(checkAnswer("SJC has a 60% load factor.", known)).toMatchObject({ ok: false, unverified: ["60%"] });
+    expect(checkAnswer("The runway is 6,000 ft.", known).ok).toBe(false);
+  });
+
   it("dataOnly gives one entry per value, drops assumptions and sources, keeps notes (facts the tool returned)", () => {
     const values = dataOnly({
       rows: [{ flights: 1234 }],

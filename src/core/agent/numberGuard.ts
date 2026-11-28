@@ -92,7 +92,8 @@ function numbersIn(text: string): Found[] {
 
 // Keys that hold method text or links (assumptions, caveats, sources). A number inside them is not a data value,
 // so it must not make a model's number look verified. Notes and context ARE data: "12.5M passenger cap" is a fact the tool returned.
-const PROSE_KEYS = new Set(["assumptions", "sources", "caveat", "url", "source", "assumed"]);
+// Flag labels are wording too, never data.
+const PROSE_KEYS = new Set(["assumptions", "sources", "caveat", "url", "source", "assumed", "flags", "reported"]);
 
 /** The values of a tool result, one string per value: no field names (del15Pct is not the number 15), no prose fields, and a suffix cannot reach into the next field. */
 export function dataOnly(result: unknown): string[] {

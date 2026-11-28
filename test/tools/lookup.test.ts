@@ -70,6 +70,8 @@ describe("alias and region lookups ignore prototype keys", () => {
       expect(metroOf(k)).toBeUndefined();
     }
     expect(stateCode("New Hampshire")).toBe("NH");
+    for (const k of ["Washington", "Bay", "bay", "the area"]) expect(metroOf(k), k).toBeUndefined(); // a state or a word, not a metro
+    expect(metroOf("Chicago metro area")).toEqual(["ORD", "MDW"]);
     expect(aliasOf("LA")).toBe("LAX");
     expect(statesOf("New England")).toContain("MA");
   });

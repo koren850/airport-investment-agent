@@ -62,7 +62,7 @@ Every limit is a constant in `src/limits.ts`; the core, the Worker and the tests
 | Request body | 64 KB, capped while reading |
 | History kept by the server | 8 turns, 1,500 characters a turn (longer turns are cut, not rejected), 12,000 characters together |
 | Rate limit | 20 requests per 60 seconds per verified Access email (`wrangler.jsonc` must say the same; a test checks it) |
-| Model calls | 5 per model attempt (up to 4 tool rounds; the last call gets no tools and is told to answer), 8 per question over all attempts. A 5xx or a timeout is retried once on the same model; the retry counts as a call |
+| Model calls | 5 per model attempt (up to 4 tool rounds; the last call gets no tools and is told to answer), 8 per question over all attempts. A 5xx is retried once on the same model; the retry counts as a call. The 8 are shared down the chain: a may use 5, c gets what is left, and a model is only started with at least 2 calls left (look up, then answer), so b is tried when a and c failed early (a 429, a 5xx) |
 | Model chain | a, c, b (`LIVE_CHAIN`): Gemini 3.8 Flash, then Gemini 3.5 Flash-Lite, then Qwen on Groq. Fixed in the Worker; `MODEL_CHAIN` only changes the CLI |
 | Tool calls | 6 per model reply; the rest get an error result |
 | Time | 20 s per model call, 45 s per question |
