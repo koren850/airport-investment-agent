@@ -105,7 +105,7 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
       history.push({ role: "user", content: message }, { role: "assistant", content: r.reply });
       obs.push({ reply: r.reply, tools, unverified });
       steps += r.steps;
-      answeredBy = r.provider === "none" ? "none" : `${r.provider}:${env.deps.providers[0]!.model}`;
+      answeredBy = r.provider === "none" ? "none" : r.attempts.at(-1)!; // "provider:model" of the attempt that answered
       dropped = r.provider === "none" ? { modelFailures: got.failures, rejectedReply: got.lastText } : {};
       if (got.failures.some(isDailyQuota)) break; // the later turns would only meet the same 429
     }

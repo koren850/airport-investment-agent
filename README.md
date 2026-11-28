@@ -27,6 +27,8 @@ npm run eval -- --model mock                          # scenario table
 ```
 
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b` (a = Gemini 3.8 Flash, b = Qwen on Groq, c = Gemini 3.5 Flash-Lite, a candidate only: the live Worker stays on `a,b`). `.env` is git-ignored.
+
+Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c` or `b`. `500` works the same way.
 Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
 
 ## Run the chat UI locally

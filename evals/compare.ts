@@ -11,7 +11,7 @@ import { forTag, readCalibration, readResults, summariseAll, summaryLine } from 
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
 // Each model run replaces <out>/<model>.<tag>.json; compare.md is then written from every results file in <out>.
 
-const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; models A and C have no entry, so it is not throttled
+const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; models A and C have no entry, so they are not throttled
 const FALLBACK_HEADROOM = 1.5;
 
 async function main() {

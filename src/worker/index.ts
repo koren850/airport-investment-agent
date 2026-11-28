@@ -48,7 +48,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
     const run = async () => (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
     // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
     const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
-    for (const e of events) if (e.type === "attempt" && e.detail) console.warn("model attempt", e.provider, e.outcome, e.detail);
+    for (const e of events) if (e.type === "attempt" && e.detail) console.warn("model attempt", `${e.provider}:${e.model}`, e.outcome, e.detail);
     audit({ lang: body.lang, model: body.model, outcome: result ? (result.stoppedBy ?? result.finish) : "error", steps: body.steps, tools: result?.toolCalls.map((t) => t.name).join(",") ?? "" });
     return json({ ...body, d1Queries: store.queries }); // d1Queries: reads this request cost
   }
