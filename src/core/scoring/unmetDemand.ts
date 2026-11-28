@@ -8,7 +8,8 @@ const median = (xs: number[]) => {
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : undefined;
 };
 const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
-const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000);
+const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios and fractions: 3 decimals
+const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
 export interface UnmetDemand {
   airport: string;
@@ -26,6 +27,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   const peers = rows.filter((r) => r.hub === a.hub);
   const ratio = (r: MetricsRow) => (r.enpl && r.e2019 ? r.enpl / r.e2019 : undefined);
   const med = (get: (r: MetricsRow) => number | undefined) => median(some(peers.map(get)));
+  const pct = (fraction?: number) => (fraction === undefined ? undefined : fraction * 100); // arrDelayPct is stored as a fraction
   const change = (now?: number, then?: number) => (now && then ? now / then - 1 : undefined);
 
   // P1: what the airport would carry if it had grown like its class median since 2019. An upper bound.
@@ -49,7 +51,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
       classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))), classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),
     },
     delay: {
-      arrDelayPct: r3(a.arrDelayPct), classMedianArrDelayPct: r3(med((r) => r.arrDelayPct)), nasPerArr: r3(a.nasPerArr), classMedianNas: r3(med((r) => r.nasPerArr)),
+      arrDelayPct: r1(pct(a.arrDelayPct)), classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayPct))), nasPerArr: r1(a.nasPerArr), classMedianNas: r1(med((r) => r.nasPerArr)),
       arrDelayByMonth: byMonth.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, pct: m.pct })),
     },
     range: gap === undefined ? "cannot be estimated" : `between 0 and ${Math.round(gap).toLocaleString("en-US")} enplanements (upper bound; includes weak demand, not only capacity)`,

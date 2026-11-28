@@ -2,6 +2,7 @@ import { z } from "zod";
 import { defineTool, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
 import { divisionOf } from "../data/regions.js";
+import { BASE } from "./baseNotes.js";
 
 // Resolves an IATA code, airport name or city to the airport's basic facts + FAA enplanements + runways.
 
@@ -60,7 +61,7 @@ export const lookupAirport = defineTool({
   description:
     "Find a US airport by IATA code (e.g. 'SFO'), name or city. Returns location, state, region, FAA hub class, " +
     "FAA enplanements CY2024/CY2025, runway count and longest runway. Use it to resolve names like 'Santa Ana' to codes.",
-  schema: z.object({ query: z.string().min(2).max(80).describe("IATA code, airport name or city") }),
+  schema: z.object({ query: z.string().min(2).max(80).describe("IATA code, airport name or city") }).strict(),
   async run({ query }, { data }) {
     const { matches, assumed } = await findAirports(data, query);
     if (!matches.length) throw new ToolError(`no US commercial airport matches "${query}"`);
@@ -69,6 +70,6 @@ export const lookupAirport = defineTool({
       { source: "FAA CY2025 Commercial Service Enplanements", url: enpl?.url, dataThrough: "2025-12", caveat: "boardings (enplanements), not total passengers" },
       { source: "OurAirports airports + runways", dataThrough: (await sourceMeta(data, "ourairports_airports"))?.data_through },
     ];
-    return { matches, assumed, sources };
+    return { matches, assumed, assumptions: [...BASE, ...(assumed ? [assumed] : [])], sources };
   },
 });

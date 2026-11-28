@@ -61,7 +61,7 @@ describe("scoreAirport: score, confidence, range (C4)", () => {
   });
   it("T15 bug 2: no data at all is confidence 0 and no score", () => {
     const r = scoreAirport({ ...C, pct: {} });
-    expect([r.confidence, r.score, r.verdict]).toEqual([0, null, "Insufficient data - not ranked"]);
+    expect([r.confidence, r.score, r.verdict, r.opportunityType]).toEqual([0, null, "Insufficient data - not ranked", "insufficient"]);
   });
   it("T16 only boardings present: confidence 0.17, no score", () => {
     const r = scoreAirport({ ...C, pct: { enpl: 50 } });

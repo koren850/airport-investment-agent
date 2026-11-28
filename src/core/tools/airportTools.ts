@@ -9,6 +9,7 @@ import { congestion, delayStats } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { normaliseWeights, rankAirports, scoreAirport } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
+import { BASE } from "./baseNotes.js";
 import { ALIASES, lookupAirport } from "./lookupAirport.js";
 
 /** All tools the agent gets. */
@@ -24,11 +25,6 @@ const result = (forModel: object, full: object, assumptions: string[], sources: 
 const round = (x: unknown): unknown =>
   typeof x === "number" ? Math.round(x * 100) / 100 : Array.isArray(x) ? x.map(round) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)])) : x;
 
-// The lines every answer must be able to state (data dates, scope)
-const BASE = [
-  "Data dates: FAA boardings CY2025; T-100 flights CY2025; on-time data Oct 2025 - Sep 2026; FAA forecast issued Mar 2026 (fiscal years).",
-  "US airports only, passenger terminals only. Enplanements are boardings, about half of 'total passengers'.",
-];
 const RANKING = [
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.",
@@ -37,6 +33,14 @@ const RANKING = [
 const seedLine = () =>
   `Caps, curfews and recent projects come from a hand-made list of ${new Set(SEED_CONTEXT.map((r) => r.iata)).size} airports (${[...new Set(SEED_CONTEXT.map((r) => r.iata))].join(", ")}); ` +
   `rows marked unverified are shown as "reported" and do not change a score. An airport not on the list may still have such a limit.`;
+
+// The metrics table is read once per request: the Worker makes a new store for every request, so a WeakMap on the store is a per-request cache.
+const metricsCache = new WeakMap<DataStore, Promise<MetricsRow[]>>();
+function metricsOf(data: DataStore): Promise<MetricsRow[]> {
+  let rows = metricsCache.get(data);
+  if (!rows) metricsCache.set(data, (rows = loadMetrics(data)));
+  return rows;
+}
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
@@ -69,14 +73,25 @@ const find = (rows: MetricsRow[], c: string) => {
 
 // ---- score_airports ---------------------------------------------------------------------------------
 const weightsInput = z.object({ growth: z.number().min(0).max(1), pressure: z.number().min(0).max(1), scale: z.number().min(0).max(1), mix: z.number().min(0).max(1), size: z.number().min(0).max(1) })
-  .partial().strict().refine((w) => Object.values({ ...WEIGHTS, ...w }).some((x) => x > 0), "at least one weight must be above 0");
+  .partial().strict().refine((w) => (["growth", "pressure", "scale", "mix"] as const).some((k) => ({ ...WEIGHTS, ...w })[k] > 0), "at least one of growth, pressure, scale, mix must be above 0");
+
+const TOP_PER_CLASS = 5; // nationwide: rows per hub class sent to the model
+const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to the model
+
+/** Rows for the model, grouped by hub class (L, M, S, N) and in the requested order inside a class. */
+function rowsForModel<R extends { hub: string; type: string }>(rows: R[], national: boolean): R[] {
+  const grouped = [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub)); // sort is stable
+  if (!national) return grouped.slice(0, REGIONAL_ROWS);
+  const count: Record<string, number> = {};
+  return grouped.filter((r) => (count[r.hub] = (count[r.hub] ?? 0) + 1) <= TOP_PER_CLASS || r.type !== "terminal"); // rejects are always shown
+}
 
 export const scoreAirports = defineTool({
   name: "score_airports",
   description:
     "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidence, verdict, flags, added boardings to 2035). " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
-    "With no filter it ranks the nation, medium hubs and up. sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
+    "With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide it returns the top 5 of each hub class plus every airport that is not a terminal opportunity. sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
   schema: z.object({
     region: z.string().trim().max(40).optional(),
     state: z.string().trim().length(2).optional(),
@@ -84,7 +99,7 @@ export const scoreAirports = defineTool({
     minHub: z.enum(["L", "M", "S", "N"]).optional().describe("smallest FAA hub class to include"),
     weights: weightsInput.optional(),
     sortBy: z.enum(["score", "enplanements", "addedEnplanements"]).default("score"),
-  }),
+  }).strict(),
   async run({ region, state, airports, minHub, weights, sortBy }, { data }) {
     const notes: string[] = [];
     let states: string[] | undefined;
@@ -100,9 +115,9 @@ export const scoreAirports = defineTool({
     const wanted = airports && resolveCodes(airports, notes);
     const national = !states && !wanted;
     const floor = "LMSN".indexOf(minHub ?? (national ? "S" : "N"));
-    if (national && !minHub) notes.push("A nationwide ranking shows medium hubs and larger (minHub = S); ask for smaller classes if needed.");
+    if (national && !minHub) notes.push("A nationwide ranking shows small hubs and larger (minHub = S); ask for smaller classes if needed.");
 
-    const all = await loadMetrics(data);
+    const all = await metricsOf(data);
     if (wanted) wanted.forEach((c) => find(all, c));
     const subset = all.filter((r) => "LMSN".indexOf(r.hub) <= floor && (!states || states.includes(r.state ?? "")) && (!wanted || wanted.includes(r.iata)));
     if (!subset.length) throw new ToolError("no hub airports match these filters");
@@ -115,7 +130,11 @@ export const scoreAirports = defineTool({
       parts: round(r.subs),
     });
     const full = { rows: ranked.map(line), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
-    const forModel = { rows: full.rows.slice(0, 8), rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
+    const shown = rowsForModel(full.rows, national);
+    if (shown.length < full.rows.length) notes.push(national
+      ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity; the page table shows all ${full.rows.length}.`
+      : `The model view has the first ${shown.length} of ${full.rows.length} airports; the page table shows all.`);
+    const forModel = { rows: shown, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
     const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]));
@@ -127,15 +146,15 @@ export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
     "Delay and congestion for 1-10 airports over the last 12 months (Oct 2025 - Sep 2026): share of flights 15+ min late, cancellations, taxi-out, " +
-    "NAS delay minutes per arrival, a 0-100 congestion index (large and medium hubs only) with its components, and legal limits (cap, curfew) listed separately. Not for one month.",
-  schema: z.object({ airports: codes(10) }),
+    "NAS delay minutes per arrival, a 0-100 congestion index (large and medium hubs only) with its components, and `context`: hand-made notes (caps, curfews, projects; reported, not verified) listed separately. Not for one month.",
+  schema: z.object({ airports: codes(10) }).strict(),
   async run({ airports }, { data }) {
     const notes: string[] = [];
     const list = resolveCodes(airports, notes);
-    const all = await loadMetrics(data);
+    const all = await metricsOf(data);
     const full = await Promise.all(list.map(async (c) => {
       const a = find(all, c);
-      return { name: a.name, hub: a.hub, ...(await delayStats(data, c)), congestion: congestion(all, c), legalLimits: a.notes ?? [] };
+      return { name: a.name, hub: a.hub, ...(await delayStats(data, c)), congestion: congestion(all, c), context: a.notes ?? [] };
     }));
     return result({ airports: round(full) }, { airports: full }, [
       ...BASE,
@@ -156,13 +175,19 @@ export const getRouteMix = defineTool({
     airport: code,
     thresholdMi: z.number().int().min(500).max(5000).multipleOf(500).default(LONG_HAUL_MI),
     year: z.union([z.literal(2024), z.literal(2025)]).default(2025),
-  }),
+  }).strict(),
   async run({ airport, thresholdMi, year }, { data }) {
-    const [c] = resolveCodes([airport], []) as [string];
+    const notes: string[] = [];
+    const [c] = resolveCodes([airport], notes) as [string];
     const r = await longHaulShare(data, c, year, thresholdMi);
     if (!r) throw new ToolError(`no scheduled passenger departures for ${c} in ${year}`);
+    const noDestinations = r.topDestinations.length
+      ? []
+      : [year === 2025 ? `No scheduled passenger destination at ${thresholdMi.toLocaleString("en-US")}+ miles in 2025, so topDestinations is empty.` : "Top destinations exist for 2025 only, so topDestinations is empty for 2024."];
     return result(r, r, [
       ...BASE,
+      ...notes,
+      ...noDestinations,
       `Long-haul = a non-stop segment of ${thresholdMi.toLocaleString("en-US")}+ statute miles, scheduled passenger flights (domestic + international), ${year}. Other definitions give a very different share, so three thresholds are shown.`,
       "T-100 counts segments, not itineraries: connecting passengers are not visible. Cargo flights are excluded unless 'with cargo' is named.",
     ], await sources(data, ["t100_distance_band", "Counts by 500-mile band"], ["t100_route_year"]));
@@ -175,16 +200,16 @@ export const getUnmetDemandProxies = defineTool({
   description:
     "Evidence for unmet demand at one airport: gap to its size-class peers since 2019 (an upper bound), load factor and months of 85%+ full planes, " +
     "flights and seats vs 2019, and arrival delays by month, plus the flags that may explain it. Demand cannot be observed, so this gives a range, never one number.",
-  schema: z.object({ airport: code }),
+  schema: z.object({ airport: code }).strict(),
   async run({ airport }, { data }) {
     const notes: string[] = [];
     const [c] = resolveCodes([airport], notes) as [string];
-    const all = await loadMetrics(data);
+    const all = await metricsOf(data);
     const a = find(all, c);
     const u = await unmetDemand(data, all, c);
     const s = scoreAirport(a);
     const full = { ...u, name: a.name, flags: s.flags, reported: s.reported, notes: a.notes ?? [] };
-    return result(round(full) as object, full, [
+    return result(full, full, [
       ...BASE,
       "Unmet demand cannot be observed. The peer gap is an upper bound: it also contains weak demand, not only missing capacity.",
       "Flags and notes come from the data (delays, runway) and from the hand-made seed list; 'reported' items are not verified.",

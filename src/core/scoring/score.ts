@@ -18,7 +18,7 @@ export interface Facts { capUtil?: number; curfew?: boolean; slot?: boolean; pro
 export interface AirportMetrics extends RawMetrics { pct: Partial<Record<Input, number>>; facts?: Facts; unverified?: (keyof Facts)[] }
 
 export type Sort = "score" | "enplanements" | "addedEnplanements";
-export type OpportunityType = "terminal" | "airside" | "constrained-by-law";
+export type OpportunityType = "terminal" | "airside" | "constrained-by-law" | "insufficient";
 export interface ScoreResult {
   iata: string; hub: Hub; enpl?: number; addedEnplanements?: number;
   score: number | null; low?: number; high?: number; base: number; confidence: number;
@@ -96,7 +96,7 @@ function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
 
 /** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
 function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType } {
-  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "terminal" };
+  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "insufficient" };
   if (mult < VERDICT.notTerminalBelow) {
     if (applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside" };
     if (applied.some((f) => FLAGS[f].law)) return { text: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law" };

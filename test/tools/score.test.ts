@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SEED_CONTEXT } from "../../src/core/data/context.js";
 import { loadMetrics } from "../../src/core/data/metrics.js";
 import { AuditLog } from "../../src/core/index.js";
+import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
 import { airportTools, getDelayStats, getRouteMix, getUnmetDemandProxies, scoreAirports } from "../../src/core/tools/airportTools.js";
 import { rankAirports } from "../../src/core/scoring/score.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -32,10 +33,83 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     }
   });
 
-  it("the model copy has at most 8 rows; the full result keeps all of them", async () => {
+  type Row = { iata: string; hub: string; type: string };
+  it("a regional filter sends every row (up to 30) to the model, grouped by hub class", async () => {
     const o = await run(scoreAirports, { region: "new-england" });
-    expect(o.rows).toHaveLength(8);
+    expect(o.rows).toHaveLength(16);
     expect(o.full.rows).toHaveLength(16);
+    const classes = (o.rows as Row[]).map((r) => "LMSN".indexOf(r.hub));
+    expect(classes).toEqual([...classes].sort((a, b) => a - b));
+    expect((await run(scoreAirports, { state: "TX", minHub: "N" })).rows!.length).toBeLessThanOrEqual(30);
+  });
+
+  it("nationwide: top 5 per hub class plus every row that is not a terminal opportunity", async () => {
+    const o = await run(scoreAirports, {});
+    const rows = o.rows as Row[];
+    const all = o.full.rows as unknown as Row[];
+    for (const hub of "LMS") expect(rows.filter((r) => r.hub === hub && r.type === "terminal").length).toBeLessThanOrEqual(5);
+    expect(rows.length).toBeLessThan(all.length);
+    expect(rows.filter((r) => r.type !== "terminal")).toHaveLength(all.filter((r) => r.type !== "terminal").length);
+  });
+
+  it("every tool refuses an argument it does not know, with a message the model can act on", () => {
+    const valid: Record<string, unknown> = { lookup_airport: { query: "SFO" }, score_airports: {}, get_delay_stats: { airports: ["SFO"] }, get_route_mix: { airport: "SFO" }, get_unmet_demand_proxies: { airport: "SFO" } };
+    for (const t of airportTools()) {
+      const r = t.schema.safeParse({ ...(valid[t.name] as object), bogus: 1 });
+      expect(r.success, t.name).toBe(false);
+      expect(JSON.stringify(r.error?.issues), t.name).toContain("bogus");
+    }
+  });
+
+  it("weights: at least one of growth, pressure, scale, mix must stay above 0", () => {
+    const ok = (weights: object) => scoreAirports.schema.safeParse({ weights }).success;
+    expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0 })).toBe(false);
+    expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 })).toBe(false);
+    expect(ok({ growth: 0 })).toBe(true);
+    expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0.1 })).toBe(true);
+  });
+
+  it("lookup_airport returns the base assumptions and sources", async () => {
+    const o = (await lookupAirport.run({ query: "SFO" }, ctx)) as { assumptions: string[]; sources: unknown[] };
+    expect(o.assumptions.length).toBeGreaterThanOrEqual(2);
+    expect(o.sources.length).toBeGreaterThan(0);
+  });
+
+  it("the tools read airport_metrics once per request", async () => {
+    const queries: string[] = [];
+    const counting = { ...data, all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p as never)) } as typeof data;
+    const c = { data: counting, audit: new AuditLog() };
+    await scoreAirports.run(scoreAirports.schema.parse({ airports: ["SFO"] }), c);
+    await getDelayStats.run(getDelayStats.schema.parse({ airports: ["SFO"] }), c);
+    await getUnmetDemandProxies.run(getUnmetDemandProxies.schema.parse({ airport: "SFO" }), c);
+    expect(queries.filter((q) => q.includes("FROM airport_metrics m"))).toHaveLength(1);
+  });
+
+  it("delay stats: legal limits live in `context`, not in a field named legalLimits", async () => {
+    const o = await run(getDelayStats, { airports: ["SNA"] });
+    const a = (o as unknown as { airports: Record<string, unknown>[] }).airports[0]!;
+    expect(a).toHaveProperty("context");
+    expect(a).not.toHaveProperty("legalLimits");
+  });
+
+  it("unmet demand: ratios keep 3 decimals, percentages 1", async () => {
+    const o = (await run(getUnmetDemandProxies, { airport: "SFO" })) as unknown as { peerGap: { ratio: number }; delay: { arrDelayPct: number } };
+    expect(Math.abs(o.peerGap.ratio * 1000 - Math.round(o.peerGap.ratio * 1000))).toBeLessThan(1e-6);
+    expect(o.delay.arrDelayPct).toBe(Math.round(o.delay.arrDelayPct * 10) / 10);
+    expect(o.delay.arrDelayPct).toBeGreaterThan(1); // a percentage (e.g. 21.4), not a fraction
+  });
+
+  it("route mix: the alias note is kept, and an empty destination list is explained", async () => {
+    const o = await run(getRouteMix, { airport: "LA" });
+    expect(o.assumptions.join(" ")).toContain("I took LA as LAX");
+    const r = (await run(getRouteMix, { airport: "ANC", year: 2024 })) as unknown as { topDestinations: unknown[] };
+    expect(r.topDestinations).toEqual([]);
+    expect((await run(getRouteMix, { airport: "ANC", year: 2024 })).assumptions.join(" ")).toContain("topDestinations is empty");
+  });
+
+  it("a nationwide note says small hubs and larger", async () => {
+    expect((await run(scoreAirports, {})).assumptions.join(" ")).toContain("small hubs and larger");
+    expect(scoreAirports.description).not.toContain("medium hubs and up");
   });
 
   it("SQL-injection strings are rejected or find nothing, and the data is still there", async () => {
