@@ -18,4 +18,5 @@ evals/results/*
 !evals/results/final/
 e2e/.fixtures
 e2e/.results
+e2e/.tiles
 e2e/shots

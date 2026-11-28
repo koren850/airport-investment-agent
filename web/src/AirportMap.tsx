@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { labelsFor } from "./labels";
+import { CloseIcon, GlobeIcon, MinusIcon, PlusIcon, SendIcon } from "./icons";
+import { type Labels } from "./labels";
+import { hover } from "./links";
+import { GROUPS, groupOf } from "./mapGroups";
 import { createHost, type MapClient, type MapView } from "./mapHost";
 import { ALASKA, type Box, canGoLive, HAWAII, LOWER_48, mapMode, PUERTO_RICO, spotsOf, viewsOf } from "./mapView";
-import { type MapProps, UsMap } from "./UsMap";
+import type { MapEntry } from "./stage";
+import type { RankedRow } from "./types";
+import { UsMap } from "./UsMap";
 
-// The map of the page. The SVG map paints at once, as it always did. The live map (MapLibre GL JS on OpenFreeMap tiles) is fetched
-// when the browser is idle or the map nears the viewport, draws itself behind the scenes, and fades in over the SVG when it is complete.
-// No WebGL, an error, a slow network or `?map=svg`: the SVG map simply stays.
+// The map of the page: one pane, always there, and every answer is a view of it. The SVG map paints at once. The live map
+// (MapLibre GL JS on OpenFreeMap tiles) is fetched when the browser is idle, draws itself behind the scenes, and fades in over the SVG
+// when it is complete. No WebGL, an error, a slow network or `?map=svg`: the SVG map simply stays.
 
 function hasWebGL(): boolean {
   try {
@@ -31,32 +36,56 @@ const host = createHost({
   mark: (name) => performance.mark(name),
 });
 
-export function AirportMap(props: MapProps) {
-  const { rows, selected, onSelect, action } = props;
-  const t = props.t ?? labelsFor("en");
+export interface StageProps {
+  /** Every airport the map draws (stage.ts: stageRows). */
+  rows: RankedRow[];
+  /** The views of the answers so far, and the one on show (`undefined`: the national view). */
+  entries: MapEntry[];
+  active: number | undefined;
+  onView: (id: number | undefined) => void;
+  /** Where the map is: the box of the view on show, or of an airport picked from a list. `go` counts the times the reader asked for it. */
+  home: Box;
+  go: number;
+  /** The airports the view frames, for the SVG map. */
+  frame: readonly string[];
+  /** The airport whose card is open, and what its buttons do. */
+  picked?: RankedRow;
+  onPick: (iata: string | undefined) => void;
+  onAsk: (row: RankedRow) => void;
+  t: Labels;
+}
+
+export function MapStage({ rows, entries, active, onView, home, go, frame, picked, onPick, onAsk, t }: StageProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const spots = useMemo(() => spotsOf(rows), [rows]);
-  const views = useMemo(() => viewsOf(spots), [spots]);
-  const view: MapView = { spots, views, selected, onSelect, t, action };
+  const regions = useMemo(() => viewsOf(spots), [spots]);
+  const entry = entries.find((e) => e.id === active);
+  const focus = entry?.focus ?? NONE;
+  const view: MapView = {
+    spots,
+    views: { ...regions, home },
+    selected: picked?.iata,
+    onSelect: onPick,
+    onHover: (iata) => hover.set(iata ? { iata, from: "map" } : undefined),
+    focus,
+    t,
+  };
   const latest = useRef(view);
   latest.current = view;
   const client = useRef<MapClient>(undefined);
   const cover = useRef<HTMLDivElement>(null);
   const refocus = useRef(false);
-  const takeFocus = useRef(false);
 
-  // The host element appears with the SVG map (no airports with coordinates: no map at all) and registers itself.
+  // The host element registers itself: the live map is lent to it when it is on screen (not while the pane is folded away, or behind another page).
   const mount = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const me: MapClient = {
       host: el,
       view: latest.current,
       shown: (on) => {
-        // The live map leaves while the reader's focus is on it (a view button, the canvas): the focus goes to the SVG map that is back.
+        // The live map leaves while the reader's focus is on it: the focus goes to the SVG map that is back.
         if (!on && cover.current?.contains(document.activeElement)) refocus.current = true;
-        // The live map arrives while the reader's focus is on the SVG map (a dot): the SVG map goes inert, so the focus goes to the live map.
-        if (on && cover.current?.parentElement?.querySelector(".map-svg")?.contains(document.activeElement)) takeFocus.current = true;
         setShown(on);
       },
     };
@@ -79,52 +108,173 @@ export function AirportMap(props: MapProps) {
     me.view = view;
     host.changed(me);
   });
-
+  // The reader asked for the view again (the same chip, "National view"): the map goes back there even if it was moved by hand.
+  const asked = useRef(go);
   useEffect(() => {
-    if (shown && takeFocus.current) cover.current?.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
-    takeFocus.current = false;
+    if (asked.current === go) return;
+    asked.current = go;
+    if (client.current) host.go(client.current, home);
+  }, [go, home]);
+  // A row of a list or a table is hovered: its dot on the live map is marked. (The SVG map listens to the same store itself.)
+  useEffect(
+    () =>
+      hover.subscribe(() => {
+        const now = hover.get();
+        if (client.current && now?.from !== "map") host.point(client.current, now?.iata);
+      }),
+    [],
+  );
+  useEffect(() => {
     if (shown || !refocus.current) return;
     refocus.current = false;
     cover.current?.parentElement?.querySelector<HTMLElement>(".map-svg")?.focus({ preventScroll: true });
   }, [shown]);
 
-  if (!live) return <UsMap {...props} />;
-  const go = (box: Box | undefined) => client.current && box && host.go(client.current, box);
-  const chips: [text: string, name: string | undefined, box: Box | undefined][] = views.national
-    ? [
-        [t.chipLower48, t.viewLower48, LOWER_48],
-        ...(views.alaska ? [["AK", t.viewAlaska, ALASKA] as [string, string, Box]] : []),
-        ...(views.hawaii ? [["HI", t.viewHawaii, HAWAII] as [string, string, Box]] : []),
-        ...(views.puertoRico ? [["PR", t.viewPuertoRico, PUERTO_RICO] as [string, string, Box]] : []),
-      ]
-    : [[t.zoomIn, undefined, views.home]];
+  const jump = (box: Box) => client.current && host.go(client.current, box);
+  const zoom = (step: number) => client.current && host.zoom(client.current, step);
+  const jumps: [text: string, name: string, box: Box, on: boolean][] = [
+    [t.chipLower48, t.viewLower48, LOWER_48, true],
+    ["AK", t.viewAlaska, ALASKA, regions.alaska],
+    ["HI", t.viewHawaii, HAWAII, regions.hawaii],
+    ["PR", t.viewPuertoRico, PUERTO_RICO, regions.puertoRico],
+  ];
+  const groups = GROUPS.filter((g) => rows.some((r) => groupOf(r) === g.id));
   return (
-    <UsMap
-      {...props}
-      covered={shown}
-      offLabel={t.offView}
-      cover={
-        <div
-          ref={cover}
-          className={shown ? "map-cover is-shown" : "map-cover"}
-          inert={!shown}
-          role="region"
-          aria-label={props.title ?? t.mapTitle}
-          aria-describedby={`${id}-desc`}
+    <section className={shown ? "stage is-live" : "stage"} aria-label={t.mapPane}>
+      <UsMap
+        rows={rows}
+        focus={focus}
+        frame={frame}
+        selected={picked?.iata}
+        onSelect={onPick}
+        t={t}
+        covered={shown}
+        cover={
+          live && (
+            <div
+              ref={cover}
+              className={shown ? "map-cover is-shown" : "map-cover"}
+              inert={!shown}
+              role="region"
+              aria-label={t.mapTitle}
+              aria-describedby={`${id}-desc`}
+            >
+              <div ref={mount} className="map-host" />
+              <p id={`${id}-desc`} className="sr-only">
+                {t.mapDesc}
+              </p>
+            </div>
+          )
+        }
+      />
+
+      {entries.length > 0 && (
+        <div className="stage-history" role="group" aria-label={t.mapHistory}>
+          {entries.map((e) => (
+            <button
+              key={e.id}
+              type="button"
+              className="view-chip"
+              aria-pressed={e.id === active}
+              title={`${t.showOnMap}: ${e.label}`}
+              onClick={() => onView(e.id)}
+            >
+              <span className="view-chip-n" aria-hidden="true">
+                {e.id + 1}
+              </span>
+              <bdi>{e.label}</bdi>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="stage-controls">
+        <button
+          type="button"
+          className="stage-btn stage-home"
+          aria-pressed={active === undefined && !picked}
+          onClick={() => onView(undefined)}
         >
-          <div ref={mount} className="map-host" />
-          <p id={`${id}-desc`} className="sr-only">
-            {props.desc ?? t.mapDesc}
-          </p>
-          <div className="map-chips" role="group" aria-label={t.mapViews}>
-            {chips.map(([text, name, box]) => (
-              <button key={text} type="button" className="btn btn-sm" dir="auto" title={name} aria-label={name} onClick={() => go(box)}>
-                {text}
-              </button>
-            ))}
+          <GlobeIcon />
+          <span>{t.nationalView}</span>
+        </button>
+      </div>
+      {/* The live map's own buttons: the SVG map shows the whole country at once and has no zoom. Bottom right in both directions, over the credit line. */}
+      {shown && (
+        <div className="stage-nav" role="group" aria-label={t.mapViews}>
+          <div className="stage-seg">
+            {jumps.map(
+              ([text, name, box, on]) =>
+                on && (
+                  <button
+                    key={text}
+                    type="button"
+                    className="stage-btn"
+                    dir="auto"
+                    title={name}
+                    aria-label={name}
+                    onClick={() => jump(box)}
+                  >
+                    {text}
+                  </button>
+                ),
+            )}
+          </div>
+          <div className="stage-seg stage-zoom">
+            <button type="button" className="stage-btn" title={t.mapZoomIn} aria-label={t.mapZoomIn} onClick={() => zoom(1)}>
+              <PlusIcon />
+            </button>
+            <button type="button" className="stage-btn" title={t.mapZoomOut} aria-label={t.mapZoomOut} onClick={() => zoom(-1)}>
+              <MinusIcon />
+            </button>
           </div>
         </div>
-      }
-    />
+      )}
+
+      {picked ? (
+        <div className="stage-card" role="group" aria-label={picked.iata}>
+          <div className="stage-card-head">
+            <span className={`swatch swatch-${groupOf(picked)}`} aria-hidden="true" />
+            <strong>
+              <bdi>{picked.iata}</bdi>
+            </strong>
+            <span className="stage-card-name">{picked.name}</span>
+            <button type="button" className="stage-x" aria-label={t.close} title={t.close} onClick={() => onPick(undefined)}>
+              <CloseIcon />
+            </button>
+          </div>
+          <p className="stage-card-facts">
+            <span className={`pill pill-${groupOf(picked)}`}>{t.verdict(picked.rule, picked.verdict) || t.groups[groupOf(picked)]}</span>
+            <span>
+              {t.score} <b>{picked.score ?? t.na}</b>
+            </span>
+            {picked.classRank && picked.classSize && (
+              <span>
+                {t.hubs[picked.hub] ?? picked.hub}: {t.rankOf(picked.classRank, picked.classSize)}
+              </span>
+            )}
+          </p>
+          <button type="button" className="btn btn-primary stage-ask" onClick={() => onAsk(picked)}>
+            {t.askAbout(picked.iata)}
+            <SendIcon />
+          </button>
+        </div>
+      ) : (
+        groups.length > 0 && (
+          <div className="stage-legend">
+            <span className="stage-legend-title">{t.legendTitle}</span>
+            {groups.map((g) => (
+              <span key={g.id} className="stage-legend-item">
+                <span className={`swatch swatch-${g.id}`} aria-hidden="true" />
+                {t.groups[g.id]}
+              </span>
+            ))}
+            <span className="stage-legend-note">{t.dotSize}</span>
+          </div>
+        )
+      )}
+    </section>
   );
 }
+
+const NONE: readonly string[] = [];

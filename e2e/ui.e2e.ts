@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { composer, direction, focusWalk, layout, map, type MapMode, TAP_MAX_WIDTH } from "./checks.js";
 import { QUESTIONS } from "./questions.js";
+import { tilesFromDisk } from "./tiles.js";
 
 // Every screen of the page, in every engine, at every width, light and dark. A test collects everything that is wrong with its
 // screen and fails once, with the list; a failing screen is saved as a picture in e2e/shots (and the landing page always is).
@@ -51,9 +52,10 @@ const ASK: Partial<Record<Screen, string>> = {
   "answer-routes": QUESTIONS.routes,
 };
 
-/** Console errors, page errors and Content-Security-Policy violations, from the first byte on. */
+/** Console errors, page errors and Content-Security-Policy violations, from the first byte on. The map's tiles come from disk (tiles.ts). */
 async function watch(page: Page): Promise<string[]> {
   const seen: string[] = [];
+  await tilesFromDisk(page);
   page.on("console", (m) => m.type() === "error" && seen.push(`console error: ${m.text().slice(0, 300)}`));
   page.on("pageerror", (e) => seen.push(`page error: ${e.message.slice(0, 300)}`));
   await page.exposeFunction("__csp", (line: string) => void seen.push(`CSP violation: ${line}`));
@@ -92,13 +94,11 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
   }
 
   if (screen === "landing-live" || screen === "landing-svg") {
-    const m = await map(page, page.locator(".welcome"), mode);
+    const m = await map(page, page.locator(".workspace"), mode);
     mapGot = m.got;
     issues.push(...m.issues);
     if (mode === "svg" && tiles.length) issues.push(`?map=svg fetched ${tiles.length} tile request(s)`);
-    await page.evaluate(() => window.scrollTo(0, 0));
     issues.push(...(await composer(page, { keyboard: phone || touch, touch })));
-    await page.evaluate(() => window.scrollTo(0, 0));
     if (screen === "landing-live" && scheme === "light") await page.screenshot({ path: join(SHOTS, `landing-${project}-${width}.png`) });
   }
 
@@ -136,7 +136,7 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
     await expect(answer).toBeVisible();
     await expect(page.locator(".bubble-q")).toHaveText(question);
     await page.waitForTimeout(600); // the scroll to the answer
-    const m = await map(page, answer, mode);
+    const m = await map(page, page.locator(".workspace"), mode);
     mapGot = m.got;
     issues.push(...m.issues);
     // Open what is folded away, so its tables are measured too: one airport's breakdown, and the trace.
@@ -146,8 +146,10 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
       await expect(page.locator(".breakdown")).toBeVisible();
     } else {
       await expect(page.locator(".hub-table")).toHaveCount(0);
-      await expect(answer.locator(".locator")).toBeVisible();
     }
+    // The answer has its view on the map: its chip is the pressed one, and its card is the marked one.
+    await expect(page.locator(".view-chip[aria-pressed=true]")).toHaveCount(1);
+    await expect(page.locator(".exchange.is-active .show-btn")).toHaveAttribute("aria-pressed", "true");
     await answer.locator("details.trace > summary").click();
     await expect(answer.locator("details.trace pre")).toBeVisible();
     issues.push(...(await direction(page, lang, ".answer")));
@@ -161,8 +163,10 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
   }
 
   issues.push(...(await layout(page, { tap: phone })));
-  // The same again at the far end of the page (the footer, the last table).
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  // The same again at the far end of the conversation (the footer, the last table). The window itself never scrolls.
+  await page.evaluate(() => document.querySelector(".view:not([hidden]) .panel-scroll, .view-page")?.scrollTo(0, 1e6));
+  if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1 || scrollY > 0))
+    issues.push("the window scrolls: the workspace must fill it exactly");
   await page.waitForTimeout(100);
   issues.push(...(await layout(page, { tap: phone })));
   issues.push(...seen);
@@ -229,4 +233,118 @@ for (const [width, height, scheme, where] of [
     if (issues.length)
       await page.screenshot({ path: join(SHOTS, `fail-${info.project.name}-${width}-${scheme}-focus-${where}.png`) }).catch(() => {});
     expect(issues, issues.join("\n")).toEqual([]);
+  });
+
+// The map-first workspace: the map pane stays while the conversation grows, every answer is a view of it, and rows and dots find each other.
+for (const [width, height, scheme, mode] of [
+  [1024, 768, "light", "live"],
+  [1440, 900, "light", "live"],
+  [1440, 900, "dark", "svg"],
+  [1920, 1080, "dark", "live"],
+] as const)
+  test(`workspace: the map stays, views and the row-dot link at ${width} ${scheme} ${mode} @desktop`, async ({ page }, info) => {
+    const seen = await watch(page);
+    const issues: string[] = [];
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(mode === "svg" ? "/?map=svg" : "/");
+    await expect(page.locator(".overview .top-row").first()).toBeVisible();
+    const live =
+      mode === "live" &&
+      (await page
+        .locator(".map-cover.is-shown")
+        .waitFor({ timeout: 9000 })
+        .then(
+          () => true,
+          () => false,
+        ));
+    const stageBox = () => page.locator(".stage").evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+    const marked = async (code: string) =>
+      live ? expect(page.locator(".map-pop")).toContainText(code) : expect(page.locator(".map-tip")).toContainText(code);
+
+    // Landing: a row of a top list marks its dot; a click flies there and offers the question, which is written, not sent.
+    const first = page.locator(".top-row").first();
+    const code = (await first.getAttribute("data-iata"))!;
+    await first.hover();
+    await marked(code);
+    await first.click();
+    await expect(page.locator(".stage-card")).toContainText(code);
+    await page.locator(".stage-ask").click();
+    await expect(page.locator("#question")).toHaveValue(new RegExp(`^Tell me about ${code}`));
+    await expect(page.locator(".answer")).toHaveCount(0);
+    await page.locator("#question").fill("");
+
+    // Two answers: the map pane has not moved, and it takes its share of the window.
+    const before = await stageBox();
+    await page.locator(".example", { hasText: QUESTIONS.ranking }).click();
+    await expect(page.locator(".hub-table tbody tr.row")).toHaveCount(16);
+    await page.locator("#question").fill(QUESTIONS.delays);
+    await page.locator("#question").press("Enter");
+    await expect(page.locator(".answer")).toHaveCount(2);
+    await page.waitForTimeout(700);
+    const after = await stageBox();
+    if (after.x !== before.x || after.y !== before.y || after.width !== before.width || after.height !== before.height)
+      issues.push(`the map pane moved after two answers: ${JSON.stringify(before)} to ${JSON.stringify(after)}`);
+    if (after.bottom > height + 1 || after.top < 0) issues.push("the map pane is not fully on screen after two answers");
+    const share = after.width / width;
+    if (share < 0.55 || share > 0.7) issues.push(`the map pane is ${Math.round(share * 100)}% of the window`);
+    const panel = await page.locator(".panel").evaluate((el) => el.getBoundingClientRect().width);
+    if (panel < 400 || panel > 640) issues.push(`the conversation panel is ${panel} px wide`);
+    await page.locator(".panel-scroll").evaluate((el) => el.scrollTo(0, 0));
+    if (JSON.stringify(await stageBox()) !== JSON.stringify(after)) issues.push("scrolling the conversation moved the map pane");
+
+    // The history: one chip per answer, the newest pressed; a chip, a card's button and "National view" each change the view.
+    const chips = page.locator(".view-chip");
+    await expect(chips).toHaveText(["1New England", "2LAX vs SNA"]);
+    await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await chips.nth(0).click();
+    await expect(chips.nth(0)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".exchange.is-active .bubble-q")).toHaveText(QUESTIONS.ranking);
+    await page.locator(".exchange").nth(1).locator(".show-btn").click();
+    await expect(chips.nth(1)).toHaveAttribute("aria-pressed", "true");
+    await page.locator(".stage-home").click();
+    await expect(page.locator(".view-chip[aria-pressed=true]")).toHaveCount(0);
+    await expect(page.locator(".stage-home")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".exchange.is-active")).toHaveCount(0);
+
+    // Row to dot, and dot to row, in the answer on show. The row is the first of a table with more rows under it.
+    await chips.nth(0).click();
+    await page.waitForTimeout(live ? 1300 : 700); // the flight
+    const iata = await page.locator(".exchange.is-active .hub-table").evaluateAll((tables) =>
+      tables
+        .find((t) => t.querySelectorAll("tr.row").length > 2)!
+        .querySelector("tr.row")!
+        .getAttribute("data-iata")!,
+    );
+    const row = page.locator(`.exchange.is-active tr.row[data-iata="${iata}"]`);
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    await marked(iata);
+    const dot = live ? page.locator(".map-pulse") : page.locator(`.us-map g[data-iata="${iata}"] .dot`);
+    const at = await dot.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    await page.mouse.move(at.x + 200, at.y + 200); // off the row and off the dot
+    await expect(row).not.toHaveClass(/is-linked/);
+    // The row leaves the screen by the top edge; the rest of its table is still on it.
+    await row.evaluate((el) =>
+      document
+        .querySelector(".panel-scroll")!
+        .scrollBy(0, el.getBoundingClientRect().bottom - document.querySelector(".panel-scroll")!.getBoundingClientRect().top + 4),
+    );
+    await expect(row).not.toBeInViewport();
+    await page.mouse.move(at.x, at.y, { steps: 4 });
+    await expect(row).toHaveClass(/is-linked/);
+    await expect(row).toBeInViewport();
+
+    issues.push(...(await layout(page, { tap: false })), ...seen);
+    const all = [...new Set(issues)];
+    appendFileSync(
+      join(SHOTS, "runs.ndjson"),
+      JSON.stringify({ project: info.project.name, width, scheme, screen: "workspace", asked: mode, issues: all }) + "\n",
+    );
+    if (all.length)
+      await page.screenshot({ path: join(SHOTS, `fail-${info.project.name}-${width}-${scheme}-workspace.png`) }).catch(() => {});
+    expect(all, all.join("\n")).toEqual([]);
   });

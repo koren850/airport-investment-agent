@@ -54,18 +54,16 @@ export function viewsOf(spots: Spot[]): Views {
   return { home: national ? LOWER_48 : boxOf(spots), national, alaska: has(ALASKA), hawaii: has(HAWAII), puertoRico: has(PUERTO_RICO) };
 }
 
-const TWO_ROW_CREDIT = 300; // under this width (a 320 px phone) the credit line itself takes two rows
-const STACKED = 520; // under this width the view buttons sit above the credit line, not beside it (the container query in styles.css)
-const NARROW = 420; // under this width the credit line and the view buttons do not fit on one row
+const SMALL = 520; // under this width the map is a band on a phone
 /**
- * Room around a fit, in pixels: a dot on the edge stays whole, and the view buttons sit at the bottom left and the credit at the bottom right,
- * on two rows when the map is narrow. A narrow map is a phone: its buttons are 44 px (styles.css), so the view buttons need more room below
- * and the zoom buttons a column on the right, or a dot would lie under them.
+ * Room around a fit, in pixels. The map is a stage with controls floating on it: the view chips and "National view" along the top,
+ * the legend, the view and zoom buttons and the credit line along the bottom. A dot of the view never lies under one of them.
+ * A low map (the band of a phone or a tablet) gives less away, or nothing would be left for the airports.
  */
-export function paddingFor(width: number) {
-  if (width < TWO_ROW_CREDIT) return { top: 18, left: 18, right: 62, bottom: 86 };
-  if (width < NARROW) return { top: 18, left: 18, right: 62, bottom: 72 };
-  return { top: 18, left: 18, right: 18, bottom: width < STACKED ? 52 : 40 };
+export function paddingFor(width: number, height = 600) {
+  const side = width < SMALL ? 28 : 56;
+  const low = height < 360;
+  return { top: low ? 56 : 64, left: side, right: side, bottom: low ? 78 : 84 };
 }
 
 /** The radius of a dot before any scaling, as on the SVG map: the square root of the added boardings, so the area follows the number. */
@@ -82,22 +80,40 @@ const MIN_RADIUS = 1.5;
 /** The radius on screen, in pixels. `radiusExpression` says the same to MapLibre; the tests hold the two together. */
 export const radiusAt = (r: number, zoom: number, width: number) =>
   Math.max(MIN_RADIUS, r * radiusScale(width) * GROWTH ** (zoom - ZOOM_0));
-export function radiusExpression(width: number): unknown[] {
-  const at = (zoom: number) => ["max", MIN_RADIUS, ["*", ["get", "r"], radiusScale(width) * GROWTH ** (zoom - ZOOM_0)]];
+/** `plus` is added in pixels: the ring around a marked airport is that much wider than its dot. */
+export function radiusExpression(width: number, plus = 0): unknown[] {
+  const dot = (zoom: number) => ["max", MIN_RADIUS, ["*", ["get", "r"], radiusScale(width) * GROWTH ** (zoom - ZOOM_0)]];
+  const at = (zoom: number) => (plus ? ["+", dot(zoom), plus] : dot(zoom));
   return ["interpolate", ["exponential", GROWTH], ["zoom"], 0, at(0), MAX_ZOOM, at(MAX_ZOOM)];
 }
 
-/** The airports as GeoJSON. Big dots first, so the small ones are drawn on top of them. */
-export function collection(spots: Spot[]): FeatureCollection {
+export const FOCUS_MIN_RADIUS = 6.5; // a marked airport is never a speck, however few boardings it adds
+export const FOCUS_GROW = 1.2;
+/**
+ * The airports as GeoJSON. Big dots first, so the small ones are drawn on top of them.
+ * `focus` are the airports of the answer on show: they are larger (`f`), and every other dot steps back (`dim`).
+ */
+export function collection(spots: Spot[], focus: readonly string[] = []): FeatureCollection {
   const maxAdded = Math.max(1, ...spots.map((s) => s.row.addedBoardingsTo2035 ?? 0));
+  const marked = new Set(focus);
   return {
     type: "FeatureCollection",
     features: spots
-      .map(({ row, lat, lon }) => ({
-        type: "Feature" as const,
-        geometry: { type: "Point" as const, coordinates: [lon, lat] },
-        properties: { iata: row.iata, group: groupOf(row), r: dotRadius(row.addedBoardingsTo2035, maxAdded) },
-      }))
+      .map(({ row, lat, lon }) => {
+        const r = dotRadius(row.addedBoardingsTo2035, maxAdded);
+        const f = marked.has(row.iata);
+        return {
+          type: "Feature" as const,
+          geometry: { type: "Point" as const, coordinates: [lon, lat] },
+          properties: {
+            iata: row.iata,
+            group: groupOf(row),
+            r: f ? Math.max(FOCUS_MIN_RADIUS, r * FOCUS_GROW) : r,
+            f: f ? 1 : 0,
+            dim: marked.size && !f ? 1 : 0,
+          },
+        };
+      })
       .sort((a, b) => b.properties.r - a.properties.r),
   };
 }

@@ -11,6 +11,8 @@ export const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.p
 export const AIRPORTS = "airports";
 export const DOTS = "airport-dots";
 export const CHOSEN = "airport-chosen";
+export const RINGS = "airport-rings"; // the airports of the answer on show: a ring around each
+export const CODES = "airport-codes"; // and its code next to it
 // The expressions are put together here, so the layers are cast to MapLibre's types; test/web/livemap.test.ts runs MapLibre's own validator on the result.
 const FONT = ["Noto Sans Regular"];
 // English or romanised names only: a name in another script would fetch a glyph file of its own.
@@ -19,6 +21,7 @@ const NAME = ["coalesce", ["get", "name:en"], ["get", "name:latin"]];
 /** The colours, read from the page's CSS tokens (light or dark). */
 export interface Palette {
   land: string;
+  accent: string;
   water: string;
   line: string;
   text: string;
@@ -49,6 +52,8 @@ const label = (id: string, filter: unknown, p: Palette, o: { min?: number; max?:
 
 /** The whole style: the quiet base map, then the airports, then the place names on top so a dot never hides a city's name. */
 export function styleFor(p: Palette, airports: FeatureCollection, selected: string | undefined, width: number): StyleSpecification {
+  const dim = ["==", ["get", "dim"], 1];
+  const marked = ["==", ["get", "f"], 1];
   const colour = ["match", ["get", "group"], ...GROUPS.flatMap((g) => [g.id, p.groups[g.id]]), p.groups.other];
   const radius = radiusExpression(width);
   const roads = (id: string, classes: string[], min: number, w: number): LayerSpecification =>
@@ -106,9 +111,10 @@ export function styleFor(p: Palette, airports: FeatureCollection, selected: stri
         source: AIRPORTS,
         paint: {
           "circle-color": colour,
-          "circle-opacity": 0.88,
+          "circle-opacity": ["case", dim, 0.3, 0.9],
           "circle-radius": radius,
           "circle-stroke-color": p.dotStroke,
+          "circle-stroke-opacity": ["case", dim, 0.35, 1],
           "circle-stroke-width": ["case", ["boolean", ["feature-state", "hover"], false], 2.5, width < 480 ? 0.75 : 1],
         },
       },
@@ -119,6 +125,19 @@ export function styleFor(p: Palette, airports: FeatureCollection, selected: stri
         filter: chosenFilter(selected),
         paint: { "circle-color": colour, "circle-radius": radius, "circle-stroke-color": p.text, "circle-stroke-width": 3 },
       },
+      {
+        id: RINGS,
+        type: "circle",
+        source: AIRPORTS,
+        filter: marked,
+        paint: {
+          "circle-color": "rgba(0,0,0,0)",
+          "circle-radius": radiusExpression(width, 4),
+          "circle-stroke-color": p.accent,
+          "circle-stroke-width": 1.75,
+          "circle-stroke-opacity": 0.9,
+        },
+      },
       label("towns", place("town"), p, { min: 8.5, size: 11, soft: true }),
       label("cities-small", place("city", [">", ["coalesce", ["get", "rank"], 99], 6]), p, { min: 7, size: 11.5 }),
       label("cities", place("city", [">", ["get", "rank"], 3], ["<=", ["get", "rank"], 6]), p, { min: 5.5, size: 12 }),
@@ -126,6 +145,24 @@ export function styleFor(p: Palette, airports: FeatureCollection, selected: stri
       label("state-names", place("state"), p, { min: 4.5, max: 8, size: 10, soft: true, caps: true }),
       // the neighbours are named; "United States" across the middle of the dots is not
       label("countries-named", place("country", ["!=", ["get", "iso_a2"], "US"]), p, { max: 6, size: 11, soft: true }),
+      {
+        id: CODES,
+        type: "symbol",
+        source: AIRPORTS,
+        filter: marked,
+        layout: {
+          "text-field": ["get", "iata"],
+          "text-font": FONT, // the one font the place names use: no second glyph file
+          "text-size": 11.5,
+          "text-letter-spacing": 0.04,
+          "text-variable-anchor": ["top", "bottom", "left", "right"],
+          // clear of the dot, which is `r` wide before the zoom makes it grow: a larger airport holds its code further out
+          "text-radial-offset": ["+", 0.7, ["*", ["get", "r"], 0.16]],
+          "text-optional": true,
+          "symbol-sort-key": ["-", 0, ["get", "r"]], // where codes would collide, the larger airport keeps its own
+        },
+        paint: { "text-color": p.text, "text-halo-color": p.land, "text-halo-width": 1.6 },
+      },
     ] as unknown as LayerSpecification[],
   };
 }

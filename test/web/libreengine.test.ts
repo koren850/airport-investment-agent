@@ -61,7 +61,7 @@ class FakePopup {
   addTo = () => this;
   remove = () => this;
 }
-vi.mock("maplibre-gl", () => ({ Map: FakeMap, Popup: FakePopup, NavigationControl: class {}, setWorkerUrl() {} }));
+vi.mock("maplibre-gl", () => ({ Map: FakeMap, Popup: FakePopup, Marker: FakePopup, setWorkerUrl() {} }));
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 vi.mock("maplibre-gl/dist/maplibre-gl-worker.mjs?url", () => ({ default: "/worker.mjs" }));
 

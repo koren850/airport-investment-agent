@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 // The checks every screen gets, in every browser, width and colour scheme. Each returns a list of problems in plain words
 // (empty: nothing wrong), so one test reports everything it found instead of stopping at the first.
 
-export const TAP_MAX_WIDTH = 640; // at this width and below every tap target must be 44 px (styles.css has the same breakpoint)
+export const TAP_MAX_WIDTH = 640; // at this width and below every tap target must be 44 px (styles.css does so up to 767 px)
 export const TAP_PX = 44;
 
 /** Layout: no sideways page scroll, no text cut off or running out of its box, no overlapping controls, tap targets big enough. */
@@ -94,7 +94,7 @@ export function layout(page: Page, opts: { tap: boolean }): Promise<string[]> {
 
       // 3. Controls that sit next to each other must not overlap.
       const ROWS =
-        ".app-header-inner, .app-nav, .composer-box, .composer-actions, .composer-meta, .answer-head, .overview-head, .overview-stats, .meta-row, .thinking-head, .legend, .map-chips, .trace > summary, .weights-foot, .breakdown-head, tr, .cli";
+        ".app-header-inner, .app-nav, .composer-box, .composer-actions, .composer-meta, .answer-head, .answer-tools, .stats, .kpis, .seg, .meta-row, .thinking-head, .stage-history, .stage-nav, .stage-card-head, .disc > summary, .weights-foot, .breakdown-head, tr, .cli";
       const overlap = (a: Element, b: Element) => {
         const p = a.getBoundingClientRect();
         const q = b.getBoundingClientRect();
@@ -107,13 +107,15 @@ export function layout(page: Page, opts: { tap: boolean }): Promise<string[]> {
           for (let j = i + 1; j < kids.length; j++)
             if (overlap(kids[i]!, kids[j]!)) add(`overlap: ${name(kids[i]!)} and ${name(kids[j]!)} in ${name(row).split(" ")[0]}`);
       }
-      // The live map's own buttons and its credit line share the bottom edge of the map.
-      for (const cover of document.querySelectorAll(".map-cover.is-shown")) {
-        const parts = [...cover.querySelectorAll(".map-chips .btn, .maplibregl-ctrl-attrib, .maplibregl-ctrl-group")].filter(shown);
+      // What floats on the map must not lie on each other: the view chips and "National view" along the top; the legend, the view
+      // and zoom buttons and the live map's credit line along the bottom. (The card of a picked airport is a pop-up: it may cover the credit.)
+      for (const stage of document.querySelectorAll(".stage")) {
+        const parts = [
+          ...stage.querySelectorAll(".stage-history, .stage-controls, .stage-nav, .stage-legend, .maplibregl-ctrl-attrib"),
+        ].filter(shown);
         for (let i = 0; i < parts.length; i++)
           for (let j = i + 1; j < parts.length; j++)
-            if (!parts[i]!.contains(parts[j]!) && overlap(parts[i]!, parts[j]!))
-              add(`overlap on the map: ${name(parts[i]!)} and ${name(parts[j]!)}`);
+            if (overlap(parts[i]!, parts[j]!)) add(`overlap on the map: ${name(parts[i]!)} and ${name(parts[j]!)}`);
       }
 
       // 4. Tap targets. A link inside a sentence is exempt (WCAG 2.5.8: inline); a checkbox or slider counts with its label.
@@ -124,9 +126,7 @@ export function layout(page: Page, opts: { tap: boolean }): Promise<string[]> {
         for (const el of targets) {
           if (!shown(el) || el.matches(":disabled, pre, canvas")) continue;
           if (el.matches("a") && getComputedStyle(el).display === "inline") continue;
-          // A dot of the SVG map opens the same breakdown as its row in the table under it, and 44 px dots would lie on top of each
-          // other in a dense region: the dots keep the 24 px minimum (WCAG 2.5.8), the table row is the 44 px way in.
-          const floor = el.matches(".map-dot") && el.closest(".ranking")?.querySelector(".hub-table") ? 24 : TAP_PX;
+          const floor = TAP_PX; // the dots of the map are not controls of their own: the rows of the lists and tables are the way in
           const box = el.matches("input[type=checkbox], input[type=radio], input[type=range]") ? (el.closest("label") ?? el) : el;
           const r = box.getBoundingClientRect();
           if (r.width < floor - 0.5 || r.height < floor - 0.5) add(`tap target ${px(r.width)}x${px(r.height)}: ${name(el)}`);
@@ -141,13 +141,13 @@ export function layout(page: Page, opts: { tap: boolean }): Promise<string[]> {
 export type MapMode = "live" | "svg";
 
 /**
- * The map inside `scope`: the MapLibre canvas has come in over the SVG map, or the SVG map has stayed. Either way it must be a drawn
+ * The map pane (`scope` is the workspace): the MapLibre canvas has come in over the SVG map, or the SVG map has stayed. Either way it must be a drawn
  * map, never an empty box. With `?map=svg` there must be no canvas at all. Returns what was on screen and what was wrong with it.
  */
 export async function map(page: Page, scope: Locator, asked: MapMode): Promise<{ got: MapMode | "none"; issues: string[] }> {
-  const figure = scope.locator("figure.map").first();
+  const figure = scope.locator(".stage").first();
   if ((await figure.count()) === 0) return { got: "none", issues: ["no map on this screen"] };
-  await figure.locator(".map-frame").scrollIntoViewIfNeeded();
+  if (!(await figure.isVisible())) return { got: "none", issues: ["the map pane is not on screen"] };
   const cover = figure.locator(".map-cover.is-shown");
   // The live map fades in when it is complete; the page itself gives up after 4 s (LOAD_TIMEOUT_MS) and keeps the SVG map.
   if (asked === "live") await cover.waitFor({ state: "attached", timeout: 9000 }).catch(() => {});
@@ -252,6 +252,11 @@ export function direction(page: Page, lang: "he" | "en", card: ".answer" | ".thi
       }
       must(".cli-chip", "ltr", exchange);
       must("details.trace pre", "ltr", exchange);
+      // The page reads the way the conversation does: in Hebrew the map pane is on the right of the conversation (side by side only).
+      const pane = document.querySelector(".map-pane")!.getBoundingClientRect();
+      const panel = document.querySelector(".panel")!.getBoundingClientRect();
+      if (Math.abs(pane.top - panel.top) < 2 && pane.left > panel.left !== (want === "rtl"))
+        issues.push(`direction: the map pane is on the ${pane.left > panel.left ? "right" : "left"} in a ${want} conversation`);
       const table = exchange.querySelector(".hub-table");
       if (table) {
         must(".ranking", want, exchange);
@@ -275,15 +280,12 @@ function focusState(page: Page) {
     const id = `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${cls}${text ? ` "${text}"` : ""}`;
     const cs = getComputedStyle(el);
     const outlined = cs.outlineStyle !== "none" && (cs.outlineStyle === "auto" || parseFloat(cs.outlineWidth) >= 2);
-    // Two controls show their focus on something else: the question box on the box around it, a map dot on its ring.
+    // One control shows its focus on something else: the question box on the box around it.
     const around = el.closest(".composer-box:focus-within");
-    const ring = el.matches(".map-dot") ? el.querySelector(".ring") : null;
-    const ringed = !!ring && getComputedStyle(ring).stroke !== "none" && parseFloat(getComputedStyle(ring).strokeWidth) >= 2;
     const visible =
       outlined ||
       (!!el.closest(".maplibregl-ctrl") && cs.boxShadow !== "none") ||
-      (!!around && getComputedStyle(around).boxShadow.includes("0px 0px 0px 3px")) ||
-      ringed;
+      (!!around && getComputedStyle(around).boxShadow.includes("0px 0px 0px 3px"));
     // In view, and not under the header or the docked composer: one of three points of it must be the thing on top there.
     const r = el.getBoundingClientRect();
     const x = Math.min(Math.max(r.left + r.width / 2, 1), innerWidth - 1);
@@ -294,8 +296,7 @@ function focusState(page: Page) {
       [r.top + r.height / 2, r.top + 3, r.bottom - 3].some((y) => {
         if (y < 0 || y > innerHeight) return false;
         const top = document.elementFromPoint(x, y);
-        // A dot of the SVG map may lie under a neighbour's (bigger) touch circle: the map is on top there, and that is enough.
-        return !!top && (el.contains(top) || top.contains(el) || (!!el.closest("svg") && el.closest("svg") === top.closest("svg")));
+        return !!top && (el.contains(top) || top.contains(el));
       });
     // An outline is drawn outside the box: a scrolling ancestor that is no bigger than the box cuts it off.
     let cut = "";

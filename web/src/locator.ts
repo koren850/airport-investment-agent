@@ -1,7 +1,7 @@
 import type { RankedRow } from "./types.js";
 
-// The small map of an answer that has no ranking table (one airport's delays, long-haul share or unmet demand).
-// It shows the airports the tools named. Everything comes from the answer itself and from the overview file the landing page
+// The airports of an answer that has no ranking table (one airport's delays, long-haul share or unmet demand):
+// the map of the page goes to them and marks them. Everything comes from the answer itself and from the overview file the landing page
 // has already loaded: no request is made for it.
 
 interface Place {
@@ -49,10 +49,12 @@ export interface Locator {
   rows: RankedRow[];
   /** The one airport the answer is about, when there is exactly one: its dot is marked. */
   focus?: string;
+  /** The codes of the airports that were asked about (the first rows), without the others the tools only mention. */
+  asked: string[];
 }
 
 /**
- * The rows for the locator map of an answer: the airports its tools were asked about, then others they mention. What lookup_airport
+ * The rows an answer puts on the map: the airports its tools were asked about, then others they mention. What lookup_airport
  * found is shown only when no other tool names an airport (the answer is then about the lookup itself); otherwise its matches only
  * lend their coordinates. A place takes its coordinates from the answer (lookup_airport) or, without them, from the national overview
  * rows, which also give the dot its verdict colour and size. A place found in neither is left out; no place, no map.
@@ -81,5 +83,9 @@ export function locatorOf(toolResults: { name: string; result: object }[], natio
   };
   const mainRows = [...asked.values()].flatMap(row);
   const otherRows = [...others.values()].filter((p) => !asked.has(p.iata)).flatMap(row);
-  return { rows: mainRows.length ? [...mainRows, ...otherRows] : [], focus: mainRows.length === 1 ? mainRows[0]!.iata : undefined };
+  return {
+    rows: mainRows.length ? [...mainRows, ...otherRows] : [],
+    focus: mainRows.length === 1 ? mainRows[0]!.iata : undefined,
+    asked: mainRows.map((r) => r.iata),
+  };
 }

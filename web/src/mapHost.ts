@@ -1,8 +1,8 @@
 import type { Labels } from "./labels.js";
 import type { Box, Spot, Views } from "./mapView.js";
 
-// One live map for the whole page. Every map on the page is an SVG map first; the live map (MapLibre, one WebGL context) is lent to
-// the one the reader is looking at and laid over its SVG. A new answer does not build a map: it borrows this one.
+// One live map for the whole page. The map pane is an SVG map first; the live map (MapLibre, one WebGL context) is lent to
+// it and laid over its SVG. A new answer does not build a map: it is a new view of this one.
 // This file knows nothing of MapLibre: the engine arrives in a chunk of its own, after the page has painted.
 
 /** What a map on the page shows. */
@@ -11,6 +11,10 @@ export interface MapView {
   views: Views;
   selected?: string;
   onSelect?: (iata: string) => void;
+  /** The pointer came onto a dot of the live map, or left it. */
+  onHover?: (iata: string | undefined) => void;
+  /** The airports of the answer on show: marked, and the others dimmed. */
+  focus?: readonly string[];
   t: Labels;
   action?: string;
 }
@@ -27,6 +31,10 @@ export interface Engine {
   /** The same host, new props. */
   update: (view: MapView) => void;
   go: (box: Box) => void;
+  /** Mark an airport as if the pointer were on its dot (a row of a table is hovered), or take the mark off. */
+  point: (iata: string | undefined) => void;
+  /** One step in (1) or out (-1). */
+  zoom: (step: number) => void;
   /** Leave the host; the map stays alive for the next one. */
   release: () => void;
   dispose: () => void;
@@ -136,6 +144,12 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
     },
     go(client: MapClient, box: Box) {
       if (client === owner) ready?.go(box);
+    },
+    point(client: MapClient, iata: string | undefined) {
+      if (client === owner) ready?.point(iata);
+    },
+    zoom(client: MapClient, step: number) {
+      if (client === owner) ready?.zoom(step);
     },
     owner: () => owner,
   };

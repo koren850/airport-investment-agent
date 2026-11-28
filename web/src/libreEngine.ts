@@ -1,10 +1,10 @@
 import "maplibre-gl/dist/maplibre-gl.css";
-import { type GeoJSONSource, type LngLatBoundsLike, Map as MapLibre, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
+import { type GeoJSONSource, type LngLatBoundsLike, Map as MapLibre, Marker, Popup, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Labels } from "./labels";
 import { GROUPS, groupOf } from "./mapGroups";
 import type { Engine, MapView } from "./mapHost";
-import { AIRPORTS, CHOSEN, chosenFilter, DOTS, type Palette, styleFor } from "./mapStyle";
+import { AIRPORTS, CHOSEN, chosenFilter, DOTS, type Palette, RINGS, styleFor } from "./mapStyle";
 import { type Box, collection, FIT_MAX_ZOOM, LOAD_TIMEOUT_MS, loadOutcome, MAX_ZOOM, paddingFor, radiusExpression } from "./mapView";
 import type { RankedRow } from "./types";
 
@@ -18,6 +18,7 @@ const HIT_MOUSE = 9;
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const palette = (): Palette => ({
   land: token("--map-land"),
+  accent: token("--accent"),
   water: token("--map-water"),
   line: token("--map-line"),
   text: token("--text"),
@@ -30,15 +31,9 @@ const bounds = (b: Box): LngLatBoundsLike => [
   [b[0], b[1]],
   [b[2], b[3]],
 ];
-/** MapLibre's own words: the two zoom buttons and the hint of the cooperative gestures. */
-const locale = (t: Labels) => ({
-  "NavigationControl.ZoomIn": t.mapZoomIn,
-  "NavigationControl.ZoomOut": t.mapZoomOut,
-  "CooperativeGesturesHandler.WindowsHelpText": t.mapHintCtrl,
-  "CooperativeGesturesHandler.MacHelpText": t.mapHintCmd,
-  "CooperativeGesturesHandler.MobileHelpText": t.mapHintTouch,
-  "Map.Title": t.mapTitle,
-});
+/** MapLibre's own words. The zoom and view buttons are the page's (AirportMap.tsx), so only the name of the canvas is left. */
+const locale = (t: Labels) => ({ "Map.Title": t.mapTitle });
+const FLY_MS = 900;
 
 function card(row: RankedRow, t: Labels, action?: string): HTMLElement {
   const el = document.createElement("div");
@@ -66,33 +61,36 @@ export function createEngine(): Engine {
   let drawn = false; // the first idle has come: the style and the first tiles work
   let moved = false; // the reader panned or zoomed since the last fit: a resize then leaves the view alone
   let fail: (() => void) | undefined; // ends the wait of the current show()
+  let height = 0;
   let hover: string | undefined;
+  let told: string | undefined; // the airport the page was last told the pointer is on
+  // A ring that beats around the hovered airport. MapLibre moves the marker's own element, so the animation is on a child.
+  const pulseEl = document.createElement("div");
+  pulseEl.className = "map-pulse";
+  pulseEl.append(document.createElement("i"));
+  const pulse = new Marker({ element: pulseEl });
   const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "map-pop", maxWidth: "260px" });
   const scheme = matchMedia("(prefers-color-scheme: dark)");
 
-  const style = (v: MapView) => styleFor(palette(), collection(v.spots), v.selected, width);
+  const style = (v: MapView) => styleFor(palette(), collection(v.spots, v.focus), v.selected, width);
+  const radii = () => {
+    if (!map?.getLayer(DOTS)) return;
+    for (const id of [DOTS, CHOSEN]) map.setPaintProperty(id, "circle-radius", radiusExpression(width) as never);
+    map.setPaintProperty(RINGS, "circle-radius", radiusExpression(width, 4) as never);
+  };
   const fit = (box: Box | undefined, animate: boolean) => {
     if (!map || !box) return;
     moved = false;
     map.fitBounds(bounds(box), {
-      padding: paddingFor(width),
+      padding: paddingFor(width, height),
       maxZoom: FIT_MAX_ZOOM,
-      linear: true,
-      duration: 450,
+      duration: FLY_MS, // a flight, not a slide: out, across and in
+      essential: false,
       animate: animate && !still(),
     });
   };
   /** The words MapLibre took at its birth, when the next answer is in another language. */
   const localize = (t: Labels) => {
-    const words = locale(t);
-    const set = (sel: string, text: string, attr?: string) =>
-      el
-        .querySelectorAll(sel)
-        .forEach((n) => (attr ? (n.setAttribute(attr, text), n.setAttribute("aria-label", text)) : (n.textContent = text)));
-    set(".maplibregl-ctrl-zoom-in", words["NavigationControl.ZoomIn"], "title");
-    set(".maplibregl-ctrl-zoom-out", words["NavigationControl.ZoomOut"], "title");
-    set(".maplibregl-desktop-message", /Mac|iPhone|iPad/.test(navigator.platform) ? t.mapHintCmd : t.mapHintCtrl);
-    set(".maplibregl-mobile-message", t.mapHintTouch);
     map?.getCanvas().setAttribute("aria-label", t.mapTitle);
   };
   /** The airport under the pointer: the nearest dot that the target square touches. */
@@ -122,18 +120,41 @@ export function createEngine(): Engine {
     hover = iata;
     if (iata && there) map!.setFeatureState({ source: AIRPORTS, id: iata }, { hover: true });
   };
+  /** The mark of a hovered airport: the thick outline, the beating ring and the card. From the pointer on the map, or from a row of a table. */
+  const mark = (iata: string | undefined) => {
+    const spot = iata ? view?.spots.find((s) => s.row.iata === iata) : undefined;
+    setHover(spot?.row.iata);
+    if (!map || !spot || !view) {
+      pulse.remove();
+      popup.remove();
+      return;
+    }
+    const at: [number, number] = [spot.lon, spot.lat];
+    pulse.setLngLat(at).addTo(map);
+    popup
+      .setLngLat(at)
+      .setDOMContent(card(spot.row, view.t, view.action))
+      .addTo(map);
+  };
+  const tell = (iata: string | undefined) => {
+    if (told === iata) return;
+    told = iata;
+    view?.onHover?.(iata);
+  };
   /** Dark mode follows the system, like the page. The new style knows no hover: the ring is dropped first, or it could never be cleared. */
   const restyle = () => {
     if (!view || !map) return;
-    setHover(undefined);
-    popup.remove();
+    mark(undefined);
     map.setStyle(style(view), { diff: false });
   };
   const resized = new ResizeObserver(() => {
     const now = el.clientWidth;
-    if (!map || !now || now === width) return;
+    const high = el.clientHeight;
+    if (!map || !now || !high || (now === width && high === height)) return;
+    const wider = now !== width;
     width = now;
-    if (map.getLayer(DOTS)) for (const id of [DOTS, CHOSEN]) map.setPaintProperty(id, "circle-radius", radiusExpression(width) as never);
+    height = high;
+    if (wider) radii();
     if (!moved) fit(view?.views.home, false);
   });
 
@@ -141,11 +162,14 @@ export function createEngine(): Engine {
     const m = new MapLibre({
       container: el,
       style: style(v),
-      ...(v.views.home && { bounds: bounds(v.views.home), fitBoundsOptions: { padding: paddingFor(width), maxZoom: FIT_MAX_ZOOM } }),
+      ...(v.views.home && {
+        bounds: bounds(v.views.home),
+        fitBoundsOptions: { padding: paddingFor(width, height), maxZoom: FIT_MAX_ZOOM },
+      }),
       minZoom: 1,
       maxZoom: MAX_ZOOM,
       attributionControl: { compact: false }, // the OpenFreeMap / OpenMapTiles / OpenStreetMap credit stays open at every width
-      cooperativeGestures: true, // the page scrolls past the map: zoom needs Ctrl or two fingers
+      // The map has a pane of its own and the page does not scroll past it: the wheel and one finger move the map.
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
@@ -153,23 +177,18 @@ export function createEngine(): Engine {
     });
     m.touchZoomRotate.disableRotation();
     m.keyboard.disableRotation();
-    m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("error", () => !drawn && fail?.()); // before the first full draw an error means no usable map; later a missed tile is only a gap
     m.on("mousemove", (e) => {
       const hit = pick(e.point, 2);
       const row = hit && view?.spots.find((s) => s.row.iata === hit.iata)?.row;
-      setHover(row?.iata);
       m.getCanvas().style.cursor = row && view?.onSelect ? "pointer" : "";
-      if (row && hit && view)
-        popup
-          .setLngLat(hit.at)
-          .setDOMContent(card(row, view.t, view.action))
-          .addTo(m);
-      else popup.remove();
+      if (row?.iata === hover && told === hover) return; // still on the same dot
+      mark(row?.iata);
+      tell(row?.iata);
     });
     m.on("mouseout", () => {
-      setHover(undefined);
-      popup.remove();
+      mark(undefined);
+      tell(undefined);
     });
     m.on("click", (e) => {
       const from = e.originalEvent as Partial<PointerEvent> | undefined;
@@ -187,11 +206,11 @@ export function createEngine(): Engine {
     show(host, v) {
       fail?.(); // a show that was still waiting is over: the map has moved on
       const from = view;
-      setHover(undefined); // on the airports of the last view, before they are replaced
+      mark(undefined); // on the airports of the last view, before they are replaced
       view = v;
-      popup.remove();
       host.append(el);
       width = el.clientWidth;
+      height = el.clientHeight;
       const started = performance.now();
       return new Promise<boolean>((resolve) => {
         let error = false;
@@ -208,14 +227,13 @@ export function createEngine(): Engine {
         let timer = setTimeout(late, LOAD_TIMEOUT_MS);
         fail = () => ((error = true), end());
         try {
-          if (!width || !el.clientHeight) throw new Error("no room"); // a map of no size would report itself drawn
+          if (!width || !height) throw new Error("no room"); // a map of no size would report itself drawn
           if (!map) map = create(v);
           else {
             map.resize();
-            map.getSource<GeoJSONSource>(AIRPORTS)?.setData(collection(v.spots));
+            map.getSource<GeoJSONSource>(AIRPORTS)?.setData(collection(v.spots, v.focus));
             if (map.getLayer(CHOSEN)) map.setFilter(CHOSEN, chosenFilter(v.selected));
-            if (map.getLayer(DOTS))
-              for (const id of [DOTS, CHOSEN]) map.setPaintProperty(id, "circle-radius", radiusExpression(width) as never);
+            radii();
             fit(v.views.home, false);
           }
           if (from?.t !== v.t) localize(v.t);
@@ -230,21 +248,31 @@ export function createEngine(): Engine {
       const from = view;
       view = v;
       if (!map || !from) return;
-      if (from.spots !== v.spots) map.getSource<GeoJSONSource>(AIRPORTS)?.setData(collection(v.spots));
+      if (from.spots !== v.spots || from.focus !== v.focus) {
+        if (hover && !v.spots.some((s) => s.row.iata === hover)) mark(undefined);
+        map.getSource<GeoJSONSource>(AIRPORTS)?.setData(collection(v.spots, v.focus));
+      }
       if (from.selected !== v.selected && map.getLayer(CHOSEN)) map.setFilter(CHOSEN, chosenFilter(v.selected));
       if (from.views.home?.join() !== v.views.home?.join()) fit(v.views.home, true);
       if (from.t !== v.t) localize(v.t);
     },
     go: (box) => fit(box, true),
+    point: (iata) => mark(iata),
+    zoom(step) {
+      if (!map) return;
+      moved = true;
+      map.easeTo({ zoom: map.getZoom() + step, duration: still() ? 0 : 260 });
+    },
     release() {
       fail?.();
-      popup.remove();
+      mark(undefined);
       el.remove();
     },
     dispose() {
       fail?.();
       scheme.removeEventListener("change", restyle);
       resized.disconnect();
+      pulse.remove();
       popup.remove();
       map?.remove();
       map = undefined;

@@ -1,9 +1,11 @@
-import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import type { AirportMetrics } from "../../src/core/scoring/score";
-import { AirportMap } from "./AirportMap";
 import { Breakdown } from "./Breakdown";
+import { CountUp } from "./CountUp";
+import { SlidersIcon } from "./icons";
 import { dirFor, flagText, type Labels, type Lang, labelsFor } from "./labels";
+import { opened, setReranked } from "./links";
 import { groupOf } from "./mapGroups";
 import { HUB_ORDER, nationalData, nationalNow, placeInTable } from "./national";
 import { hasSummary, rerank } from "./rerank";
@@ -23,19 +25,23 @@ const columns = (t: Labels): [string, boolean, boolean][] => [
   [t.colFlags, false, false],
 ];
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
-/** True on a narrow screen, where the stylesheet hides the Range and Confidence columns. Must match the max-width in styles.css. */
-const NARROW = "(max-width: 640px)";
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const m = window.matchMedia(NARROW);
-      m.addEventListener("change", onChange);
-      return () => m.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(NARROW).matches,
-  );
+/** Under this width of the ranking itself (the conversation panel, a phone) the Range and Confidence columns give way. */
+const NARROW_PX = 700;
+/** True while `el` is narrower than NARROW_PX. The table follows its own box, not the window: the panel beside the map is narrow on a wide screen. */
+function useNarrow(el: React.RefObject<HTMLElement | null>): boolean {
+  const [narrow, setNarrow] = useState(true);
+  useEffect(() => {
+    const box = el.current;
+    if (!box) return;
+    const check = () => setNarrow(box.clientWidth < NARROW_PX);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [el]);
+  return narrow;
 }
-
 /** The sideways-scrolling box of a table. The hint under it shows only while the table really is wider than the box. */
 function ScrollBox({ children, hint }: { children: ReactNode; hint: string }) {
   const box = useRef<HTMLDivElement>(null);
@@ -68,29 +74,24 @@ function ScrollBox({ children, hint }: { children: ReactNode; hint: string }) {
 // Everything here comes from the score_airports tool result, never from the model's text.
 function Dashboard({ rows, t }: { rows: RankedRow[]; t: Labels }) {
   const strong = rows.filter((r) => r.verdict === "Strong candidate");
-  const tiles: [string, string][] = [
-    [t.tileRanked, num(rows.length, t.na)],
-    [t.tileStrong, num(strong.length, t.na)],
-    [
-      t.tileAdded,
-      num(
-        strong.reduce((n, r) => n + (r.addedBoardingsTo2035 ?? 0), 0),
-        t.na,
-      ),
-    ],
+  const tiles: [string, number, string][] = [
+    [t.tileRanked, rows.length, ""],
+    [t.tileStrong, strong.length, ""],
+    [t.tileAdded, strong.reduce((n, r) => n + (r.addedBoardingsTo2035 ?? 0), 0), "+"],
   ];
   return (
-    <div className="tiles">
-      {tiles.map(([label, value]) => (
-        <div key={label} className="tile">
-          <div className="tile-label">{label}</div>
-          <div className="tile-value">{value}</div>
+    <dl className="kpis">
+      {tiles.map(([label, value, sign]) => (
+        <div key={label} className="kpi">
+          <dt>{label}</dt>
+          <dd>
+            <CountUp value={value} prefix={value > 0 ? sign : ""} />
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
-
 /** The number and the bar of a score. */
 export const Score = ({ value, na }: { value: number | null; na: string }) => (
   <div className="score">
@@ -101,7 +102,18 @@ export const Score = ({ value, na }: { value: number | null; na: string }) => (
   </div>
 );
 
-export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedRow[]; full?: ScoreFull; lang?: Lang }) {
+export function Ranking({
+  rows: serverRows,
+  full,
+  lang = "en",
+  answer,
+}: {
+  rows: RankedRow[];
+  full?: ScoreFull;
+  lang?: Lang;
+  /** The place of the answer in the conversation: how the map pane names this table (links.ts). */
+  answer: number;
+}) {
   const t = labelsFor(lang);
   const COLUMNS = useMemo(() => columns(t), [t]);
   const serverWeights = full?.weights ?? WEIGHTS;
@@ -109,7 +121,9 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
   const [weights, setWeights] = useState<Weights>(serverWeights);
   const [selected, setSelected] = useState<string>();
   const uid = useId();
-  const narrow = useNarrow();
+  const root = useRef<HTMLDivElement>(null);
+  const narrow = useNarrow(root);
+  const [tuning, setTuning] = useState(false); // the weight sliders are open
   const shownColumns = COLUMNS.filter(([, opt]) => !opt || !narrow).length; // the breakdown row spans exactly the columns on screen; a wider span would add empty columns and squeeze the real ones
   // a click on the map may select a row far down the page: bring it into view
   useEffect(() => {
@@ -138,26 +152,52 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
   const nationalRank = !changed || national !== undefined;
   const inTable = useMemo(() => placeInTable(rows), [rows]);
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
+  // The map pane draws the verdicts this table shows: after the sliders moved it gets the re-ranked rows.
+  useEffect(() => {
+    setReranked(answer, canRerank && changed ? rows : undefined);
+  }, [answer, canRerank, changed, rows]);
+  useEffect(() => () => setReranked(answer, undefined), [answer]);
+  // A click on a dot of the map opens that airport's row here.
+  useEffect(
+    () =>
+      opened.subscribe(() => {
+        const now = opened.get();
+        if (canRerank && now?.answer === answer && serverRows.some((r) => r.iata === now.iata)) setSelected(now.iata);
+      }),
+    [answer, canRerank, serverRows],
+  );
+  const tunable = canRerank && summary;
   return (
-    <div dir={dirFor(lang)} className="ranking">
-      {canRerank && summary && (
-        <WeightSliders
-          weights={weights}
-          serverWeights={serverWeights}
-          changed={changed}
-          scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }}
-          onChange={setWeights}
-          onReset={() => setWeights(serverWeights)}
-          t={t}
-        />
-      )}
+    <div ref={root} dir={dirFor(lang)} className={narrow ? "ranking is-narrow" : "ranking"}>
       {summary && <Dashboard rows={rows} t={t} />}
-      <AirportMap
-        rows={rows}
-        selected={selected}
-        onSelect={canRerank ? (iata) => setSelected(iata === selected ? undefined : iata) : undefined}
-        t={t}
-      />
+      {tunable && (
+        <div className="tune">
+          <button
+            type="button"
+            className={tuning ? "btn btn-sm tune-btn is-open" : "btn btn-sm tune-btn"}
+            aria-expanded={tuning}
+            aria-controls={`${uid}-weights`}
+            onClick={() => setTuning(!tuning)}
+          >
+            <SlidersIcon />
+            {t.adjustWeights}
+            {changed && <span className="tune-flag">{t.weightsChanged}</span>}
+          </button>
+          <div id={`${uid}-weights`} className="drawer" data-open={tuning} inert={!tuning}>
+            <div className="drawer-inner">
+              <WeightSliders
+                weights={weights}
+                serverWeights={serverWeights}
+                changed={changed}
+                scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }}
+                onChange={setWeights}
+                onReset={() => setWeights(serverWeights)}
+                t={t}
+              />
+            </div>
+          </div>
+        </div>
+      )}
       {HUB_ORDER.map((hub) => {
         const group = rows.filter((r) => r.hub === hub);
         if (!group.length) return null;
@@ -195,7 +235,7 @@ export function Ranking({ rows: serverRows, full, lang = "en" }: { rows: RankedR
               <tbody>
                 {group.map((r) => (
                   <Fragment key={r.iata}>
-                    <tr id={`${uid}-${r.iata}`} className={cls("row", r.iata === selected && "is-selected")}>
+                    <tr id={`${uid}-${r.iata}`} data-iata={r.iata} className={cls("row", r.iata === selected && "is-selected")}>
                       <td className="num rank" title={r.classRank && r.classSize ? t.rankOf(r.classRank, r.classSize) : undefined}>
                         {nationalRank ? r.classRank : inTable.get(r.iata)}
                       </td>

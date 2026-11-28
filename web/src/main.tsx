@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Admin } from "./Admin";
 import { App } from "./App";
@@ -7,29 +7,16 @@ import { PlaneIcon } from "./icons";
 import "./styles.css";
 import { type View, viewOf } from "./view";
 
+// The shell: a slim header over one view. The ask page is a workspace that fills the window (the map and the conversation each
+// scroll or move on their own); the other pages are ordinary pages that scroll under the header.
 function Shell() {
   const [view, setView] = useState<View>(viewOf(location.hash));
   const [me, setMe] = useState<{ email?: string; admin: boolean }>({ admin: false });
-  const shown = useRef(view); // the view on screen, readable from the hashchange handler
-  const askScroll = useRef(0); // where the ask page was scrolled to when it was left
   useEffect(() => {
-    const onHash = () => {
-      const next = viewOf(location.hash);
-      if (shown.current === "ask" && next !== "ask") askScroll.current = window.scrollY; // read before the page is hidden
-      shown.current = next;
-      setView(next);
-    };
+    const onHash = () => setView(viewOf(location.hash));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  // The scroll position is managed here; the browser's own restore on Back/Forward would fight it.
-  useEffect(() => {
-    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-  }, []);
-  // A page opens at its top; the ask page opens where it was left. (Runs after App has re-measured its question box.)
-  useLayoutEffect(() => {
-    window.scrollTo(0, view === "ask" ? askScroll.current : 0);
-  }, [view]);
   useEffect(() => {
     fetch("/api/me")
       .then((r) => (r.ok ? r.json() : null))
@@ -80,17 +67,18 @@ function Shell() {
           )}
         </div>
       </header>
-      {/* The ask page stays mounted, so its conversation survives a visit to the other tabs. */}
-      <div className="view" hidden={view !== "ask"}>
+      {/* The ask page stays mounted, so its conversation and its map survive a visit to the other tabs. */}
+      <div className="view view-ask" hidden={view !== "ask"}>
         <App active={view === "ask"} />
       </div>
+      {/* A page of its own scroll box, made anew for each visit: it opens at its top. */}
       {view === "evals" && (
-        <div className="view" id="content" tabIndex={-1}>
+        <div className="view view-page" id="content" tabIndex={-1} key="evals">
           <Evals />
         </div>
       )}
       {view === "admin" && (
-        <div className="view" id="content" tabIndex={-1}>
+        <div className="view view-page" id="content" tabIndex={-1} key="admin">
           <Admin />
         </div>
       )}

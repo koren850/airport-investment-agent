@@ -47,6 +47,18 @@ export function requestError(e: unknown): string {
   return e instanceof Error && e.message ? e.message : "Something went wrong";
 }
 
+/** What went wrong with a request, for the card that says so: each kind has its own title and icon. */
+export type FailureKind = "rate" | "auth" | "network" | "timeout" | "other";
+/** `status` is the HTTP status when the server did answer (0 when the request threw before that). */
+export function failureKind(e: unknown, status = 0): FailureKind {
+  if (status === 429) return "rate";
+  if (status === 401 || status === 403) return "auth";
+  const name = e instanceof Error ? e.name : "";
+  if (name === "TimeoutError" || name === "AbortError") return "timeout";
+  if (e instanceof TypeError) return "network";
+  return "other";
+}
+
 /** Enter sends; Shift+Enter makes a new line. While an input method is composing (Hebrew or CJK candidates) Enter confirms the candidate: Safari reports that only as keyCode 229. */
 export const isSendKey = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) =>
   e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;

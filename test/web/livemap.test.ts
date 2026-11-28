@@ -4,13 +4,15 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { labelsFor } from "../../web/src/labels.js";
 import { createHost, type Engine, KEEP_MS, type MapClient, type MapView } from "../../web/src/mapHost.js";
-import { DOTS, GLYPHS, type Palette, styleFor, TILES } from "../../web/src/mapStyle.js";
+import { CODES, DOTS, GLYPHS, type Palette, RINGS, styleFor, TILES } from "../../web/src/mapStyle.js";
 import {
   ALASKA,
   boxOf,
   canGoLive,
   collection,
   dotRadius,
+  FOCUS_GROW,
+  FOCUS_MIN_RADIUS,
   HAWAII,
   LOAD_TIMEOUT_MS,
   loadOutcome,
@@ -73,13 +75,15 @@ describe("live map: the view", () => {
     expect(box[0]).toBeCloseTo(-215.2);
     expect(box[2] - box[0]).toBeLessThan(180);
   });
-  it("a narrow map keeps two rows free at the bottom: the view buttons and the credit line", () => {
-    expect(paddingFor(324).bottom).toBeGreaterThan(paddingFor(480).bottom);
-    expect(paddingFor(1000)).toEqual(paddingFor(600));
-    expect(paddingFor(600)).toEqual({ top: 18, left: 18, right: 18, bottom: 40 });
-    expect(paddingFor(480).bottom).toBe(52); // the view buttons above the credit line, as the stylesheet puts them under 520 px
-    expect(paddingFor(254).bottom).toBeGreaterThan(paddingFor(324).bottom); // a 320 px phone: the credit line is two rows
-    expect(paddingFor(324).right).toBeGreaterThanOrEqual(10 + 44 + 8); // the 44 px zoom buttons of a phone, with their margin
+  it("a fit keeps clear of what floats on the map: the chips along the top, the legend, buttons and credit line along the bottom", () => {
+    const wide = paddingFor(864, 843);
+    expect(wide.top).toBeGreaterThanOrEqual(12 + 34 + 12); // the row of view chips, with its margins
+    expect(wide.bottom).toBeGreaterThanOrEqual(30 + 34 + 12); // the view buttons, over the credit line
+    expect(wide.left).toBe(wide.right); // the page may read either way: both sides keep the same room
+    expect(paddingFor(390, 287).left).toBeLessThan(wide.left); // a phone's band gives less away sideways
+    expect(paddingFor(390, 287).top).toBeGreaterThanOrEqual(8 + 44); // its chips are 44 px
+    const low = paddingFor(390, 287);
+    expect(287 - low.top - low.bottom).toBeGreaterThan(120); // and still leaves the airports a band of their own
   });
 });
 
@@ -119,8 +123,16 @@ describe("live map: the dots", () => {
   it("big dots come first, so small ones are drawn on top; each carries its group", () => {
     const fc = collection(newEngland);
     expect(fc.features.map((f) => f.properties!.iata)).toEqual(["BOS", "PVD", "BTV"]);
-    expect(fc.features[0]!.properties).toEqual({ iata: "BOS", group: "watch", r: 14 });
+    expect(fc.features[0]!.properties).toEqual({ iata: "BOS", group: "watch", r: 14, f: 0, dim: 0 });
     expect(fc.features[0]!.geometry).toEqual({ type: "Point", coordinates: [-71.01, 42.36] });
+  });
+  it("the airports of the answer on show are marked and never a speck; every other dot steps back", () => {
+    const by = Object.fromEntries(collection(newEngland, ["BTV"]).features.map((f) => [f.properties!.iata, f.properties!]));
+    expect(by.BTV).toMatchObject({ f: 1, dim: 0 });
+    expect(by.BTV!.r).toBeGreaterThanOrEqual(FOCUS_MIN_RADIUS);
+    expect(by.BOS).toMatchObject({ f: 0, dim: 1, r: 14 });
+    // marked, the largest airport grows too
+    expect(collection(newEngland, ["BOS"]).features[0]!.properties!.r).toBeCloseTo(14 * FOCUS_GROW);
   });
 });
 
@@ -150,6 +162,7 @@ describe("live map: when the SVG map stays", () => {
 describe("live map: the style", () => {
   const palette: Palette = {
     land: "#dfe4ea",
+    accent: "#1f5ae0",
     water: "#f1f4f8",
     line: "#b4bcc7",
     text: "#111111",
@@ -169,10 +182,22 @@ describe("live map: the style", () => {
     expect(text.length).toBeGreaterThan(3);
     for (const layout of text) {
       expect(layout["text-font"]).toEqual(["Noto Sans Regular"]);
-      expect(layout["text-field"]).toEqual(["coalesce", ["get", "name:en"], ["get", "name:latin"]]);
+      // a place name in Latin script, or the code of a marked airport: capitals, already in the same glyph file
+      expect([JSON.stringify(["coalesce", ["get", "name:en"], ["get", "name:latin"]]), JSON.stringify(["get", "iata"])]).toContain(
+        JSON.stringify(layout["text-field"]),
+      );
       expect(layout["icon-image"]).toBeUndefined();
     }
     expect(JSON.stringify(style)).not.toMatch(/https?:\/\/(?!tiles\.openfreemap\.org\/)/);
+  });
+  it("marks the airports of the answer: a ring and a code for each, and the other dots faded", () => {
+    const ids = style.layers.map((l) => l.id);
+    expect(ids.indexOf(RINGS)).toBeGreaterThan(ids.indexOf(DOTS));
+    expect(ids.at(-1)).toBe(CODES); // the codes are on top of everything
+    const marked = ["==", ["get", "f"], 1];
+    for (const id of [RINGS, CODES]) expect((style.layers.find((l) => l.id === id) as { filter: unknown }).filter).toEqual(marked);
+    const dots = style.layers.find((l) => l.id === DOTS) as { paint: Record<string, unknown> };
+    expect(dots.paint["circle-opacity"]).toEqual(["case", ["==", ["get", "dim"], 1], 0.3, 0.9]);
   });
   it("draws the airports under the place names, in the verdict colours, with the selected one ringed", () => {
     const ids = style.layers.map((l) => l.id);
@@ -197,6 +222,8 @@ describe("live map: one map, lent to the map on screen", () => {
       show: vi.fn(async (host) => (calls.push(`show ${(host as unknown as { id: string }).id}`), o.show ? o.show() : true)),
       update: vi.fn(() => calls.push("update")),
       go: vi.fn(),
+      point: vi.fn((iata) => calls.push(`point ${iata}`)),
+      zoom: vi.fn((step) => calls.push(`zoom ${step}`)),
       release: vi.fn(() => calls.push("release")),
       dispose: vi.fn(() => calls.push("dispose")),
     };
@@ -267,6 +294,21 @@ describe("live map: one map, lent to the map on screen", () => {
     expect(engine.update).toHaveBeenCalledWith(a.view);
     expect(engine.go).toHaveBeenCalledWith(LOWER_48);
   });
+  it("a hovered row and the zoom buttons reach the engine only from the map that has it", async () => {
+    const { host, client, calls } = setup();
+    const a = client("a");
+    const b = client("b");
+    host.add(a);
+    host.add(b);
+    host.visible(a, true);
+    await settle();
+    host.point(b, "BOS");
+    host.zoom(b, 1);
+    host.point(a, "BOS");
+    host.point(a, undefined);
+    host.zoom(a, -1);
+    expect(calls.filter((c) => /point|zoom/.test(c))).toEqual(["point BOS", "point undefined", "zoom -1"]);
+  });
   it("?map=svg or no WebGL: the engine is never fetched", async () => {
     const { host, load, client } = setup({ usable: false });
     const a = client("a");
@@ -328,6 +370,8 @@ describe("live map: one map, lent to the map on screen", () => {
       },
       update: () => {},
       go: () => {},
+      point: () => {},
+      zoom: () => {},
       release: () => {},
       dispose: vi.fn(),
     } satisfies Engine;
@@ -363,7 +407,15 @@ describe("live map: one map, lent to the map on screen", () => {
     const made: Engine[] = [];
     const { host, client, timers, load } = setup({ load: () => new Promise<Engine>((r) => arrivals.push(r)) });
     const fake = (): Engine => {
-      const e = { show: async () => true, update: () => {}, go: () => {}, release: () => {}, dispose: vi.fn() };
+      const e = {
+        show: async () => true,
+        update: () => {},
+        go: () => {},
+        point: () => {},
+        zoom: () => {},
+        release: () => {},
+        dispose: vi.fn(),
+      };
       made.push(e);
       return e;
     };

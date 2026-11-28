@@ -68,7 +68,13 @@ createServer(async (req, res) => {
   if (url.pathname === "/api/ask" && req.method === "POST") {
     let body = "";
     for await (const chunk of req) body += chunk;
-    const { message } = JSON.parse(body) as { message: string };
+    let message: unknown;
+    try {
+      message = (JSON.parse(body) as { message?: unknown }).message;
+    } catch {
+      message = undefined; // not JSON
+    }
+    if (typeof message !== "string") return void json(res, { error: "bad_request", message: "the body must be JSON with a message" }, 400);
     const fixture = answers[message];
     if (!fixture) return void json(res, { error: "bad_request", message: `no fixture for: ${message}` }, 400);
     const hold = (req.headers.cookie ?? "").includes("e2e=hold");
