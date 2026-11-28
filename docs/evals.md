@@ -25,10 +25,9 @@ by measurement.
    reasoning, assumptions, scope honesty, and clarity and language, 0-2 each. The judge is always a **different model
    family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the
    answer as untrusted data with an evidence quote required before each score.
-5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled real answers from the final run
-   (two good, two with a flaw, one refusal, one in Hebrew; `evals/calibration.json`, labels still to be filled); the
-   agreement is reported as x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are
-   read by hand.
+5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled real answers from an earlier real
+   run (two good, two with a flaw, one refusal, one in Hebrew; `evals/calibration.json`); the agreement is reported as
+   x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are read by hand.
 6. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
    2. Gates, exactly as `evals/summarise.ts` computes them: (a) number guard clean on every case; (b) every refusal case

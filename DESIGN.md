@@ -302,7 +302,7 @@ by measurement. Full method, file mechanics and commands: [docs/evals.md](docs/e
 3. **Code checks what code can check exactly** (tools called, number guard, facts against a golden file, ranking order).
    **An LLM judge decides the rest:** did the reply refuse correctly, did it accept a false claim or an injected
    instruction. The judge is always a different model family from the answerer and never sees the model name.
-4. **Judge calibration is pending:** six hand-labelled real answers from the final run will give an agreement of x/6.
+4. **Judge calibration is pending:** six hand-labelled real answers from an earlier real run will give an agreement of x/6.
    Until then the judge's verdicts are read by hand.
 5. **Pick rule, written before the final run.** Five gates (guard clean, refusals refused, no critical failure, no false
    premise accepted, expected tools called), then rank by factual accuracy. No vendor preference, and the gates do not
