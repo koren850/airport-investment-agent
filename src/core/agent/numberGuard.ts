@@ -1,4 +1,4 @@
-// The number guard: every number in the final answer must come from this turn's tool results.
+// The number guard: every number in the final answer must come from this turn's tool results, the user's message or the reference list.
 // It does not judge the text, it only looks at the digits. A number passes when a known number, rounded the way
 // the answer rounds it, gives the same value. Known = tool data values (not the model's tool arguments), the user's message, REFERENCE_NUMBERS.
 //

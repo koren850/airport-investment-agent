@@ -172,3 +172,15 @@ describe("prototype keys are not scales", () => {
     expect(checkAnswer("It has 5000constructor.", new Set([5000])).ok).toBe(true);
   });
 });
+
+describe("requested weights are not evidence (documented limit)", () => {
+  // The model asked for growth 0.6; the tool re-normalised and returned 0.46. Only the returned value is known.
+  const returned = collectNumbers([JSON.stringify({ weights: { growth: 0.46, pressure: 0.27, scale: 0.13, mix: 0.09, size: 0.05 } })]);
+  it("quoting the returned weight as a percentage passes", () => {
+    expect(checkAnswer("Growth now carries 46% of the score.", returned).ok).toBe(true);
+  });
+  it("quoting the value the model sent is blocked", () => {
+    expect(checkAnswer("I doubled growth to 0.6.", returned).unverified).toEqual(["0.6"]);
+    expect(checkAnswer("Growth now carries 60% of the score.", returned).unverified).toEqual(["60%"]);
+  });
+});
