@@ -1,10 +1,11 @@
-// Weight sensitivity: does the ranking survive other reasonable weights? Pure scoring, no model, deterministic.
-// Run: npm run sensitivity      Prints a markdown table (the one in DESIGN.md 4.8).
+// Sensitivity: does the ranking survive other reasonable weights, and other cut-offs (multipliers, airside thresholds, verdict limits)?
+// Pure scoring, no model, deterministic.
+// Run: npm run sensitivity      Prints two markdown tables (the ones in DESIGN.md 4.8).
 import { join } from "node:path";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { loadMetrics, type MetricsRow } from "../src/core/data/metrics.js";
 import { statesOf } from "../src/core/data/regions.js";
-import { WEIGHTS, type Weights } from "../src/core/scoring/config.js";
+import { CUTOFFS, FLAGS, WEIGHTS, type Cutoffs, type Flag, type Weights } from "../src/core/scoring/config.js";
 import { normaliseWeights, rankAirports, type ScoreResult } from "../src/core/scoring/score.js";
 
 export interface WeightSet {
@@ -60,8 +61,8 @@ export function kendallTau(x: number[], y: number[]): number {
 
 /** Ranking value: unrounded base x multiplier, so a tie in the rounded score does not decide a place. */
 const value = (r: ScoreResult) => r.base * r.multiplier;
-const rank = (rows: MetricsRow[], w: Weights): ScoreResult[] =>
-  rankAirports(rows, w)
+const rank = (rows: MetricsRow[], w: Weights, cut: Cutoffs = CUTOFFS): ScoreResult[] =>
+  rankAirports(rows, w, undefined, "score", cut)
     .filter((r) => r.score !== null)
     .sort((a, b) => value(b) - value(a) || a.iata.localeCompare(b.iata));
 
@@ -119,8 +120,110 @@ export function markdown({ cells: res, sizes }: Analysis): string {
   return lines.join("\n");
 }
 
+// ---- cut-offs ---------------------------------------------------------------------------------------
+export interface CutoffSet {
+  label: string;
+  value: string;
+  cut: Cutoffs;
+}
+const STEP = 0.2; // multipliers and airside thresholds move by a fifth
+const VERDICT_STEP = 5; // verdict limits move by 5 points
+const flagsAt = (x: number) => (Object.keys(FLAGS) as Flag[]).filter((id) => FLAGS[id].x === x);
+/** The flags that share factor x, all scaled by k (never above 1). */
+const scaled = (x: number, k: number): CutoffSet => {
+  const to = Math.min(1, Math.round(x * k * 100) / 100);
+  return {
+    label: `x${x.toFixed(2)} flags (${flagsAt(x).join(", ")})`,
+    value: to.toFixed(2),
+    cut: { ...CUTOFFS, x: { ...CUTOFFS.x, ...Object.fromEntries(flagsAt(x).map((id) => [id, to])) } },
+  };
+};
+const { nasMinPerArrival: NAS, arrDelayRate: RATE } = CUTOFFS.airside;
+const { strong: STRONG, watch: WATCH } = CUTOFFS.verdict;
+const nas = (k: number): CutoffSet => ({
+  label: "airside: NAS delay minutes per arrival",
+  value: (NAS * k).toFixed(1),
+  cut: { ...CUTOFFS, airside: { ...CUTOFFS.airside, nasMinPerArrival: NAS * k } },
+});
+const rate = (k: number): CutoffSet => ({
+  label: "airside: share of arrivals late",
+  value: `${Math.round(RATE * k * 100)}%`,
+  cut: { ...CUTOFFS, airside: { ...CUTOFFS.airside, arrDelayRate: RATE * k } },
+});
+const verdicts = (d: number): CutoffSet => ({
+  label: "verdict limits (Strong / Watchlist)",
+  value: `${STRONG + d} / ${WATCH + d}`,
+  cut: { ...CUTOFFS, verdict: { ...CUTOFFS.verdict, strong: STRONG + d, watch: WATCH + d } },
+});
+/** Every variation reads its base value from config.ts, so the table cannot drift from the code. */
+export const CUTOFF_SETS: CutoffSet[] = [
+  ...[0.7, 0.75].flatMap((x) => [scaled(x, 1 - STEP), scaled(x, 1 + STEP)]),
+  ...[nas, rate].flatMap((f) => [f(1 - STEP), f(1 + STEP)]),
+  verdicts(-VERDICT_STEP),
+  verdicts(VERDICT_STEP),
+];
+
+const isBig = (r: { hub: string }) => r.hub === "L" || r.hub === "M";
+export interface CutoffRow {
+  label: string;
+  value: string;
+  top10Replaced: number;
+  top10Verdict: number;
+  ne3Replaced: number;
+  ne3Verdict: number;
+  bigVerdict: number;
+}
+export interface CutoffAnalysis {
+  baseTop10: string[];
+  baseNe3: string[];
+  big: number;
+  rows: CutoffRow[];
+}
+/**
+ * For each cut-off variation: how many of the base national top 10 (large and medium hubs, the classes the flags act on) and of the
+ * base New England top 3 (all classes) leave the list or get another verdict, and how many large and medium hubs get another verdict.
+ */
+export function analyseCutoffs(rows: MetricsRow[]): CutoffAnalysis {
+  const groups = [rows.filter(isBig), rows.filter(GROUPS[0]!.pick)];
+  const base = groups.map((g) => rank(g, WEIGHTS));
+  const tops = [base[0]!.slice(0, 10), base[1]!.slice(0, 3)];
+  const out = CUTOFF_SETS.map((cs): CutoffRow => {
+    const now = groups.map((g) => rank(g, WEIGHTS, cs.cut));
+    const verdictOf = now.map((rk) => new Map(rk.map((r) => [r.iata, r.verdict])));
+    const replaced = (g: number) => tops[g]!.filter((b) => !now[g]!.slice(0, tops[g]!.length).some((r) => r.iata === b.iata)).length;
+    const newVerdict = (g: number, list: ScoreResult[]) => list.filter((b) => verdictOf[g]!.get(b.iata) !== b.verdict).length;
+    return {
+      label: cs.label,
+      value: cs.value,
+      top10Replaced: replaced(0),
+      top10Verdict: newVerdict(0, tops[0]!),
+      ne3Replaced: replaced(1),
+      ne3Verdict: newVerdict(1, tops[1]!),
+      bigVerdict: newVerdict(0, base[0]!),
+    };
+  });
+  return { baseTop10: tops[0]!.map((r) => r.iata), baseNe3: tops[1]!.map((r) => r.iata), big: base[0]!.length, rows: out };
+}
+
+export function cutoffMarkdown(a: CutoffAnalysis): string {
+  const lines = [
+    "| Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |",
+    "|---|---|---|---|---|---|---|",
+    ...a.rows.map(
+      (r) =>
+        `| ${r.label} | ${r.value} | ${r.top10Replaced}/10 | ${r.top10Verdict}/10 | ${r.ne3Replaced}/3 | ${r.ne3Verdict}/3 | ${r.bigVerdict}/${a.big} |`,
+    ),
+    "",
+    `Base: x0.70 and x0.75 multipliers, airside test ${NAS.toFixed(1)} NAS minutes and ${Math.round(RATE * 100)}% of arrivals late, verdict limits ${STRONG} / ${WATCH}; production weights. ` +
+      `Top 10 = the ${a.big} large and medium hubs ranked together (${a.baseTop10.join(", ")}); NE top 3 = New England, all hub classes (${a.baseNe3.join(", ")}). ` +
+      `replaced = base members that leave the list; new verdict = base members whose verdict text changes. Places are decided on unrounded scores.`,
+  ];
+  return lines.join("\n");
+}
+
 async function main() {
   const rows = await loadMetrics(nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite")));
   console.log(markdown(analyse(rows)));
+  console.log("\n" + cutoffMarkdown(analyseCutoffs(rows)));
 }
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) await main();

@@ -21,7 +21,7 @@ export interface ContextRow {
 const FAA_SLOTS = "https://www.faa.gov/about/office_org/headquarters_offices/ato/service_units/systemops/perf_analysis/slot_administration";
 const SFO_REPAVING = "https://www.flysfo.com/about/media/press-releases/sfo-runway-repaving-project-ahead-schedule-expected-reopen-early";
 
-// Every row below was read at its sourceUrl on 2026-11-28.
+// Every verified row below was read at its sourceUrl on 2026-11-28. A row with verified: false says why in its comment.
 export const SEED_CONTEXT: ContextRow[] = [
   {
     // The cap is in total passengers (MAP = million annual passengers), so the ratio uses total passengers, not boardings.
@@ -41,6 +41,60 @@ export const SEED_CONTEXT: ContextRow[] = [
     iata: "BOS", field: "projectYear", value: 2023, asOf: "2023",
     sourceUrl: "https://www.massport.com/media/newsroom/massport-elected-officials-celebrate-modernization-terminal-e-and-100-years", quality: "primary", verified: true,
     note: "Terminal E modernization: four new gates (12 to 16), construction completed in summer 2023",
+  },
+  // Recent terminal projects. Each opening date below is stated on the airport's or authority's own page (sourceUrl), read on 2026-11-28.
+  // The year is the latest opening the source states; the flag applies for RECENT_PROJECT_YEARS after it (config.ts).
+  {
+    iata: "LGA", field: "projectYear", value: 2024, asOf: "2024",
+    sourceUrl: "https://www.panynj.gov/port-authority/en/press-room/press-release-archives/2025-press-releases/laguardia-airport-named-best-u-s--airport-for-the-second-consecu.html", quality: "primary", verified: true,
+    note: "new Terminal C opened in June 2022 and was completed in 2024 (the source gives the year only)",
+  },
+  {
+    iata: "SLC", field: "projectYear", value: 2026, asOf: "2026-10",
+    sourceUrl: "https://slcairport.com/pressroom/news-releases/2026/touch-down-slc-international-airport-celebrates-the-end-of-an-era/", quality: "primary", verified: true,
+    note: "the final section of Concourse B-east (seven gates) opened on 27 Oct 2026, the last phase of the airport rebuilt since 2020",
+  },
+  {
+    iata: "MCI", field: "projectYear", value: 2023, asOf: "2023-02",
+    sourceUrl: "https://flykc.com/newsroom/news-releases/new-40-gate-terminal-at-kansas-city-international-airport", quality: "primary", verified: true,
+    note: "new single terminal with 40 gates opened on 28 Feb 2023",
+  },
+  {
+    iata: "PIT", field: "projectYear", value: 2025, asOf: "2025-11",
+    sourceUrl: "https://blueskypit.com/the-transformed-pit-has-arrived-live-updates-from-opening-day-milestones-farewell-to-the-old-terminal/", quality: "primary", verified: true,
+    note: "new landside terminal opened on 18 Nov 2025",
+  },
+  {
+    iata: "PDX", field: "projectYear", value: 2024, asOf: "2024-08",
+    sourceUrl: "https://www.flypdx.com/Newsroom/the-local-est-airport-yet-the-new-pdx-starts-opening-aug-14", quality: "primary", verified: true,
+    note: "new main terminal started opening on 14 Aug 2024; the airport says it has double the capacity",
+  },
+  {
+    // A checkpoint is processing capacity, not gates: the Great Hall programme rebuilt the terminal's security and check-in space.
+    iata: "DEN", field: "projectYear", value: 2025, asOf: "2025-08",
+    sourceUrl: "https://www.flydenver.com/press-release/den-celebrates-opening-of-east-security-checkpoint/", quality: "primary", verified: true,
+    note: "Great Hall programme: the East Security Checkpoint (17 lanes) opened on 5 Aug 2025, after the West checkpoint in Feb 2024; this is terminal processing capacity, not new gates",
+  },
+  {
+    iata: "MCO", field: "projectYear", value: 2026, asOf: "2026-07",
+    sourceUrl: "https://flymco.com/media/press-releases/item/orlando-international-airport-opens-new-wing-at-terminal-c-as-virgin-atlantic-moves-operations/", quality: "primary", verified: true,
+    note: "a new wing of Terminal C with more gates opened (release of 1 Jul 2026); Terminal C itself opened in 2022 with 15 gates (https://web.goaa.aero/airport-business/mcohistory/)",
+  },
+  {
+    iata: "IAD", field: "projectYear", value: 2026, asOf: "2026-11",
+    sourceUrl: "https://www.mwaa.com/news/dulles-international-unveils-concourse-e", quality: "primary", verified: true,
+    note: "Concourse E with 14 new gates began hosting flights on 10 Nov 2026",
+  },
+  {
+    iata: "ORF", field: "projectYear", value: 2026, asOf: "2026-04",
+    sourceUrl: "https://www.flyorf.com/wp-content/uploads/2026/04/04.17.2026-ORF-opens-three-new-gates-at-Concourse-A.docx-002.pdf", quality: "primary", verified: true,
+    note: "a three-gate expansion of Concourse A opened (release of 17 Apr 2026)",
+  },
+  {
+    // Not verified: the airport's page could not be read as plain text here, and its opening date is the page's date stamp, not a sentence. Shown as "reported", factor 1.
+    iata: "BNA", field: "projectYear", value: 2025, asOf: "2025-07",
+    sourceUrl: "https://flynashville.com/news/concourse-d-extension-opens-to-passengers", quality: "primary", verified: false,
+    note: "Concourse D extension with five new gates, reported open in July 2025",
   },
   {
     iata: "SFO", field: "note", value: "parallel runways are only 750 ft apart (4,300 ft is needed for side-by-side arrivals in low visibility), so arrivals drop from about 45 to about 36 an hour in poor weather", asOf: "2026",
@@ -88,4 +142,20 @@ export function factsFor(rows: ContextRow[], iata: string): { facts: Facts; unve
     unverified: mine.filter((r) => r.field !== "note" && !r.verified).map((r) => r.field as keyof Facts),
     notes: mine.map(ROW_TEXT),
   };
+}
+
+/**
+ * One line for every ranking: what the hand-made list covers, so "no flag" is never read as "no such fact".
+ * Recent projects get their own count: the list knows them for a few airports only, and any other airport may have opened capacity too.
+ */
+export function seedCoverage(rows: ContextRow[] = SEED_CONTEXT): string {
+  const airports = [...new Set(rows.map((r) => r.iata))];
+  const projects = [...new Set(rows.filter((r) => r.field === "projectYear").map((r) => r.iata))];
+  const unverified = rows.filter((r) => !r.verified).length;
+  return (
+    `Caps, curfews, slot control and recent projects come from a hand-made list of ${airports.length} airports (${airports.join(", ")}); ` +
+    (unverified ? `${rows.length - unverified} of its ${rows.length} rows were` : "each row was") +
+    ` checked against its primary source, and a row marked unverified is shown as "reported" and does not change a score. ` +
+    `Recent projects are known for ${projects.length} airports (${projects.join(", ")}): an airport not on the list may still have a new terminal, a cap or a curfew.`
+  );
 }

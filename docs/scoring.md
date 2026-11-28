@@ -9,22 +9,40 @@ DESIGN.md; this file holds the detail behind them.
 `verified` field. An unverified row still produces a flag and text ("reported, not verified"), but its factor is
 **1.0**. An unchecked claim can inform the reader; it cannot move a ranking.
 
-**Today's state, plainly:** the list has eight rows on six airports, and **all eight are verified against a primary
-source** (each row was read at its `sourceUrl` on 28 Nov 2026):
+**Today's state, plainly:** the list has 18 rows on 15 airports, and **17 are verified against a primary source** (each
+was read at its `sourceUrl` on 28 Nov 2026). The one unverified row (BNA) is shown as "reported" and moves nothing:
 
 | Airport | Fact | Value | Primary source |
 |---|---|---|---|
 | SNA | passenger cap | 11,369,865 total passengers in 2025 against the 12.2M cap in force 2026-2030 = **93.2%**, so `cap_near` | John Wayne Airport, key provisions of the Settlement Agreement; December 2025 statistics (https://www.ocair.com/news/2026/01/22/statistics-december-2025) |
 | SNA | curfew | commercial departures prohibited 22:00-07:00, commercial arrivals 23:00-07:00; on Sundays both until 08:00 | John Wayne Airport, access and noise |
 | BOS | recent project | Terminal E, four new gates, completed summer 2023 | Massport newsroom |
+| LGA | recent project | new Terminal C opened June 2022, "completed in 2024" (year only) | Port Authority of NY and NJ, press release, 21 Oct 2025 |
+| SLC | recent project | final section of Concourse B-east (seven gates) opened 27 Oct 2026 | Salt Lake City Dept of Airports, press release, 24 Oct 2026 |
+| MCI | recent project | new single terminal, 40 gates, opened 28 Feb 2023 | Kansas City Aviation Dept, news release |
+| PIT | recent project | new landside terminal opened 18 Nov 2025 | Blue Sky News, the airport's own news site |
+| PDX | recent project | new main terminal started opening 14 Aug 2024 | Port of Portland newsroom |
+| DEN | recent project | Great Hall: East Security Checkpoint (17 lanes) opened 5 Aug 2025, West in Feb 2024 | Denver International Airport, press release |
+| MCO | recent project | new wing of Terminal C opened (release of 1 Jul 2026); Terminal C itself opened in 2022 | Greater Orlando Aviation Authority, press release |
+| IAD | recent project | Concourse E, 14 new gates, in service from 10 Nov 2026 | Metropolitan Washington Airports Authority, news |
+| ORF | recent project | three-gate expansion of Concourse A opened (release of 17 Apr 2026) | Norfolk Airport Authority, press release |
+| BNA | recent project, **reported** | Concourse D extension, five new gates, July 2025. Not verified: the airport's page could not be read as plain text, and the date is the page's date stamp | Nashville airport news page |
 | JFK, LGA, DCA | slot control | "The FAA uses runway slots to limit scheduled air traffic at certain capacity constrained airports", and names these three | FAA Slot Administration |
 | SFO | note (no factor) | parallel runways 750 ft apart: about 45 arrivals an hour, about 36 in low visibility | SFO, runway constraints |
 | SFO | note (no factor) | Runway 1 Right closed from 30 Mar 2026, reopening expected by 29 Sep 2026; with a new FAA arrival procedure arrivals fell from a maximum of 54 to 36 an hour (45-48 expected after) | SFO press release, 16 Sep 2026 |
 
-So seed-list facts now move five scores: SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 27, DCA 24 to 18. A test
-pins exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
-(`src/core/data/context.ts`), not in the database. The agent also says that an airport missing from the list may still
-have such a limit.
+So seed-list facts now move 13 scores: SNA 43 to 29, JFK 62 to 46, BOS 44 to 31, LGA 36 to 19, DCA 24 to 18, DEN 73 to
+51, MCO 66 to 46, IAD 64 to 45, SLC 52 to 36, ORF 66 to 47, PDX 65 to 45, PIT 56 to 39, MCI 44 to 30. A test pins
+exactly this set, and another shows that the same rows marked unverified change nothing. The facts live in code
+(`src/core/data/context.ts`), not in the database.
+
+**Recent projects: what was checked.** `recent_project` applies for 3 years after the opening year the source states
+(2023 or later, today). The rows above come from a check of the large and medium hubs at the top of the national
+ranking, each on the airport's own site. Checked with nothing found that opened since 2022: RDU, SJU, DJT, IND, BOI,
+RIC, MIA (RSW and CHS could not be read on the airport's site, so they are unknown, not clear). SEA's C Concourse
+expansion (June 2026) added lounge and dining floors and no gates, so it is not counted; DEN's checkpoints are counted
+because they are processing capacity. Every other airport is **not checked**: the ranking says in one line that recent
+projects are known for 11 airports, so a missing flag is never read as "nothing opened".
 
 **The SNA cap is the one in force now.** The cap is stepped: 11.8M through 2025, then 12.2M for 2026-2030, or 12.5M only
 if 11.21M was served in 2021-2025 and mitigation conditions are met. A forward-looking screen should use the cap that
@@ -58,15 +76,18 @@ data has no runway-capacity figure.
 
 Two contrasts to the Bangor example (DESIGN.md 4.6) show the multiplier at work:
 
-- **SFO** has a base of about 60, but arrivals are delayed 34.9% of the time with 11.0 NAS minutes per arrival
-  (large-hub median 3.0). `airside_delay` applies (x0.70), the score is **42**, and the verdict is "airside, not
-  terminal". Demand is real; the terminal is not what limits it. A caveat travels with it: six of the 12 months fall in
-  the 2026 runway closure. In the other six (Oct 2025 - Mar 2026) arrivals were late 24.64% of the time with 7.14 NAS
-  minutes. The NAS test (6.0) is still met; the rate test (25%) fails by 0.36 points, so the flag would flip on a very
-  thin margin. The tools state both figures; the score still uses the full window. Read the comparison with care: the
-  six outside months are all winter and all before the closure, the data starts in Oct 2025 so there is no same-season
-  baseline, and the event is not fully temporary, since SFO expects 45-48 arrivals an hour after reopening against 54
-  before.
+- **ORD** has a base of about 72, but 27.4% of arrivals are late with 8.1 NAS minutes per arrival (large-hub median
+  3.0). `airside_delay` applies (x0.70), the score is **50**, and the verdict is "airside, not terminal". Demand is
+  real; the terminal is not what limits it.
+- **SFO** shows the temporary-event rule. Over the 12 months arrivals are late 34.9% of the time with 11.0 NAS minutes,
+  so the airside test passes. But six of those months fall in the 2026 runway closure. In the other six (Oct 2025 - Mar
+  2026) arrivals were late 24.64% of the time with 7.14 NAS minutes: the NAS test (6.0) is still met, the rate test
+  (25%) fails by 0.36 points. The rule: a flag must describe a lasting condition, so when the test passes only with a
+  known temporary event in the window, the flag is listed as `airside_event` and its factor is 1. SFO scores **60**
+  ("Watchlist"); the full window alone would give 42 ("airside"). Read it with care, which is why the flag stays
+  visible: the margin is thin, the six outside months are all winter and all before the closure, the data starts in
+  Oct 2025 so there is no same-season baseline, and the event is not fully temporary, since SFO expects 45-48 arrivals
+  an hour after reopening against 54 before. At a 20% rate threshold the flag applies again (DESIGN.md 4.8).
 - **SNA** has a base of about 50. Its 2025 traffic is 93.2% of the legal passenger cap in force for 2026-2030
   (`cap_near`, x0.75), it has a night curfew (x0.90) and a 5,700 ft runway (`short_runway`, x0.85). All three are live:
   0.75 x 0.90 x 0.85 = 0.574, the score is **29**, and the verdict is "Constrained by law (cap, curfew or slots): not a
@@ -115,25 +136,35 @@ The table is in DESIGN.md 4.8 (`npm run sensitivity`, `scripts/sensitivity.ts`).
 `data/serving.sqlite` and fails if the table there differs, and another pins the base set to `WEIGHTS` in `config.ts`.
 
 What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top
-two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 1.00. In New England,
-where hub classes are mixed, removing the size prior still leaves tau at 0.93, so the prior is not what drives the order
+two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.73 and 1.00. In New England,
+where hub classes are mixed, removing the size prior still leaves tau at 0.91, so the prior is not what drives the order
 there. (Inside one hub class the prior is a constant, so the small and medium results say almost nothing about it. The
-medium-hub 0.99 is SNA: its 0.574 multiplier scales the constant as well, so without the prior it moves past three close
-neighbours, ANC, DAL and SJC.)
+medium-hub 0.98 comes from the airports with a multiplier under 1: the multiplier scales the constant as well, so
+without the prior they change places with close neighbours.)
 
 What moves: places 3 to 5 in New England. Which of MVY, BDL, BTV, HVN, ORH or PVD takes them depends on the weights, and
 places 3 to 8 sit within about 5 points of each other. Among small hubs TYS leads when pressure or scale is weighted up,
 GRR under equal weights, and ILM otherwise. So read the top of a list as a tier, not a strict order; the 30/30 emphasis
 on growth and pressure is a stated thesis, not a fitted value.
 
+**Cut-offs.** The second table in 4.8 moves one cut-off at a time (`CUTOFF_SETS` in the script, each read from
+`config.ts`): the x0.70 flags and the x0.75 flags by a fifth either way, the two airside thresholds by a fifth, the
+verdict limits by 5 points. "Top 10" is the 65 large and medium hubs ranked together, the classes the flags act on.
+The New England top 3 never changes. The top 10 loses one member in two cases: at 4.8 NAS minutes DJT turns airside
+(SEA enters), and at 30% late ORD is no longer airside and enters (JAX leaves). The verdict limits change labels only:
+at 70 / 55 five of the top 10 (RSW, IND, BOI, RIC, MIA) read "Watchlist", and at 60 / 45 JAX reads "Strong candidate".
+At x0.84 nine flagged hubs leave "Capacity just added" or "airside"; at x0.90 JFK is no longer "constrained by law".
+
 ## Why Bangor beats Boston
 
 Scores are percentiles within the FAA hub class, so BGR (a non-hub) is one of the top-scoring non-hubs in the country
-(third of the 254 non-hubs that have a score; 258 are in the class and four lack the data to be ranked) and BOS (a large
-hub) is compared only with other large hubs. BOS is held back by airside delay: its base is 63.5, but `airside_delay`
+(`classRank` 2 of the 254 non-hubs that have a score: only TVC, at 84, scores higher; 258 are in the class and four lack
+the data to be ranked) and BOS (a large hub, `classRank` 27 of 30) is compared only with other large hubs. BOS is held back by airside delay: its base is 63.5, but `airside_delay`
 (x0.70) and the Terminal E gates opened in 2023 (`recent_project`, x0.70) take the score to 31 and the verdict to
 "airside, not terminal". Even without the multiplier BGR (base 81.4) would lead. This is not a claim that Bangor is the
-bigger prize. The agent groups results by hub class and shows added boardings to 2035, so ticket size stays the
-investor's choice. For a fund that only does large tickets I would filter to large and medium hubs and rank only those.
+bigger prize, and the tool result carries that as data: `classRank` and `classSize` on every row, `topByClass` (the
+best three terminal candidates of each hub class) when classes are mixed, and `prizeNote`, which for New England reads
+"BGR leads on score (81); its absolute prize is smaller: +103,055 boardings by 2035 vs BOS +5,612,088, the largest in
+this list". Ticket size stays the investor's choice. For a fund that only does large tickets I would filter to large and medium hubs and rank only those.
 The tool already supports this as `minHub: "M"` (a floor, so it keeps L and M); I would also make added boardings the
 default sort, since a class-relative percentile says where demand is outgrowing a building, not how much money it is.

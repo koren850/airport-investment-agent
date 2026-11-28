@@ -275,7 +275,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.sensitivity.map((s) => s.sharePct)).toEqual([14.3, 10.1, 2.8]);
   });
 
-  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly five airports", async () => {
+  it("PIN: no seed row with verified:false changes any score; the verified rows change exactly thirteen airports", async () => {
     const scores = (rs: ReturnType<typeof rankAirports>) =>
       Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
     const without = scores(rankAirports(await loadMetrics(data, [])));
@@ -289,19 +289,81 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     );
     expect(asReported).toEqual(without);
 
-    expect(SEED_CONTEXT.every((r) => r.verified && r.quality === "primary" && r.sourceUrl.split("/").length > 4)).toBe(true); // a page, not a home page
+    expect(SEED_CONTEXT.every((r) => r.quality === "primary" && r.sourceUrl.split("/").length > 4)).toBe(true); // a page, not a home page
+    expect(SEED_CONTEXT.filter((r) => !r.verified).map((r) => r.iata)).toEqual(["BNA"]); // reported only: its page could not be read as text
     const live = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT)));
     const changed = Object.keys(live)
       .filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c]))
       .sort();
-    expect(changed).toEqual(["BOS", "DCA", "JFK", "LGA", "SNA"]);
-    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([
-      [44, 31],
-      [24, 18],
-      [62, 46],
-      [36, 27],
-      [43, 29],
+    expect(changed).toEqual(["BOS", "DCA", "DEN", "IAD", "JFK", "LGA", "MCI", "MCO", "ORF", "PDX", "PIT", "SLC", "SNA"]);
+    expect(Object.fromEntries(changed.map((c) => [c, [without[c]![0], live[c]![0]]]))).toEqual({
+      BOS: [44, 31],
+      DCA: [24, 18],
+      DEN: [73, 51],
+      IAD: [64, 45],
+      JFK: [62, 46],
+      LGA: [36, 19],
+      MCI: [44, 30],
+      MCO: [66, 46],
+      ORF: [66, 47],
+      PDX: [65, 45],
+      PIT: [56, 39],
+      SLC: [52, 36],
+      SNA: [43, 29],
+    });
+  });
+
+  it("score_airports: classRank is national inside the hub class; mixed classes get topByClass and a prizeNote", async () => {
+    type Row = { iata: string; hub: string; score: number; classRank: number; classSize: number; addedBoardingsTo2035: number };
+    type Top = { hub: string; hubName: string; top: { iata: string; score: number; classRank: number; addedBoardingsTo2035: number }[] };
+    const o = (await run(scoreAirports, { region: "new-england" })) as unknown as {
+      rows: Row[];
+      topByClass: Top[];
+      prizeNote: string;
+      full: { rows: Row[]; topByClass: Top[]; prizeNote: string };
+      assumptions: string[];
+    };
+    const row = (c: string) => o.rows.find((r) => r.iata === c)!;
+    expect([row("BGR").classRank, row("BGR").classSize]).toEqual([2, 254]); // national place among non-hubs, not the place in New England
+    expect([row("PWM").classRank, row("PWM").classSize]).toEqual([5, 79]);
+    expect([row("BOS").classRank, row("BOS").classSize]).toEqual([27, 30]);
+    expect(o.rows.every((r) => typeof r.addedBoardingsTo2035 === "number")).toBe(true);
+    expect(o.topByClass.map((t) => [t.hub, t.hubName, t.top.map((r) => r.iata)])).toEqual([
+      ["L", "large", []], // BOS is airside: not a terminal opportunity
+      ["M", "medium", ["BDL"]],
+      ["S", "small", ["PWM", "BTV", "HVN"]],
+      ["N", "non-hub", ["BGR", "MVY", "ORH"]],
     ]);
+    expect(o.prizeNote).toBe(
+      "BGR leads on score (81); its absolute prize is smaller: +103,055 boardings by 2035 vs BOS +5,612,088, the largest in this list " +
+        "(BOS: score 31, Airfield-constrained: capacity play is airside, not terminal). A score ranks an airport inside its hub class; it does not measure size.",
+    );
+    expect([o.full.topByClass, o.full.prizeNote]).toEqual([o.topByClass, o.prizeNote]);
+    expect(o.full.rows.find((r) => r.iata === "BGR")).toMatchObject({ classRank: 2, classSize: 254 });
+    // the note's numbers are tool data, so an answer may repeat them
+    expect(
+      checkAnswer(
+        "BGR leads on score; the absolute prize is small (+103,055 vs BOS +5.6M).",
+        collectNumbers(dataOnly({ rows: o.rows, prizeNote: o.prizeNote })),
+      ).unverified,
+    ).toEqual([]);
+
+    // one hub class: no per-class list; the leader also has the largest gain
+    const large = (await run(scoreAirports, { airports: ["MIA", "SEA"] })) as unknown as { topByClass?: Top[]; prizeNote: string };
+    expect(large.topByClass).toBeUndefined();
+    expect(large.prizeNote).toMatch(
+      /^MIA leads on score \(65\); its absolute prize is smaller: \+6,425,876 boardings by 2035 vs SEA \+6,705,129/,
+    );
+    const one = (await run(scoreAirports, { airports: ["BGR"] })) as unknown as { prizeNote?: string };
+    expect(one.prizeNote).toBeUndefined();
+  });
+
+  it("score_airports says how far the hand-made list reaches: recent projects are known for a counted set of airports", async () => {
+    const o = await run(scoreAirports, { region: "new-england" });
+    const line = o.assumptions.find((a) => a.includes("hand-made list"))!;
+    expect(line).toContain("a hand-made list of 15 airports");
+    expect(line).toContain("17 of its 18 rows were checked against its primary source");
+    expect(line).toContain("Recent projects are known for 11 airports (BOS, LGA, SLC, MCI, PIT, PDX, DEN, MCO, IAD, ORF, BNA)");
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {

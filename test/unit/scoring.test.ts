@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { percentile, scoreAirport, toPercentiles, type AirportMetrics, type RawMetrics } from "../../src/core/scoring/score.js";
+import { CUTOFFS } from "../../src/core/scoring/config.js";
+import {
+  classRanks,
+  percentile,
+  rankAirports,
+  scoreAirport,
+  toPercentiles,
+  type AirportMetrics,
+  type RawMetrics,
+} from "../../src/core/scoring/score.js";
 
 // Five small hubs. Every "higher is better" input is 1..5, carrier share 0.5..0.1, boardings 100k..500k.
 // So A is worst everywhere and E is best.
@@ -121,5 +130,55 @@ describe("constraints and verdict text (C5, C6)", () => {
     expect(scoreAirport({ ...C, hub: "L", nasPerArr: 6.0, arrDelayPct: 0.25 }).flags).toContain("airside_delay");
     expect(scoreAirport(sfo(5.9)).flags).not.toContain("airside_delay");
     expect(scoreAirport(sfo(11, "S")).flags).not.toContain("airside_delay");
+  });
+  it("T20 temporary event: the airside test must also hold outside it, or the flag is shown as airside_event with factor 1", () => {
+    const sfo = (outside: Partial<AirportMetrics>): AirportMetrics => ({ ...C, hub: "L", nasPerArr: 11, arrDelayPct: 0.349, ...outside });
+    // SFO: 24.64% late outside the closure, under 25%
+    expect(scoreAirport(sfo({ nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.2464 }))).toMatchObject({
+      flags: ["airside_event"],
+      multiplier: 1,
+      opportunityType: "terminal",
+    });
+    // still met outside the event: the flag applies as usual
+    expect(scoreAirport(sfo({ nasPerArrOutsideEvent: 7.14, arrDelayPctOutsideEvent: 0.26 }))).toMatchObject({
+      flags: ["airside_delay"],
+      multiplier: 0.7,
+      rule: "airside",
+    });
+    // no delay problem in the full window: an event changes nothing
+    expect(scoreAirport({ ...sfo({ nasPerArrOutsideEvent: 1, arrDelayPctOutsideEvent: 0.1 }), nasPerArr: 2 }).flags).toEqual([]);
+  });
+  it("T21 carrier concentration is a flag only: the share is already in the base (carrier mix), so the multiplier stays 1", () => {
+    const r = scoreAirport({ ...C, topShare: 0.7 });
+    expect([r.flags, r.multiplier, r.score]).toEqual([["carrier_concentration"], 1, scoreAirport(C).score]);
+  });
+  it("T22 cut-offs are a parameter: another multiplier or verdict limit changes the result, the default does not", () => {
+    const sfo: AirportMetrics = { ...C, hub: "L", nasPerArr: 11, arrDelayPct: 0.349 };
+    expect(scoreAirport(sfo, undefined, undefined, CUTOFFS)).toEqual(scoreAirport(sfo));
+    expect(scoreAirport(sfo, undefined, undefined, { ...CUTOFFS, x: { ...CUTOFFS.x, airside_delay: 0.84 } }).multiplier).toBe(0.84);
+    expect(scoreAirport(sfo, undefined, undefined, { ...CUTOFFS, airside: { ...CUTOFFS.airside, nasMinPerArrival: 12 } }).flags).toEqual(
+      [],
+    );
+    const strict = { ...CUTOFFS, verdict: { ...CUTOFFS.verdict, watch: 99 } };
+    expect(scoreAirport(C, undefined, undefined, strict).verdict).toBe("Low priority");
+  });
+  it("T23 classRanks: place inside the hub class, equal scores share a place, unscored airports have none", () => {
+    const res = rankAirports([
+      A,
+      C,
+      E,
+      { ...C, iata: "C2" },
+      { ...E, iata: "L1", hub: "L" },
+      { ...without(C, "cagr19", "cagr2y", "tafCagr", "loadFactor", "upgauge", "peakRatio"), iata: "X" },
+    ]);
+    const r = classRanks(res);
+    expect(r.get("E")).toEqual({ classRank: 1, classSize: 4 });
+    expect([r.get("C"), r.get("C2")]).toEqual([
+      { classRank: 2, classSize: 4 },
+      { classRank: 2, classSize: 4 },
+    ]);
+    expect(r.get("A")).toEqual({ classRank: 4, classSize: 4 });
+    expect(r.get("L1")).toEqual({ classRank: 1, classSize: 1 });
+    expect(r.has("X")).toBe(false);
   });
 });

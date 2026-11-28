@@ -1,6 +1,6 @@
 // Regression pins on the real serving DB (G2, G3, G4, G11, G12). The numbers G3, G4, G11, G12 come from the first
 // prototype of the score: they pin today's behaviour, they are not independent hand checks (only test/golden.ts rows are).
-// Every live seed row is verified (context.ts). The `asReported` fixture marks them all unverified, to show what the flags alone do.
+// The `asReported` fixture marks every seed row unverified, to show what the flags alone do.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -78,8 +78,9 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
 
   it("slot control: JFK, LGA and DCA are flagged (x0.75); the schedule-reviewed airports ORD, LAX, EWR and SFO are not", () => {
     expect(scoreAirport(get(live, "JFK"))).toMatchObject({ score: 46, multiplier: 0.75, flags: ["slot_controlled"], rule: "law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" });
-    // airside and slots together: the airside rule comes first
-    expect(scoreAirport(get(live, "LGA"))).toMatchObject({ score: 27, opportunityType: "airside", flags: ["slot_controlled", "airside_delay"] });
+    // airside and slots together: the airside rule comes first. LGA also has a recent project (Terminal C completed 2024): 0.75 x 0.7 x 0.7
+    expect(scoreAirport(get(live, "LGA"))).toMatchObject({ score: 19, opportunityType: "airside", flags: ["slot_controlled", "airside_delay", "recent_project"] });
+    expect(scoreAirport(get(asReported, "LGA"))).toMatchObject({ score: 36, reported: ["slot_controlled", "recent_project"] });
     expect(scoreAirport(get(live, "DCA"))).toMatchObject({ score: 18, opportunityType: "airside", flags: ["slot_controlled", "airside_delay"] });
     for (const c of ["ORD", "LAX", "EWR", "SFO"]) expect(scoreAirport(get(live, c)).flags, c).not.toContain("slot_controlled");
   });
@@ -89,6 +90,22 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(e).toMatchObject({ eventMonths: "Apr 2026 - Sep 2026", arrDelayPctFullWindow: 34.86, arrDelayPctOutsideEvent: 24.64, nasMinPerArrivalFullWindow: 11.04, nasMinPerArrivalOutsideEvent: 7.14, monthsOutsideEvent: 6, airsideThresholdsMetOutsideEvent: false });
     expect(e.note).toContain("34.86% over the full window, 24.64% in the 6 months outside the event");
     expect((await unmetDemand(data, live, "LAX"))!.delay.temporaryEvent).toBeUndefined();
+  });
+
+  it("SFO: the airside test fails outside the runway closure, so the flag is shown (airside_event) and not applied: 60, not 42", async () => {
+    expect(scoreAirport(get(live, "SFO"))).toMatchObject({ score: 60, multiplier: 1, flags: ["airside_event"], opportunityType: "terminal", verdict: "Watchlist" });
+    const noEvent = await loadMetrics(data, SEED_CONTEXT, []); // the same data read as if no event were known
+    expect(scoreAirport(get(noEvent, "SFO"))).toMatchObject({ score: 42, flags: ["airside_delay"], opportunityType: "airside" });
+    // only the airport with an event carries the outside-event figures
+    expect(live.filter((r) => r.arrDelayPctOutsideEvent !== undefined).map((r) => r.iata)).toEqual(["SFO"]);
+    expect(get(live, "SFO").arrDelayPctOutsideEvent).toBeCloseTo(0.2464, 4);
+    expect(get(live, "SFO").nasPerArrOutsideEvent).toBeCloseTo(7.14, 2);
+  });
+
+  it("recent projects: a terminal opened in the last 3 years reads 'Capacity just added' (DEN 73 to 51); a reported one (BNA) changes nothing", () => {
+    expect(scoreAirport(get(live, "DEN"))).toMatchObject({ score: 51, multiplier: 0.7, flags: ["recent_project"], rule: "recent_project", verdict: "Capacity just added" });
+    expect(scoreAirport(get(asReported, "DEN"))).toMatchObject({ score: 73, verdict: "Strong candidate", reported: ["recent_project"] });
+    expect(scoreAirport(get(live, "BNA"))).toMatchObject({ score: 63, multiplier: 1, flags: ["recent_project"], reported: ["recent_project"] });
   });
 
   it("small base: a tiny airport keeps a score but loses growth inputs, so confidence is below 1", () => {

@@ -31,10 +31,17 @@ export const FLAGS = {
   cap_near: { x: 0.75, law: true, reason: "traffic is at 85-95% of its legal cap" },
   slot_controlled: { x: 0.75, law: true, reason: "flights are slot controlled" },
   airside_delay: { x: 0.7, law: false, reason: "arrival delays point to the airfield, not the terminal (last 12 months)" },
+  // A flag must describe a lasting condition: when the airside test passes only with the months of a known temporary event, it is shown, not applied.
+  airside_event: { x: 1, law: false, reason: "arrival delays pass the airside test only with a temporary event in the window (flag only)" },
   recent_project: { x: 0.7, law: false, reason: "capacity was just added" },
   short_runway: { x: 0.85, law: false, reason: "longest runway is under 6,000 ft" },
   curfew: { x: 0.9, law: true, reason: "night curfew" },
-  carrier_concentration: { x: 0.9, law: false, reason: "one airline has more than 60% of seats" },
+  // Factor 1: the top-airline share is already 15% of the base (carrier mix, inverted), so a multiplier would count it twice.
+  carrier_concentration: {
+    x: 1,
+    law: false,
+    reason: "one airline has more than 60% of seats (flag only: already in the carrier mix part)",
+  },
   seasonal: { x: 0.9, law: false, reason: "peak month is 2x an average month" },
   cargo_hub: { x: 1, law: false, reason: "cargo is more than 40% of departures (flag only)" },
   small_base: { x: 1, law: false, reason: "under 50,000 boardings (flag only)" },
@@ -50,11 +57,24 @@ export const CARRIER_SHARE = 0.6;
 export const SEASONAL_FACTOR = 2.0;
 export const CARGO_SHARE = 0.4;
 
+/** Every cut-off the scorer reads, as one value, so the sensitivity script can vary them (scripts/sensitivity.ts). */
+export interface Cutoffs {
+  x: Record<Flag, number>; // multiplier per flag
+  airside: typeof AIRSIDE;
+  verdict: typeof VERDICT;
+}
+
 // Delay rates closer than this many percentage points are a tie (judgement): LAX 20.99% vs SNA 21.01% is not a difference.
 export const DELAY_TIE_POINTS = 0.5;
 
 // C6 verdict
 export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMinMultiplier: 0.85, minConfidence: 0.5 };
+
+export const CUTOFFS: Cutoffs = {
+  x: Object.fromEntries(Object.entries(FLAGS).map(([id, f]) => [id, f.x])) as Record<Flag, number>,
+  airside: AIRSIDE,
+  verdict: VERDICT,
+};
 
 // Fixed defaults of the tools (the model cannot forget them)
 export const LONG_HAUL_MI = 2500;

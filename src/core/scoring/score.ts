@@ -1,8 +1,8 @@
 import {
-  AIRSIDE,
   CAP,
   CARGO_SHARE,
   CARRIER_SHARE,
+  CUTOFFS,
   FLAGS,
   INVERTED,
   MIN_PEERS,
@@ -13,10 +13,9 @@ import {
   SHORT_RUNWAY_FT,
   SIZE_PRIOR,
   SMALL_BASE,
-  VERDICT,
   WEIGHTS,
 } from "./config.js";
-import type { Flag, Hub, Input, Part, Weights } from "./config.js";
+import type { Cutoffs, Flag, Hub, Input, Part, Weights } from "./config.js";
 
 // Pure functions, no I/O. Rule ids (C3..C6) are explained in config.ts.
 
@@ -26,6 +25,9 @@ export interface RawMetrics extends Partial<Record<Input, number>> {
   addedEnplanements?: number; // TAF FY2035 - FY2025
   arrDelayPct?: number; // fraction, 12 months
   nasPerArr?: number; // NAS delay minutes per scheduled arrival
+  // Set only for an airport with a known temporary delay event (context.ts DELAY_EVENTS): the same two figures on the months outside it.
+  arrDelayPctOutsideEvent?: number;
+  nasPerArrOutsideEvent?: number;
   maxRunwayFt?: number;
   peakMonthFactor?: number;
   cargoShare?: number;
@@ -109,15 +111,20 @@ const FACT_OF: Partial<Record<Flag, keyof Facts>> = {
 };
 
 /** C5: which constraints apply. A flag from an unverified fact is listed but has factor 1. */
-function constraints(a: AirportMetrics, now: number) {
-  const f = a.facts ?? {};
+function constraints(a: AirportMetrics, now: number, cut: Cutoffs) {
+  const airsideTest = (nas = 0, rate = 0) => nas >= cut.airside.nasMinPerArrival && rate >= cut.airside.arrDelayRate;
   const big = a.hub === "L" || a.hub === "M";
+  const airside = big && airsideTest(a.nasPerArr, a.arrDelayPct);
+  // With a known temporary event in the window, the test must also hold on the months outside it; otherwise the flag is shown, not applied.
+  const lasting = a.arrDelayPctOutsideEvent === undefined || airsideTest(a.nasPerArrOutsideEvent, a.arrDelayPctOutsideEvent);
+  const f = a.facts ?? {};
   const cap = f.capUtil ?? 0;
   const hits: Record<Flag, boolean> = {
     cap_binds: cap >= CAP.binds,
     cap_near: cap >= CAP.near && cap < CAP.binds,
     slot_controlled: f.slot === true,
-    airside_delay: big && (a.nasPerArr ?? 0) >= AIRSIDE.nasMinPerArrival && (a.arrDelayPct ?? 0) >= AIRSIDE.arrDelayRate,
+    airside_delay: airside && lasting,
+    airside_event: airside && !lasting,
     recent_project: f.projectYear !== undefined && now - f.projectYear <= RECENT_PROJECT_YEARS,
     short_runway: big && (a.maxRunwayFt ?? Infinity) < SHORT_RUNWAY_FT,
     curfew: f.curfew === true,
@@ -129,7 +136,7 @@ function constraints(a: AirportMetrics, now: number) {
   const flags = (Object.keys(hits) as Flag[]).filter((id) => hits[id]);
   const reported = flags.filter((id) => FACT_OF[id] && a.unverified?.includes(FACT_OF[id]));
   const applied = flags.filter((id) => !reported.includes(id)); // these move the score
-  return { flags, reported, applied, multiplier: applied.reduce((m, id) => m * FLAGS[id].x, 1) };
+  return { flags, reported, applied, multiplier: applied.reduce((m, id) => m * cut.x[id], 1) };
 }
 
 /** C4: weighted mean of the parts that exist plus the size prior, as a share of the weights that exist. */
@@ -145,7 +152,9 @@ function verdict(
   conf: number,
   mult: number,
   applied: Flag[],
+  cut: Cutoffs,
 ): { text: string; type: OpportunityType; rule: VerdictRule } {
+  const VERDICT = cut.verdict;
   if (conf < VERDICT.minConfidence || score === null)
     return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
   const dampened = mult < VERDICT.notTerminalBelow;
@@ -159,7 +168,7 @@ function verdict(
     if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
     return {
       text: `Not now: ${applied
-        .filter((f) => FLAGS[f].x < 1)
+        .filter((f) => cut.x[f] < 1)
         .map((f) => FLAGS[f].reason)
         .join("; ")}`,
       type: "terminal",
@@ -174,7 +183,7 @@ function verdict(
 }
 
 /** Score one airport from its stored percentiles. No peers argument: percentiles were fixed at build time. */
-export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_YEAR): ScoreResult {
+export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_YEAR, cut: Cutoffs = CUTOFFS): ScoreResult {
   // confidence divides by the part weights: with none above 0 it would be NaN, so the default weights stand in
   if (!parts.some((p) => w[p] > 0)) w = WEIGHTS;
   const subs = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k]))])) as ScoreResult["subs"];
@@ -182,15 +191,15 @@ export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_
   const seen = (p: Part) => PARTS[p].filter((k) => isNum(a.pct[k])).length / PARTS[p].length;
   const confidence = parts.reduce((s, p) => s + w[p] * seen(p), 0) / parts.reduce((s, p) => s + w[p], 0);
   const base = blend(subs, a.hub, w);
-  const c = constraints(a, now);
-  const ok = confidence >= VERDICT.minConfidence;
+  const c = constraints(a, now, cut);
+  const ok = confidence >= cut.verdict.minConfidence;
   const score = ok ? Math.round(base * c.multiplier) : null;
   // C4 range: fill every missing input with a weak (25) or strong (75) percentile
   const filled = (fill: number) => {
     const s = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k] ?? fill))])) as ScoreResult["subs"];
     return Math.round(blend(s, a.hub, w) * c.multiplier);
   };
-  const v = verdict(score, confidence, c.multiplier, c.applied);
+  const v = verdict(score, confidence, c.multiplier, c.applied, cut);
   return {
     iata: a.iata,
     hub: a.hub,
@@ -228,11 +237,31 @@ export const normaliseWeights = (w: Partial<Weights>): Weights => {
 };
 
 /** Score a set of airports and sort. Ties: more added boardings first, then IATA. Missing numbers last. */
-export function rankAirports(rows: AirportMetrics[], w: Weights = WEIGHTS, now = NOW_YEAR, sortBy: Sort = "score"): ScoreResult[] {
+export function rankAirports(
+  rows: AirportMetrics[],
+  w: Weights = WEIGHTS,
+  now = NOW_YEAR,
+  sortBy: Sort = "score",
+  cut: Cutoffs = CUTOFFS,
+): ScoreResult[] {
   const key = (r: ScoreResult) => (sortBy === "score" ? r.score : sortBy === "enplanements" ? r.enpl : r.addedEnplanements) ?? -Infinity;
   return rows
-    .map((a) => scoreAirport(a, w, now))
+    .map((a) => scoreAirport(a, w, now, cut))
     .sort(
       (a, b) => key(b) - key(a) || (b.addedEnplanements ?? -Infinity) - (a.addedEnplanements ?? -Infinity) || a.iata.localeCompare(b.iata),
     );
+}
+
+/**
+ * Place of each scored airport inside its hub class: 1 + the number of same-class airports with a higher score, so equal scores share a place.
+ * `classSize` counts the airports of the class that have a score. Pass a national ranking: scores are percentiles within the class, nationally.
+ */
+export function classRanks(results: ScoreResult[]): Map<string, { classRank: number; classSize: number }> {
+  const out = new Map<string, { classRank: number; classSize: number }>();
+  const scored = results.filter((r) => r.score !== null);
+  for (const r of scored) {
+    const peers = scored.filter((p) => p.hub === r.hub);
+    out.set(r.iata, { classRank: 1 + peers.filter((p) => (p.score as number) > (r.score as number)).length, classSize: peers.length });
+  }
+  return out;
 }

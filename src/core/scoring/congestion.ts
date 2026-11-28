@@ -109,7 +109,7 @@ export async function eventCaveat(
     note:
       `The ${all.months}-month window contains a temporary event (${eventMonths}): ${e.what}. Arrivals 15+ minutes late: ${all.pct}% over the full window, ` +
       `${outside.pct}% in the ${outside.months} months outside the event. The full-window delay figures are inflated by it, so do not read them as the airport's permanent state. ` +
-      `The months outside the event are a different season, so they are not a like-for-like baseline. On them the airside_delay thresholds are ${met ? "still met" : "not met"}; the score uses the full window.`,
+      `The months outside the event are a different season, so they are not a like-for-like baseline. On them the airside_delay thresholds are ${met ? "still met, so the airside flag applies to the score" : "not met, so the score lists the flag as airside_event and does not apply it"}.`,
   };
 }
 

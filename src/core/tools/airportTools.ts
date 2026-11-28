@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineTool, toMonth, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
-import { SEED_CONTEXT } from "../data/context.js";
+import { seedCoverage } from "../data/context.js";
 import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
 import { REGIONS, statesOf } from "../data/regions.js";
@@ -8,7 +8,7 @@ import type { DataStore } from "../data/store.js";
 import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
-import { normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
+import { classRanks, normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
@@ -45,12 +45,10 @@ function round(x: unknown): unknown {
 const RANKING = [
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.",
+  "classRank is the airport's place inside its hub class nationally under these weights (equal scores share a place), out of classSize airports with a score. Scores of different hub classes are not one scale: compare inside a class (topByClass), and use added boardings for size.",
   "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.",
 ];
-const SEED_AIRPORTS = [...new Set(SEED_CONTEXT.map((r) => r.iata))];
-const seedLine = () =>
-  `Caps, curfews, slot control and recent projects come from a hand-made list of ${SEED_AIRPORTS.length} airports (${SEED_AIRPORTS.join(", ")}), each checked against its primary source; ` +
-  `a row marked unverified is shown as "reported" and does not change a score. An airport not on the list may still have such a limit.`;
+const seedLine = () => seedCoverage();
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
@@ -104,6 +102,8 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
   topShare: m.topShare,
   arrDelayPct: m.arrDelayPct,
   nasPerArr: m.nasPerArr,
+  arrDelayPctOutsideEvent: m.arrDelayPctOutsideEvent,
+  nasPerArrOutsideEvent: m.nasPerArrOutsideEvent,
   maxRunwayFt: m.maxRunwayFt,
   peakMonthFactor: m.peakMonthFactor,
   cargoShare: m.cargoShare,
@@ -123,6 +123,47 @@ const weightsInput = z
 const TOP_PER_CLASS = 5; // nationwide: rows per hub class sent to the model
 const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to the model
 const NATIONAL_ROWS = 15; // nationwide, not sorted by score: the first rows in that order
+const TOP_LIST = 3; // topByClass: terminal opportunities listed per hub class
+
+interface Pick {
+  iata: string;
+  hub: string;
+  score: number | null;
+  verdict: string;
+  type: string;
+  classRank?: number;
+  addedBoardingsTo2035?: number;
+}
+const byScore = <R extends Pick>(rows: R[]) => [...rows].filter((r) => r.score !== null).sort((a, b) => b.score! - a.score!); // stable: ties keep their order
+const terminal = (r: Pick) => r.type === "terminal";
+
+/** When the result mixes hub classes: the best terminal opportunities of each class, since a score only compares inside a class. */
+function topByClass(rows: Pick[]) {
+  const hubs = [...new Set(rows.map((r) => r.hub))].sort((a, b) => hubRank(a) - hubRank(b));
+  if (hubs.length < 2) return undefined;
+  return hubs.map((hub) => ({
+    hub,
+    hubName: HUB_NAMES[hubRank(hub)],
+    top: byScore(rows.filter((r) => r.hub === hub && terminal(r)))
+      .slice(0, TOP_LIST)
+      .map(({ iata, score, verdict, classRank, addedBoardingsTo2035 }) => ({ iata, score, verdict, classRank, addedBoardingsTo2035 })),
+  }));
+}
+
+/** One sentence on size: the score leader's forecast gain next to the largest gain in the list. A score is not a size. */
+function prizeNote(rows: Pick[]): string | undefined {
+  const leader = byScore(rows.filter(terminal))[0];
+  const withGain = rows.filter((r) => r.addedBoardingsTo2035 !== undefined);
+  if (!leader || leader.addedBoardingsTo2035 === undefined || withGain.length < 2) return undefined;
+  const biggest = withGain.reduce((a, b) => (b.addedBoardingsTo2035! > a.addedBoardingsTo2035! ? b : a));
+  const n = (r: Pick) => `+${r.addedBoardingsTo2035!.toLocaleString("en-US")}`;
+  if (biggest.iata === leader.iata)
+    return `${leader.iata} leads on score (${leader.score}) and also has the largest forecast gain in this list: ${n(leader)} boardings by 2035.`;
+  return (
+    `${leader.iata} leads on score (${leader.score}); its absolute prize is smaller: ${n(leader)} boardings by 2035 vs ${biggest.iata} ${n(biggest)}, the largest in this list ` +
+    `(${biggest.iata}: ${biggest.score === null ? "not ranked" : `score ${biggest.score}`}, ${biggest.verdict}). A score ranks an airport inside its hub class; it does not measure size.`
+  );
+}
 
 /**
  * Rows for the model. A filter (region, state, airports) sends the first 30 rows, grouped by hub class.
@@ -149,6 +190,7 @@ export const scoreAirports = defineTool({
   name: "score_airports",
   description:
     "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights applied, in whole percents). " +
+    "A score compares an airport with its own hub class only: each row has classRank of classSize (national place in the class), topByClass lists the best of each class when classes are mixed, and prizeNote sets the leader's added boardings next to the largest in the list. " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
     "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
   schema: z
@@ -192,11 +234,13 @@ export const scoreAirports = defineTool({
 
     const w = normaliseWeights(weights ?? {});
     const byIata = new Map(subset.map((s) => [s.iata, s]));
+    const inClass = classRanks(rankAirports(all, w)); // the place inside the hub class is national, whatever the filter
     const ranked = rankAirports(subset, w, NOW_YEAR, sortBy).map((r) => ({ ...r, name: byIata.get(r.iata)?.name }));
     const line = (r: (typeof ranked)[number]) => ({
       iata: r.iata,
       name: r.name,
       hub: r.hub,
+      ...inClass.get(r.iata), // classRank, classSize (absent when the airport has no score)
       score: r.score,
       range: r.low === undefined ? null : `${r.low}-${r.high}`,
       confidence: round2(r.confidence),
@@ -217,6 +261,8 @@ export const scoreAirports = defineTool({
     const full = {
       rows: ranked.map((r, i) => detail(r, lines[i]!)),
       sortBy,
+      topByClass: topByClass(lines),
+      prizeNote: prizeNote(lines),
       weights: w,
       minHub: "LMSN"[floor],
       filter: { region, state, airports: wanted },
@@ -242,6 +288,8 @@ export const scoreAirports = defineTool({
     const forModel = {
       scope: `showing ${shown.length} of ${lines.length} airports; filter: ${where}, ${classes}`,
       rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })),
+      topByClass: full.topByClass,
+      prizeNote: full.prizeNote,
       rowsShown: shown.length,
       rowsTotal: ranked.length,
       sortBy,
