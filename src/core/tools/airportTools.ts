@@ -67,17 +67,31 @@ const find = (rows: MetricsRow[], c: string) => {
 
 // ---- score_airports ---------------------------------------------------------------------------------
 const weightsInput = z.object({ growth: z.number().min(0).max(1), pressure: z.number().min(0).max(1), scale: z.number().min(0).max(1), mix: z.number().min(0).max(1), size: z.number().min(0).max(1) })
-  .partial().strict().refine((w) => (["growth", "pressure", "scale", "mix"] as const).some((k) => ({ ...WEIGHTS, ...w })[k] > 0), "at least one of growth, pressure, scale, mix must be above 0");
+  .partial().strict().refine((w) => { const merged = { ...WEIGHTS, ...w }; return (["growth", "pressure", "scale", "mix"] as const).some((k) => merged[k] > 0); }, "at least one of growth, pressure, scale, mix must be above 0");
 
 const TOP_PER_CLASS = 5; // nationwide: rows per hub class sent to the model
 const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to the model
+const NATIONAL_ROWS = 15; // nationwide, not sorted by score: the first rows in that order
 
-/** Rows for the model, grouped by hub class (L, M, S, N) and in the requested order inside a class. */
-function rowsForModel<R extends { hub: string; type: string }>(rows: R[], national: boolean): R[] {
-  const grouped = [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub)); // sort is stable
-  if (!national) return grouped.slice(0, REGIONAL_ROWS);
-  const count: Record<string, number> = {};
-  return grouped.filter((r) => (count[r.hub] = (count[r.hub] ?? 0) + 1) <= TOP_PER_CLASS || r.type !== "terminal"); // rejects are always shown
+/**
+ * Rows for the model. A filter (region, state, airports) sends the first 30 rows, grouped by hub class.
+ * Nationwide sorted by score: the top 5 of each hub class, plus every airport that is not a terminal opportunity
+ * (those do not count toward the 5). Any other sort: the first rows in that order, so "busiest" is the true top.
+ */
+function rowsForModel<R extends { hub: string; type: string }>(rows: R[], national: boolean, sortBy: string): R[] {
+  if (!national) return [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub)).slice(0, REGIONAL_ROWS); // sort is stable
+  if (sortBy !== "score") return rows.slice(0, NATIONAL_ROWS);
+  const shown: R[] = [];
+  const perClass: Record<string, number> = {};
+  for (const r of [...rows].sort((a, b) => "LMSN".indexOf(a.hub) - "LMSN".indexOf(b.hub))) {
+    if (r.type !== "terminal") {
+      shown.push(r); // rejects are always shown
+    } else if ((perClass[r.hub] ?? 0) < TOP_PER_CLASS) {
+      perClass[r.hub] = (perClass[r.hub] ?? 0) + 1;
+      shown.push(r);
+    }
+  }
+  return shown;
 }
 
 export const scoreAirports = defineTool({
@@ -85,7 +99,7 @@ export const scoreAirports = defineTool({
   description:
     "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidence, verdict, flags, added boardings to 2035). " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
-    "With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide it returns the top 5 of each hub class plus every airport that is not a terminal opportunity. sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
+    "With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size (re-normalised).",
   schema: z.object({
     region: z.string().trim().max(40).optional(),
     state: z.string().trim().length(2).optional(),
@@ -124,9 +138,9 @@ export const scoreAirports = defineTool({
       parts: round(r.subs),
     });
     const full = { rows: ranked.map(line), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
-    const shown = rowsForModel(full.rows, national);
+    const shown = rowsForModel(full.rows, national, sortBy);
     if (shown.length < full.rows.length) notes.push(national
-      ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity; the page table shows all ${full.rows.length}.`
+      ? (sortBy === "score" ? `The model view has the top ${TOP_PER_CLASS} airports of each hub class plus every airport that is not a terminal opportunity` : `The model view has the first ${shown.length} airports in this order`) + `; the page table shows all ${full.rows.length}.`
       : `The model view has the first ${shown.length} of ${full.rows.length} airports; the page table shows all.`);
     const forModel = { rows: shown, rowsTotal: ranked.length, sortBy, minHub: full.minHub, weights: round(w) };
     const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))} (re-normalised to sum 1).`] : [];

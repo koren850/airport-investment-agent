@@ -10,10 +10,10 @@ type Obj = Record<string, any>;
 
 const LINES: Record<string, (r: Obj) => string[]> = {
   lookup_airport: (r) => (r.matches ?? []).slice(0, 3).map((a: Obj) => `- ${a.iata}: ${a.name} (${a.state}), hub class ${a.hub ?? "n/a"}, ${n(a.enpl_2025)} boardings in 2025`),
-  score_airports: (r) => (r.rows ?? []).slice(0, 3).map((a: Obj) => `- ${a.iata}: score ${a.score ?? "n/a"}, ${a.verdict}`),
+  score_airports: (r) => [...(r.rows ?? [])].sort((a: Obj, b: Obj) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 3).map((a: Obj) => `- ${a.iata}: score ${a.score ?? "n/a"}, ${a.verdict}`),
   get_delay_stats: (r) => (r.airports ?? []).map((a: Obj) => `- ${a.airport}: ${n(a.dep?.del15Pct)}% of departures 15+ minutes late, ${n(a.dep?.cancelPct)}% cancelled (${a.window})`),
   get_route_mix: (r) => [`- ${r.airport}: ${n(r.sharePct)}% of departures are ${n(r.thresholdMi)}+ miles (${r.year})`],
-  get_unmet_demand_proxies: (r) => [`- ${r.airport}: load factor ${n(r.fullness?.loadFactor)}, ${r.range}`],
+  get_unmet_demand_proxies: (r) => [`- ${r.airport}: load factor ${n(r.fullness?.loadFactorPct)}%, ${r.range}`],
 };
 
 /** At most 8 plain lines, no JSON. */

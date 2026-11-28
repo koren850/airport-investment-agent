@@ -53,6 +53,24 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(rows.filter((r) => r.type !== "terminal")).toHaveLength(all.filter((r) => r.type !== "terminal").length);
   });
 
+  it("nationwide sorted by boardings: the first rows in that order, so the busiest airport is the top row", async () => {
+    const o = await run(scoreAirports, { sortBy: "enplanements" });
+    const rows = o.rows as { iata: string; boardings2025: number }[];
+    expect(rows[0]!.iata).toBe(NATIONAL_BUSIEST_CY2025.locid);
+    expect(rows.map((r) => r.boardings2025)).toEqual([...rows.map((r) => r.boardings2025)].sort((a, b) => b - a));
+  });
+
+  it("rejected airports do not use up the 5 places of their class", async () => {
+    const o = await run(scoreAirports, {});
+    const terminal = (o.rows as Row[]).filter((r) => r.type === "terminal");
+    for (const hub of "LMS") expect(terminal.filter((r) => r.hub === hub)).toHaveLength(5);
+  });
+
+  it("delay stats: the window is a readable label", async () => {
+    const o = (await run(getDelayStats, { airports: ["SFO"] })) as unknown as { airports: { window: string }[] };
+    expect(o.airports[0]!.window).toBe("Oct 2025 - Sep 2026");
+  });
+
   it("every tool refuses an argument it does not know, with a message the model can act on", () => {
     const valid: Record<string, unknown> = { lookup_airport: { query: "SFO" }, score_airports: {}, get_delay_stats: { airports: ["SFO"] }, get_route_mix: { airport: "SFO" }, get_unmet_demand_proxies: { airport: "SFO" } };
     for (const t of airportTools()) {

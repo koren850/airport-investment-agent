@@ -35,7 +35,7 @@ export async function buildSafeResponse(message: string, events: AgentEvent[], r
   try {
     return buildResponse(message, await run(), events);
   } catch (err) {
-    console.error("ask failed:", err instanceof Error ? err.message : err);
+    console.error("ask failed:", err);
     const failed: AskResult = {
       reply: fixedReply("error", detectLang(message)), provider: "none", attempts: [], steps: 0, toolCalls: [], toolResults: [],
       usage: { inputTokens: 0, outputTokens: 0 }, finish: "error", latencyMs: Date.now() - t0,

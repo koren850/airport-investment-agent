@@ -7,6 +7,10 @@ import { percentile } from "./score.js";
 export interface DirStats { flights: number; cancelPct: number; del15Pct: number; avgDelayMin: number | null; avgTaxiMin: number | null; nasMinPerFlight: number | null }
 export interface DelayStats { airport: string; window: string; months: number; dep?: DirStats; arr?: DirStats }
 
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** 202510 -> "Oct 2025" */
+const monthLabel = (yyyymm: unknown) => `${MONTH_NAMES[Number(String(yyyymm).slice(4)) - 1]} ${String(yyyymm).slice(0, 4)}`;
+
 /** 12-month delay figures per direction, from the prebuilt delay_12m table. del15 / (flights - cancelled). */
 export async function delayStats(data: DataStore, airport: string): Promise<DelayStats> {
   const rows = await data.all<Record<string, number | string | null>>(
@@ -18,7 +22,7 @@ export async function delayStats(data: DataStore, airport: string): Promise<Dela
       avgDelayMin: r.avg_delay_min as number | null, avgTaxiMin: r.avg_taxi_min as number | null, nasMinPerFlight: dir === "arr" ? (r.nas_min_per_flight as number | null) : null };
   };
   const w = rows[0];
-  return { airport, window: w ? `${w.window_from}..${w.window_to}` : "none", months: (w?.months as number) ?? 0, dep: side("dep"), arr: side("arr") };
+  return { airport, window: w ? `${monthLabel(w.window_from)} - ${monthLabel(w.window_to)}` : "none", months: (w?.months as number) ?? 0, dep: side("dep"), arr: side("arr") };
 }
 
 export interface CongestionResult {
