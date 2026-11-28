@@ -28,6 +28,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
   const peers = rows.filter((r) => r.hub === a.hub);
   const ratio = (r: MetricsRow) => (r.enpl && r.e2019 ? r.enpl / r.e2019 : undefined);
   const med = (get: (r: MetricsRow) => number | undefined) => median(some(peers.map(get)));
+  // Units: the stored load factor and arrival delay rate are fractions (0.85); the fields named ...Pct in the result are percent (85). Growth ratios stay as fractions.
   const pct = (fraction?: number) => (fraction === undefined ? undefined : fraction * 100); // loadFactor and arrDelayPct are stored as fractions
   const change = (now?: number, then?: number) => (now && then ? now / then - 1 : undefined);
 

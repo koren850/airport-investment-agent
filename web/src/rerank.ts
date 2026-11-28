@@ -36,5 +36,6 @@ export function cliLine(w: Weights, scope: Scope = {}): string {
     f.region && `--region ${f.region}`, f.state && `--state ${f.state}`, f.airports?.length && `--airports ${f.airports.join(",")}`,
     scope.minHub && `--min-hub ${scope.minHub}`, scope.sortBy && scope.sortBy !== "score" && `--sort ${scope.sortBy}`,
   ].filter(Boolean);
-  return `npm run airport -- score ${flags.join(" ")} --weights ${WEIGHT_KEYS.map((k) => `${k}=${Math.round(w[k] * 1000) / 1000}`).join(",")}`.replace("score  ", "score ");
+  const weights = `--weights ${WEIGHT_KEYS.map((k) => `${k}=${Math.round(w[k] * 1000) / 1000}`).join(",")}`;
+  return ["npm run airport -- score", ...flags, weights].join(" ");
 }
