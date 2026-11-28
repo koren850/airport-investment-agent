@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { trimHistory } from "../core/agent/history.js";
 import type { ChatTurn } from "../core/index.js";
-import { HISTORY_CHARS, HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
+import { MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
 
 // Everything a request must pass before it may cost a model call. No CORS headers anywhere: only our own page may call us.
 
@@ -15,17 +16,7 @@ const Body = z.object({
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]), // the body cap bounds the size; trimHistory cuts
 });
 
-/** Characters are counted as code points, so a cut never splits an emoji (a lone surrogate would be invalid text for the model API). */
-const cut = (s: string, n: number) => { const cp = Array.from(s); return cp.length <= n ? s : cp.slice(0, n).join(""); };
-const size = (s: string) => Array.from(s).length;
-
-/** Empty turns dropped, the last few kept, each cut to its cap, the oldest dropped until the text fits the budget; never starts with an assistant turn. */
-export function trimHistory(history: ChatTurn[]): ChatTurn[] {
-  const kept = history.filter((t) => t.content.trim() !== "").slice(-HISTORY_TURNS).map((t) => ({ role: t.role, content: cut(t.content, HISTORY_TURN_CHARS) }));
-  while (kept.reduce((n, t) => n + size(t.content), 0) > HISTORY_CHARS) kept.shift();
-  while (kept[0]?.role === "assistant") kept.shift();
-  return kept;
-}
+export { trimHistory };
 
 /** The rate-limit key: an IPv4 address as it is, an IPv6 address reduced to its /64 (one subscriber owns a whole /64). */
 export function limiterKey(ip: string): string {

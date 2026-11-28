@@ -24,3 +24,14 @@ describe("airport chat", () => {
     expect(seen[0]!.map((m) => m.role)).toEqual(["system", "user"]); // the first question has no history
   });
 });
+
+describe("airport chat limits", () => {
+  it("rejects an over-long question without asking the model", async () => {
+    const info: string[] = [];
+    let calls = 0;
+    const spy: LlmProvider = { name: "mock", model: "mock", complete: async () => { calls++; throw new Error("not called"); } };
+    await chatCommand({ providers: [spy], tools: airportTools(), data: nodeStore(join(import.meta.dirname, "../../data/serving.sqlite")) }, lines("x".repeat(1001)), false, { reply: () => {}, info: (s) => info.push(s) });
+    expect(calls).toBe(0);
+    expect(info.join()).toMatch(/Too long/);
+  });
+});

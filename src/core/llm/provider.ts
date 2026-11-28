@@ -40,13 +40,16 @@ export interface LlmProvider {
   complete(req: { messages: Message[]; tools: ToolSpec[] }): Promise<ModelTurn>;
 }
 
-/** Remove what must never reach a log or a screen from a provider's error text: organisation ids, emails, key-like tokens. */
+/** Remove what must never reach a log or a screen from a provider's error text: organisation and project ids, emails, key-shaped tokens. */
 export function sanitizeError(text: string): string {
   return text
-    .replace(/\borg_[A-Za-z0-9]+/g, "org_***")
+    .replace(/\borg[_-][A-Za-z0-9]+/gi, "org_***")
+    .replace(/\bprojects?\/\d+/gi, "project/***")
+    .replace(/\bproject_number:\s*\d+/gi, "project_number:***")
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "***@***")
-    .replace(/\b(?:sk|gsk|AIza|ghp|xox[a-z]|key|tok(?:en)?)[-_A-Za-z0-9]{8,}/g, "***")
-    .replace(/\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b/g, "***"); // any long mixed token
+    .replace(/\b(?:gsk_|AIza|sk-|xai-|ghp_)[-_A-Za-z0-9]{8,}/g, "***")
+    .replace(/\b(key|token)(\s*[=:]\s*)(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}/gi, "$1$2***")
+    .replace(/(?<![\w/.-])(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{32,}(?![\w/.-])/g, "***"); // a long mixed token, not a name with - / .
 }
 
 export type FailKind = "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified" | "step_limit";

@@ -1,6 +1,6 @@
 // Risk check before any real work: can both models do a 2-step tool loop through their OpenAI-compatible endpoint?
 // Self-contained on purpose (plain fetch, no imports from src), so a failure here is the provider's, not ours.
-// Run: npx tsx --env-file=.env scripts/smoke-tools.ts      Needs GEMINI_API_KEY and GROQ_API_KEY.
+// Run: npx tsx --import ./scripts/load-env.mjs scripts/smoke-tools.ts      Needs GEMINI_API_KEY and GROQ_API_KEY.
 
 type Msg = Record<string, any>;
 interface Model { label: string; url: string; key: string; model: string; effort: string; stripReasoning?: boolean }
