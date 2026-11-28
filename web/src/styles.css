@@ -322,7 +322,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 /* ---------- Composer (sticky at the bottom) ---------- */
 .composer-dock { position: sticky; bottom: 0; z-index: 10; margin: 0 calc(-1 * var(--s-5)); padding: var(--s-3) var(--s-5) max(var(--s-3), env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--bg) 22px); }
 .composer { display: flex; flex-direction: column; gap: var(--s-2); }
-.suggest { display: flex; gap: var(--s-2); overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.suggest { display: flex; gap: var(--s-2); overflow-x: auto; margin: -3px; padding: 5px; scrollbar-width: none; } /* a scrolling row cuts what leaves its box: 5 px is the room a focus ring needs (3 px, 2 px away) */
 .suggest::-webkit-scrollbar { display: none; }
 .suggest .chip { flex: none; }
 .chip { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 12px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: var(--t-xs); cursor: pointer; }
@@ -379,9 +379,15 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .map.is-covered .map-svg-only { visibility: hidden; } /* the SVG's zoom switch keeps its place, so nothing under the map moves */
 .map-chips { position: absolute; left: var(--s-2); bottom: var(--s-2); display: flex; gap: var(--s-1); }
 .map-chips .btn { background: var(--surface); }
-@container (max-width: 419px) {
+@container (max-width: 519px) {
   .map-chips { bottom: 22px; } /* a narrow map: the credit line takes the bottom row */
 }
+@container (max-width: 299px) {
+  .map-chips { bottom: 36px; } /* a 320 px phone: the credit line is two rows */
+}
+/* The map fills its box, so a ring around the canvas or around a link at its edge would be cut off: these two are drawn inside. */
+.map-live .maplibregl-canvas:focus-visible { outline-offset: -3px; }
+.map-live .maplibregl-ctrl-attrib a:focus-visible { outline-width: 2px; outline-offset: -2px; }
 .map-live .maplibregl-ctrl.maplibregl-ctrl-attrib { font-size: 10px; line-height: 1.4; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--text-2); }
 .map-live .maplibregl-ctrl-attrib a { color: var(--text-2); }
 .map-live .maplibregl-ctrl-group { background: var(--surface); }
@@ -414,9 +420,9 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
     linear-gradient(to right, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 0 0 / 10px 100% no-repeat scroll,
     linear-gradient(to left, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0)) 100% 0 / 10px 100% no-repeat scroll;
 }
-.hub-table { table-layout: fixed; width: 100%; min-width: 800px; font-size: var(--t-sm); }
+.hub-table { table-layout: fixed; width: 100%; min-width: 860px; font-size: var(--t-sm); } /* 860: the two columns without a width (airport, flags) get 100 px each at least */
 .hub-table .rank-col { width: 52px; } .hub-table .score-col { width: 116px; } .hub-table .verdict-col { width: 158px; }
-.hub-table .range-col { width: 76px; } .hub-table .conf-col { width: 104px; } .hub-table .added-col { width: 132px; }
+.hub-table .range-col { width: 76px; } .hub-table .conf-col { width: 104px; } .hub-table .added-col { width: 150px; } /* "ADDED BOARDINGS" on one line, clear of the next heading */
 .hub-table caption { text-align: start; font-weight: 650; font-size: var(--t-sm); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); color: var(--text); }
 .hub-table td, .hub-table th { padding: 7px var(--s-3); text-align: start; vertical-align: top; }
 .hub-table td { overflow-wrap: anywhere; }
@@ -468,6 +474,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .data-table td.mono { overflow-wrap: anywhere; }
 .nowrap { white-space: nowrap; }
 .meta-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-4); }
+.meta-row .meta-chip { white-space: normal; border-radius: var(--r-md); } /* a long chip wraps on a phone instead of widening the page */
 .state { padding: var(--s-6); text-align: center; color: var(--text-2); }
 
 /* In a right-to-left answer a number keeps its own order: "-2.7%" must not become "2.7%-". It still sits at the end of its cell.
@@ -507,6 +514,11 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .weights-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .overview-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
 }
+@media (max-width: 400px) {
+  /* A small phone: at the map's own shape (a 320 px phone: 160 px high) the 44 px zoom buttons and the 44 px view buttons do not both fit. */
+  .map-frame.has-live { height: 240px; }
+  .map-frame.has-live :is(.map-svg, .us-map) { height: 100%; }
+}
 @media (max-width: 640px) {
   :root { --s-5: 16px; --s-6: 24px; --t-2xl: 22px; }
   /* Everything a finger taps is at least 44 px high and wide (the header links, the map buttons, the list rows, the composer). */
@@ -541,6 +553,10 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   /* Kept for screen readers, hidden from the eye: the icon carries the button on a narrow screen. */
   .wide-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .composer-actions .btn { width: 44px; min-height: 44px; padding: 0; }
+  .composer-box textarea { min-height: 44px; padding-block: 10px; }
+  /* The small buttons of an answer (read aloud, copy, close, reset) and the airport codes of the table. */
+  .btn-sm { min-width: 44px; min-height: 44px; padding: 0 12px; }
+  .link-btn { min-width: 44px; min-height: 44px; justify-content: flex-start; }
   .chip { min-height: 44px; padding: 0 14px; font-size: var(--t-sm); }
   .composer-meta label, .composer-meta .btn { min-height: 44px; padding: 0 var(--s-2); }
   .composer-meta { padding: 0; }
@@ -550,7 +566,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   /* Range and Confidence give way so Verdict sits next to Score; the rest scrolls. */
   .hub-table { min-width: 540px; }
   /* #, Airport, Score and Verdict together (300 px) fit a 375 px phone; added boardings and flags scroll. */
-  .hub-table .rank-col { width: 38px; } .hub-table .airport-col { width: 88px; } .hub-table .score-col { width: 42px; } .hub-table .verdict-col { width: 132px; } .hub-table .added-col { width: 118px; }
+  .hub-table .rank-col { width: 38px; } .hub-table .airport-col { width: 88px; } .hub-table .score-col { width: 50px; } .hub-table .verdict-col { width: 132px; } .hub-table .added-col { width: 124px; }
   .hub-table th { font-size: 11px; letter-spacing: 0; }
   /* The caption is as wide as the box, not as the (wider) table, so a long one wraps instead of running out of sight. */
   .hub-table caption { position: sticky; inset-inline-start: 0; width: 100cqw; }

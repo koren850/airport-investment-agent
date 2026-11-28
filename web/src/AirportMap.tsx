@@ -44,6 +44,7 @@ export function AirportMap(props: MapProps) {
   const client = useRef<MapClient>(undefined);
   const cover = useRef<HTMLDivElement>(null);
   const refocus = useRef(false);
+  const takeFocus = useRef(false);
 
   // The host element appears with the SVG map (no airports with coordinates: no map at all) and registers itself.
   const mount = useCallback((el: HTMLDivElement | null) => {
@@ -54,6 +55,8 @@ export function AirportMap(props: MapProps) {
       shown: (on) => {
         // The live map leaves while the reader's focus is on it (a view button, the canvas): the focus goes to the SVG map that is back.
         if (!on && cover.current?.contains(document.activeElement)) refocus.current = true;
+        // The live map arrives while the reader's focus is on the SVG map (a dot): the SVG map goes inert, so the focus goes to the live map.
+        if (on && cover.current?.parentElement?.querySelector(".map-svg")?.contains(document.activeElement)) takeFocus.current = true;
         setShown(on);
       },
     };
@@ -78,6 +81,8 @@ export function AirportMap(props: MapProps) {
   });
 
   useEffect(() => {
+    if (shown && takeFocus.current) cover.current?.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });
+    takeFocus.current = false;
     if (shown || !refocus.current) return;
     refocus.current = false;
     cover.current?.parentElement?.querySelector<HTMLElement>(".map-svg")?.focus({ preventScroll: true });

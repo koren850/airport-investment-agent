@@ -54,14 +54,19 @@ export function viewsOf(spots: Spot[]): Views {
   return { home: national ? LOWER_48 : boxOf(spots), national, alaska: has(ALASKA), hawaii: has(HAWAII), puertoRico: has(PUERTO_RICO) };
 }
 
+const TWO_ROW_CREDIT = 300; // under this width (a 320 px phone) the credit line itself takes two rows
+const STACKED = 520; // under this width the view buttons sit above the credit line, not beside it (the container query in styles.css)
 const NARROW = 420; // under this width the credit line and the view buttons do not fit on one row
 /**
  * Room around a fit, in pixels: a dot on the edge stays whole, and the view buttons sit at the bottom left and the credit at the bottom right,
  * on two rows when the map is narrow. A narrow map is a phone: its buttons are 44 px (styles.css), so the view buttons need more room below
  * and the zoom buttons a column on the right, or a dot would lie under them.
  */
-export const paddingFor = (width: number) =>
-  width < NARROW ? { top: 18, left: 18, right: 62, bottom: 72 } : { top: 18, left: 18, right: 18, bottom: 40 };
+export function paddingFor(width: number) {
+  if (width < TWO_ROW_CREDIT) return { top: 18, left: 18, right: 62, bottom: 86 };
+  if (width < NARROW) return { top: 18, left: 18, right: 62, bottom: 72 };
+  return { top: 18, left: 18, right: 18, bottom: width < STACKED ? 52 : 40 };
+}
 
 /** The radius of a dot before any scaling, as on the SVG map: the square root of the added boardings, so the area follows the number. */
 export const dotRadius = (added: number | undefined, maxAdded: number) =>

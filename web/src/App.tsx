@@ -59,6 +59,20 @@ function reveal(el: Element | null, dock: Element | null) {
   if (by) window.scrollBy({ top: by, behavior: calm() ? "auto" : "smooth" });
 }
 
+/**
+ * Bring a control that has the keyboard focus clear of the sticky header and the docked composer. The browser scrolls a focused control
+ * to the edge of the window, and those two cover the edges: the focus would be on something the reader cannot see.
+ */
+function uncover(el: Element, dock: Element | null) {
+  const r = el.getBoundingClientRect();
+  const head = document.querySelector(".app-header");
+  const top = head && getComputedStyle(head).position === "sticky" ? head.getBoundingClientRect().bottom + 8 : 0;
+  const bottom = (dock?.getClientRects().length ? dock.getBoundingClientRect().top : window.innerHeight) - 8; // no boxes: the ask page is hidden
+  if (r.height > bottom - top) return; // taller than the room there is (a map, a table): no better place for it
+  const by = r.bottom > bottom ? r.bottom - bottom : r.top < top ? r.top - top : 0;
+  if (by) window.scrollBy({ top: by, behavior: "instant" });
+}
+
 /** `active` is false while another view (evals, admin) is on screen; this page stays mounted but hidden. */
 export function App({ active }: { active: boolean }) {
   const [input, setInput] = useState("");
@@ -142,6 +156,17 @@ export function App({ active }: { active: boolean }) {
     el.style.height = "auto";
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
   }, [input, active]);
+
+  // Only for the keyboard (:focus-visible): a click is on something the reader already sees. This page stays mounted, so it also
+  // serves the other views, which have the same header.
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => {
+      const el = e.target;
+      if (el instanceof Element && el.matches(":focus-visible") && !el.closest(".composer-dock, .app-header")) uncover(el, dock.current);
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
 
   // Bring the question in progress, then its answer, to the top of the screen; an error card only as far as needed to be seen.
   // While another view is on screen nothing can be scrolled to; `seen` remembers what was last shown, so an answer or error

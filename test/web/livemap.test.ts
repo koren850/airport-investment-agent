@@ -75,7 +75,10 @@ describe("live map: the view", () => {
   });
   it("a narrow map keeps two rows free at the bottom: the view buttons and the credit line", () => {
     expect(paddingFor(324).bottom).toBeGreaterThan(paddingFor(480).bottom);
-    expect(paddingFor(1000)).toEqual(paddingFor(480));
+    expect(paddingFor(1000)).toEqual(paddingFor(600));
+    expect(paddingFor(600)).toEqual({ top: 18, left: 18, right: 18, bottom: 40 });
+    expect(paddingFor(480).bottom).toBe(52); // the view buttons above the credit line, as the stylesheet puts them under 520 px
+    expect(paddingFor(254).bottom).toBeGreaterThan(paddingFor(324).bottom); // a 320 px phone: the credit line is two rows
     expect(paddingFor(324).right).toBeGreaterThanOrEqual(10 + 44 + 8); // the 44 px zoom buttons of a phone, with their margin
   });
 });

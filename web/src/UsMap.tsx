@@ -39,11 +39,16 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, t
   const [hover, setHover] = useState<string>();
   const [showAll, setShowAll] = useState(false);
   const [px, setPx] = useState(MAP_WIDTH); // rendered width of the map in screen pixels
+  const [pxHigh, setPxHigh] = useState(MAP_HEIGHT); // and its height: a box that is not the map's own shape (a small phone) is filled by height
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = svg.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setPx(el.getBoundingClientRect().width || MAP_WIDTH));
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      setPx(r.width || MAP_WIDTH);
+      setPxHigh(r.height || (r.width || MAP_WIDTH) * (MAP_HEIGHT / MAP_WIDTH));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -62,7 +67,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, t
   const fit = useMemo(() => zoomBox(located.map((d) => d.at)), [located]);
   const zoomed = fit !== FULL_BOX;
   const box = zoomed && !showAll ? fit : FULL_BOX;
-  const unit = Math.max(box.w / px, box.h / (px * (MAP_HEIGHT / MAP_WIDTH))); // page units per screen pixel (the larger of the two, if the box is not the page shape)
+  const unit = Math.max(box.w / px, box.h / pxHigh); // page units per screen pixel (the larger of the two: the drawing fits its box both ways)
   const grow = Math.sqrt(box.w / MAP_WIDTH); // dots grow a little as the map zooms, not as much as the map
   const hit = (px < 640 ? HIT_PX : HIT_PX_MOUSE) * unit;
   // big dots first so small ones stay visible on top of them. The order never depends on the selection, so Tab order stays put; the selected dot gets a highlight drawn last.
@@ -74,7 +79,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, t
   const tip = rows.find((r) => r.iata === hover);
   return (
     <figure className={covered ? "map is-covered" : "map"}>
-      <div className="map-frame">
+      <div className={cover ? "map-frame has-live" : "map-frame"}>
         <div className="map-svg" inert={covered} tabIndex={-1}>
           <svg
             ref={svg}
