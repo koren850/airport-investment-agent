@@ -39,7 +39,7 @@ exactly this set, and another shows that the same rows marked unverified change 
 
 **Recent projects: the rule.** A row counts new gates or a new terminal, not a checkpoint, a lounge, a garage or a
 renovation. `projectYear` is a year, so the source must give the opening year, in a sentence or as the date stamp of a
-release that says the project is open (BNA, MCO, ORF, SAN). The factor is a flat x0.70 whatever the size: three gates at
+release that says the project is open (BNA, CLT, MCO, ORF, SAN). The factor is a flat x0.70 whatever the size: three gates at
 ORF count like a 40-gate terminal at MCI. That is a limit of the screen, stated in DESIGN.md section 8.
 
 **Recent projects: what was checked.** `recent_project` applies for 3 years after the opening year the source states
