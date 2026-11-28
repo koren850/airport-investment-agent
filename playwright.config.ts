@@ -1,0 +1,26 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Browser tests of the production build (`npm run e2e`): three engines at eight widths, plus three device presets.
+// They are not part of `npm run check`: they need the browsers (`npx playwright install`) and fetch map tiles from OpenFreeMap.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
+
+export default defineConfig({
+  testDir: "e2e",
+  testMatch: "*.e2e.ts",
+  outputDir: "e2e/.results",
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 6,
+  retries: 0,
+  timeout: 60_000,
+  reporter: [["list"], ["json", { outputFile: "e2e/.results/report.json" }]],
+  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off" },
+  webServer: { command: "tsx e2e/server.ts", url: `http://127.0.0.1:${PORT}/robots.txt`, reuseExistingServer: !process.env.CI },
+  projects: [
+    { name: "chromium", grep: /@desktop/, use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", grep: /@desktop/, use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", grep: /@desktop/, use: { ...devices["Desktop Safari"] } },
+    { name: "iphone-15", grep: /@device/, use: { ...devices["iPhone 15"] } },
+    { name: "pixel-8", grep: /@device/, use: { ...devices["Pixel 8"] } },
+    { name: "ipad", grep: /@device/, use: { ...devices["iPad (gen 7)"] } },
+  ],
+});

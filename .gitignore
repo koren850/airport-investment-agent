@@ -16,3 +16,6 @@ web/dist
 evals/results/*
 !evals/results/mock-sample/
 !evals/results/final/
+e2e/.fixtures
+e2e/.results
+e2e/shots
