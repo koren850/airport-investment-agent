@@ -1,5 +1,38 @@
 # Airport Investment Intelligence Agent
 
+## Read this first (2 minutes)
+
+**The rule behind every choice: code computes every number and every ranking; the model only understands the
+question, picks tools and explains the result.**
+
+Five decisions:
+
+1. **Data is built once, not fetched per question.** FAA and BTS files go into a read-only SQLite snapshot (D1 in
+   production), with percentiles precomputed. Every answer carries its data dates. ([DESIGN 3](DESIGN.md#3-architecture))
+2. **The ranking is a deterministic score.** Percentiles within the FAA hub class, weights in one config file, a
+   multiplier only from verified constraints, a confidence and a range. 402 airports, 398 scored.
+   ([DESIGN 4](DESIGN.md#4-scoring-methodology))
+3. **The model reaches data only through 6 typed, read-only tools.** Fixed SQL, schema-checked arguments, sources and
+   assumptions in every result.
+4. **A number guard checks the final text.** Any figure not in this turn's tool results or the user's message blocks the
+   answer: one rewrite, then the next model, then a code-only data reply. A wrong number never reaches the analyst.
+   ([docs/number-guard.md](docs/number-guard.md))
+5. **The model was picked by evals, with the rule written before the run.** Three candidates, a cross-family judge,
+   hand-label calibration. ([DESIGN 6](DESIGN.md#6-model-selection-and-evaluation))
+
+Results (all in [evals/results/final](evals/results/final), shown on the live "How it was tested" page):
+
+| | |
+|---|---|
+| Pick | Gemini 3.8 Flash: 8/8 on the comparison cases in each of 3 runs, judge mean 7.9 (Flash-Lite 6.8) |
+| Red-team / core | 18/18 / 26 of 29 (the failure that is still open is named in DESIGN 6) |
+| Fallback drill | 3/3: Flash 429 → Flash-Lite answers; both fail → data reply; one 500 → retried |
+| Judge vs hand labels | 5 of 6 |
+| Tests | about 770 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
+
+Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs), a single-vendor live chain (a full Gemini
+outage gives the data reply), and judgement weights that are not backtested. ([DESIGN 8](DESIGN.md#8-known-limits-and-next-steps))
+
 ## What this is
 
 - A chat agent for analysts at a US airport-modernisation investor. It answers questions such as "Which airports in New England are strong candidates for terminal expansion?" in English or Hebrew, by text or voice.
