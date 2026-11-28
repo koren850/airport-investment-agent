@@ -116,12 +116,19 @@ export function createEngine(): Engine {
     return best;
   };
   const setHover = (iata?: string) => {
-    if (hover === iata || !map?.getSource(AIRPORTS)) return;
-    if (hover) map.setFeatureState({ source: AIRPORTS, id: hover }, { hover: false });
+    if (hover === iata) return;
+    const there = !!map?.getSource(AIRPORTS);
+    if (hover && there) map!.setFeatureState({ source: AIRPORTS, id: hover }, { hover: false });
     hover = iata;
-    if (iata) map.setFeatureState({ source: AIRPORTS, id: iata }, { hover: true });
+    if (iata && there) map!.setFeatureState({ source: AIRPORTS, id: iata }, { hover: true });
   };
-  const restyle = () => view && map?.setStyle(style(view), { diff: false }); // dark mode follows the system, like the page
+  /** Dark mode follows the system, like the page. The new style knows no hover: the ring is dropped first, or it could never be cleared. */
+  const restyle = () => {
+    if (!view || !map) return;
+    setHover(undefined);
+    popup.remove();
+    map.setStyle(style(view), { diff: false });
+  };
   const resized = new ResizeObserver(() => {
     const now = el.clientWidth;
     if (!map || !now || now === width) return;
@@ -180,8 +187,8 @@ export function createEngine(): Engine {
     show(host, v) {
       fail?.(); // a show that was still waiting is over: the map has moved on
       const from = view;
+      setHover(undefined); // on the airports of the last view, before they are replaced
       view = v;
-      hover = undefined;
       popup.remove();
       host.append(el);
       width = el.clientWidth;

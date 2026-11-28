@@ -54,33 +54,41 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
   let dead: boolean | undefined; // undefined until asked
   let cancelDispose: (() => void) | undefined;
   let marked = false;
+  let turns = 0;
 
   const alive = () => (dead ??= !usable()) === false;
   const giveUp = () => {
     dead = true;
     owner?.shown(false);
     owner = undefined;
-    ready?.dispose();
-    ready = undefined;
-    engine = undefined;
+    drop();
   };
   /** Start fetching the engine. Called when the browser is idle and when a map nears the viewport, whichever comes first. */
   const start = () => {
     if (!alive()) return undefined;
-    return (engine ??= load().then(
-      (e) => (dead ? (e.dispose(), undefined) : (ready = e)),
-      () => (giveUp(), undefined),
-    ));
+    if (engine) return engine;
+    // An engine that arrives after its load was dropped (the dispose timer, a give-up) is nobody's: it is disposed, not kept.
+    const mine: Promise<Engine | undefined> = load().then(
+      (e) => (dead || engine !== mine ? (e.dispose(), undefined) : (ready = e)),
+      () => (engine === mine && giveUp(), undefined),
+    );
+    return (engine = mine);
+  };
+  const drop = () => {
+    ready?.dispose();
+    ready = undefined;
+    engine = undefined;
   };
   const lend = async (client: MapClient | undefined) => {
     if (client === owner) return;
+    const turn = ++turns; // a later lend makes this one stale, even when the map comes back to the same client (A, B, A)
     owner?.shown(false);
     owner = client;
     if (!client) return void ready?.release();
     const e = await start();
-    if (!e || owner !== client) return; // gone, or lent on to another map meanwhile
+    if (!e || turn !== turns) return; // gone, or lent on meanwhile
     const ok = await e.show(client.host, client.view);
-    if (owner !== client || dead) return;
+    if (turn !== turns || dead) return; // a show that a later one ended does not count, whatever it says
     if (!ok) return giveUp();
     client.shown(true);
     if (!marked) mark?.("map:live");
@@ -101,12 +109,7 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
       const at = seen.indexOf(client);
       if (at >= 0) seen.splice(at, 1);
       if (owner === client) void lend(seen.at(-1));
-      if (!clients.size)
-        cancelDispose = later(() => {
-          ready?.dispose();
-          ready = undefined;
-          engine = undefined;
-        }, KEEP_MS);
+      if (!clients.size) cancelDispose = later(drop, KEEP_MS);
     },
     /** A map came on screen or left it. The map that came on screen last has the live map; when it leaves, the one before it. */
     visible(client: MapClient, on: boolean) {
@@ -125,4 +128,3 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
     owner: () => owner,
   };
 }
-export type MapHost = ReturnType<typeof createHost>;

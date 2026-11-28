@@ -369,6 +369,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .map-frame { position: relative; container-type: inline-size; }
 .map-cover { position: absolute; inset: 0; direction: ltr; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; background: var(--map-land); opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
 .map-cover.is-shown { opacity: 1; pointer-events: auto; }
+.map-svg:focus { outline: none; } /* it takes the focus only when the live map over it goes away; the figure is not a control */
 .map-host, .map-host > .map-live { position: absolute; inset: 0; } /* two classes: MapLibre's own sheet arrives later and says position: relative */
 .map.is-covered .map-svg-only { visibility: hidden; } /* the SVG's zoom switch keeps its place, so nothing under the map moves */
 .map-chips { position: absolute; left: var(--s-2); bottom: var(--s-2); display: flex; gap: var(--s-1); }

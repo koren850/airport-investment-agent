@@ -42,11 +42,21 @@ export function AirportMap(props: MapProps) {
   const latest = useRef(view);
   latest.current = view;
   const client = useRef<MapClient>(undefined);
+  const cover = useRef<HTMLDivElement>(null);
+  const refocus = useRef(false);
 
   // The host element appears with the SVG map (no airports with coordinates: no map at all) and registers itself.
   const mount = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
-    const me: MapClient = { host: el, view: latest.current, shown: setShown };
+    const me: MapClient = {
+      host: el,
+      view: latest.current,
+      shown: (on) => {
+        // The live map leaves while the reader's focus is on it (a view button, the canvas): the focus goes to the SVG map that is back.
+        if (!on && cover.current?.contains(document.activeElement)) refocus.current = true;
+        setShown(on);
+      },
+    };
     client.current = me;
     host.add(me);
     const near = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && void host.start(), { rootMargin: "300px" });
@@ -67,6 +77,12 @@ export function AirportMap(props: MapProps) {
     host.changed(me);
   });
 
+  useEffect(() => {
+    if (shown || !refocus.current) return;
+    refocus.current = false;
+    cover.current?.parentElement?.querySelector<HTMLElement>(".map-svg")?.focus();
+  }, [shown]);
+
   if (!live) return <UsMap {...props} />;
   const go = (box: Box | undefined) => client.current && box && host.go(client.current, box);
   const chips: [text: string, name: string | undefined, box: Box | undefined][] = views.national
@@ -84,6 +100,7 @@ export function AirportMap(props: MapProps) {
       offLabel={t.offView}
       cover={
         <div
+          ref={cover}
           className={shown ? "map-cover is-shown" : "map-cover"}
           inert={!shown}
           role="region"

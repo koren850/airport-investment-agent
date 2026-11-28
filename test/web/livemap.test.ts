@@ -312,6 +312,73 @@ describe("live map: one map, lent to the map on screen", () => {
     expect(a.on.includes(true)).toBe(false);
     expect(b.on).toEqual([true]);
   });
+  it("A, B, A while the engine is still on its way: one show counts, and the one it ended does not kill the map", async () => {
+    // like the real engine: a new show() ends the one before it as false
+    let endLast: ((ok: boolean) => void) | undefined;
+    const shows: string[] = [];
+    const engine = {
+      show: (host: HTMLElement) => {
+        endLast?.(false);
+        shows.push((host as unknown as { id: string }).id);
+        return new Promise<boolean>((r) => (endLast = r));
+      },
+      update: () => {},
+      go: () => {},
+      release: () => {},
+      dispose: vi.fn(),
+    } satisfies Engine;
+    let arrive!: (e: Engine) => void;
+    const { host, client } = setup({ load: () => new Promise<Engine>((r) => (arrive = r)) });
+    const [a, b] = [client("a"), client("b")];
+    host.add(a);
+    host.add(b);
+    host.visible(a, true);
+    host.visible(b, true);
+    host.visible(b, false); // back to a, and the chunk has still not arrived
+    arrive(engine);
+    await settle();
+    expect(shows).toEqual(["a"]);
+    endLast!(true);
+    await settle();
+    expect(a.on.at(-1)).toBe(true);
+    expect(b.on.includes(true)).toBe(false);
+    expect(engine.dispose).not.toHaveBeenCalled();
+    // and with the engine there: b's show is ended by a's (false), which gives nothing up
+    host.visible(b, true);
+    await settle();
+    host.visible(b, false);
+    await settle();
+    endLast!(true);
+    await settle();
+    expect(shows).toEqual(["a", "b", "a"]);
+    expect(engine.dispose).not.toHaveBeenCalled();
+    expect(a.on.at(-1)).toBe(true);
+  });
+  it("an engine that arrives after the dispose timer ran is disposed, not kept beside the next one", async () => {
+    const arrivals: ((e: Engine) => void)[] = [];
+    const made: Engine[] = [];
+    const { host, client, timers, load } = setup({ load: () => new Promise<Engine>((r) => arrivals.push(r)) });
+    const fake = (): Engine => {
+      const e = { show: async () => true, update: () => {}, go: () => {}, release: () => {}, dispose: vi.fn() };
+      made.push(e);
+      return e;
+    };
+    const a = client("a");
+    host.add(a);
+    void host.start();
+    host.remove(a);
+    timers.at(-1)!.run(); // two minutes with no map, the chunk still on its way
+    const b = client("b");
+    host.add(b);
+    host.visible(b, true);
+    expect(load).toHaveBeenCalledTimes(2);
+    arrivals[0]!(fake());
+    arrivals[1]!(fake());
+    await settle();
+    expect(made[0]!.dispose).toHaveBeenCalledTimes(1);
+    expect(made[1]!.dispose).not.toHaveBeenCalled();
+    expect(b.on).toEqual([true]);
+  });
   it("the last map gone: the live map waits for the next answer, then is disposed", async () => {
     const { host, client, calls, timers, load } = setup();
     const a = client("a");

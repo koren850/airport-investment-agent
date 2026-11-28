@@ -73,7 +73,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, d
   return (
     <figure className={covered ? "map is-covered" : "map"}>
       <div className="map-frame">
-        <div inert={covered}>
+        <div className="map-svg" inert={covered} tabIndex={-1}>
           <svg
             ref={svg}
             className="us-map"
