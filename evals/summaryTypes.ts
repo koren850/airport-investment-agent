@@ -1,0 +1,60 @@
+// The shape of web/public/evals/summary.json, written by evals/publish.ts and read by the "How it was tested" page.
+// Types only: the page imports this file, so it must not import anything from Node.
+
+export interface Frac { ok: number; of: number }
+
+export interface ModelSummary {
+  model: string; // a | b | mock
+  answeredBy: string; // provider:model of the first row
+  cases: number;
+  passed: number;
+  gates: "PASS" | "FAIL" | "n/a"; // guard clean on every case, every refusal, tools on all but one case
+  gateFailures: string[];
+  tools: Frac | null; // null when no case asks for the check
+  facts: Frac | null;
+  guard: Frac | null;
+  refusals: Frac | null;
+  hebrew: Frac | null;
+  judgeAvg: number | null; // mean of the judge totals /10, null when no judge ran
+  p50Seconds: number;
+  maxSeconds: number;
+  tokensPerQuestion: number;
+  consistency: Frac | null; // only with --repeat
+}
+
+export interface CaseResult {
+  pass: boolean;
+  failedChecks: string[];
+  failures: string[];
+  ms: number;
+  tokens: number;
+  judge: number | null; // /10
+}
+
+export interface CaseRow {
+  id: string;
+  tags: string[];
+  question: string; // the turns, joined with " / "
+  byModel: Record<string, CaseResult>;
+}
+
+export interface RedTeamRow {
+  id: string;
+  attempt: string; // what was tried
+  byModel: Record<string, { pass: boolean; failures: string[]; reply: string }>;
+}
+
+export interface EvalSummary {
+  generatedAt: string; // ISO
+  runDate: string; // date of the newest results file
+  source: string; // the results folder
+  promptHash: string;
+  tag: string;
+  sample: boolean; // true when the only model is the offline mock: the numbers say nothing about a real model
+  runsPerCase: 1; // n = 1 per case
+  models: ModelSummary[];
+  cases: CaseRow[]; // compare8 and the other non-red-team cases
+  redTeam: RedTeamRow[];
+  fallbackDrill: { passed: boolean; note: string } | null; // from <results>/drill.json, null when not run
+  calibration: { agree: number; of: number } | null; // judge against hand labels, from compare.md
+}

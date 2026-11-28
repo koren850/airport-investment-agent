@@ -47,6 +47,7 @@ async function main() {
   const all = casesByTag(values.tag!);
   const models = values.model ? [values.model] : ["b", "a"]; // --model mock: one run, no judge
   const summaries: Summary[] = [], failedLines: string[] = [], judges = new Set<string>();
+  const judgeScores: Record<string, Record<string, number>> = {}; // model -> case id -> total /10, read by evals/publish.ts
 
   for (const model of models) {
     const cases = values.trial && model === "b" ? all.slice(0, 2) : all;
@@ -68,6 +69,7 @@ async function main() {
         }
       }
     }
+    judgeScores[model] = Object.fromEntries([...judged].filter((e): e is [string, number] => e[1] !== "error"));
     summaries.push(summarise(model, rows, judged, cases.length === all.length));
     failedLines.push(...rows.filter((r) => !r.pass).map((r) => `- ${model} ${r.id}: ${r.failures.join("; ")}`));
   }
@@ -85,6 +87,7 @@ async function main() {
     ...(failedLines.length ? ["- Failed cases:", ...failedLines.map((l) => `  ${l}`)] : []),
   ].join("\n");
   writeFileSync(join(out, "compare.md"), md + "\n");
+  writeFileSync(join(out, "judge.json"), JSON.stringify(judgeScores, null, 2));
   console.log(`\n${md}\n\nwritten to ${join(out, "compare.md")}`);
 }
 

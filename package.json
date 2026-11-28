@@ -8,6 +8,7 @@
     "airport": "tsx --env-file-if-exists=.env src/cli/main.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
     "compare": "tsx --env-file-if-exists=.env evals/compare.ts",
+    "evals:publish": "tsx evals/publish.ts",
     "judge": "tsx --env-file-if-exists=.env evals/judge.ts",
     "prompts:print": "tsx prompts/print.ts > prompts/README.md",
     "test": "vitest run",
