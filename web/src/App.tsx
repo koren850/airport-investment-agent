@@ -84,7 +84,7 @@ export function App() {
         <button disabled={busy}>Ask</button>
       </form>
       {mic.error && <p role="alert" style={{ color: "crimson" }}>{mic.error}</p>}
-      <footer style={{ marginTop: 32, fontSize: 12, color: "#555" }}>Access is restricted. Questions are logged for this demo review.</footer>
+      <footer style={{ marginTop: 32, fontSize: 12, color: "#555" }}>Access is restricted. Questions are logged (see the design doc, section 7).</footer>
     </main>
   );
 }

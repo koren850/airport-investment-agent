@@ -13,4 +13,6 @@ data/*.sql
 web/dist
 .wrangler
 *.part
-evals/results/live-*
+evals/results/*
+!evals/results/mock-sample/
+!evals/results/final/

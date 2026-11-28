@@ -17,16 +17,33 @@
 ## Run
 
 ```bash
-npm install
+npm ci
 npm test                                              # vitest, offline, no keys needed
 npm run typecheck
 npm run airport -- ask "Tell me about SFO" --model mock --trace
+npm run airport -- chat --model mock --trace          # a conversation in the terminal (/exit to quit)
 npm run airport -- tool lookup_airport '{"query":"SFO"}'
 npm run eval -- --model mock                          # scenario table
 ```
 
 Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b`. `.env` is git-ignored.
 Needs Node 22.5+ (built-in `node:sqlite`; developed on Node 24) and the system `unzip` (fetch scripts only).
+
+## Run the chat UI locally
+
+```bash
+npm ci
+npm run data:sql && npm run data:metrics-sql                              # data/serving.sql, data/airport_metrics.sql
+npx wrangler d1 execute airport-agent --local -y --file=data/serving.sql
+npx wrangler d1 execute airport-agent --local -y --file=data/airport_metrics.sql
+npx wrangler d1 migrations apply airport-agent --local                    # audit table
+cp .dev.vars.example .dev.vars        # add GEMINI_API_KEY and GROQ_API_KEY; ACCESS_DISABLED=true skips the Access check on localhost
+npm run build:web
+npm run dev:api                       # terminal 1: Worker on http://localhost:8787
+npm run dev:web                       # terminal 2: page on http://localhost:5173 (proxies /api to the Worker)
+```
+
+Open http://localhost:5173. Without keys the page shows "keys_not_configured". `.dev.vars` is git-ignored.
 
 ## Testing without burning requests
 

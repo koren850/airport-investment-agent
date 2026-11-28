@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { airportTools, makeProviders } from "../core/index.js";
+import { createInterface } from "node:readline";
 import { askCommand } from "./commands/ask.js";
+import { chatCommand } from "./commands/chat.js";
 import { scoreCommand } from "./commands/score.js";
 import { toolCommand } from "./commands/tool.js";
 import { withFault } from "./fault.js";
@@ -10,6 +12,7 @@ import { nodeStore } from "./nodeStore.js";
 // The Node command line. src/core never reads the environment or the disk; entry points (src/cli, evals, scripts, etl) do.
 const USAGE = `usage:
   npm run airport -- ask "<question>" [--model mock|a|b|a,b] [--trace]
+  npm run airport -- chat [--model mock|a|b|a,b] [--trace]   (a conversation; /exit to quit)
   npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements] [--weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1]
   npm run airport -- tool <name> '<json input>'`;
 
@@ -22,6 +25,12 @@ try {
   if (command === "ask" && args[0]) {
     const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
     await askCommand({ providers, tools, data }, args.join(" "), values.trace ?? false);
+  } else if (command === "chat") {
+    const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
+    const rl = createInterface({ input: process.stdin, prompt: "> " });
+    if (process.stdin.isTTY) { rl.prompt(); rl.on("line", () => rl.prompt()); }
+    await chatCommand({ providers, tools, data }, rl, values.trace ?? false);
+    rl.close();
   } else if (command === "score") {
     await scoreCommand(tools, data, values);
   } else if (command === "tool" && args[0] && args[1]) {

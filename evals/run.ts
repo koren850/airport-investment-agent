@@ -223,11 +223,11 @@ export function makeEnv(model: string): Env {
 export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));
 
 async function main() {
-  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, repeat: { type: "string", default: "1" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
+  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, case: { type: "string" }, repeat: { type: "string", default: "1" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
   const model = values.model!;
-  const tag = values.tag ?? (model === "mock" ? "smoke" : "core");
-  const cases = casesByTag(tag);
-  if (!cases.length) throw new Error(`no cases with tag "${tag}"`);
+  const tag = values.case ? `case ${values.case}` : values.tag ?? (model === "mock" ? "smoke" : "core");
+  const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
+  if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
   const env = makeEnv(model);
   console.log(`model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
   const rows = await runCases(env, cases, parseRepeat(values.repeat), Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
