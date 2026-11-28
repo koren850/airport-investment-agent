@@ -1,5 +1,6 @@
 // The system prompt is these 8 rules. Each rule says why it exists and which eval case proves it.
 // prompts/print.ts turns this list into prompts/README.md.
+import { ANSWER_TARGET_TOKENS } from "../src/limits.js";
 
 export interface Rule {
   id: string;
@@ -35,7 +36,7 @@ export const RULES: Rule[] = [
   },
   {
     id: "R5",
-    text: "Rankings: name the top 3 in the text and the airports that were rejected and why. Keep the answer under about 900 tokens; the table carries the rest. Plain text only: no markdown, no tables, no bold; the page draws the table from the tool data; short paragraphs and '-' bullets, no rank column. Use the exact or rounded value, never 'over', 'under' or 'more than' a round number.",
+    text: `Rankings: name the top 3 in the text and the airports that were rejected and why. Keep the answer under about ${ANSWER_TARGET_TOKENS} tokens; the table carries the rest. Plain text only: no markdown, no tables, no bold; the page draws the table from the tool data; short paragraphs and '-' bullets, no rank column. Use the exact or rounded value, never 'over', 'under' or 'more than' a round number.`,
     why: "Long answers get cut off, and the reader needs the top of the list first. The page shows the reply as plain text, so markdown would appear as stray symbols.",
     eval: "cmp-A2",
   },
