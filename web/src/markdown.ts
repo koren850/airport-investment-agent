@@ -76,7 +76,13 @@ export function parseInline(s: string, depth = 0, links = true): Inline[] {
       BARE_URL.lastIndex = i;
       const m = BARE_URL.exec(s);
       // An address longer than the bound is left as text: a link to a cut-off address would point somewhere else.
-      if (m && BARE_URL.lastIndex < s.length && !URL_END.test(s[BARE_URL.lastIndex]!)) { text += m[0]; i += m[0].length; continue; }
+      if (m && BARE_URL.lastIndex < s.length && !URL_END.test(s[BARE_URL.lastIndex]!)) {
+        let end = BARE_URL.lastIndex;
+        while (end < s.length && !URL_END.test(s[end]!)) end++; // the whole run, so its tail is not read as markdown or as a new address
+        text += s.slice(i, end);
+        i = end;
+        continue;
+      }
       const raw = m ? trimUrl(m[0]) : "";
       const href = raw ? safeHref(raw) : null;
       if (raw && href) { flush(); out.push({ t: "link", href, c: [{ t: "text", v: raw }], bare: true }); i += raw.length; continue; }

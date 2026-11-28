@@ -34,3 +34,11 @@ export function requestError(e: unknown): string {
 
 /** Enter sends; Shift+Enter makes a new line. While an input method is composing (Hebrew or CJK candidates) Enter confirms the candidate: Safari reports that only as keyCode 229. */
 export const isSendKey = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) => e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
+
+/** A signal that aborts with a TimeoutError after `ms`. Browsers without AbortSignal.timeout (Safari before 16) get the same from a timer; call clear() when the request is over so that timer does not linger. */
+export function timeoutSignal(ms: number, native = typeof AbortSignal.timeout === "function"): { signal: AbortSignal; clear: () => void } {
+  if (native) return { signal: AbortSignal.timeout(ms), clear: () => {} };
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(new DOMException("The request timed out.", "TimeoutError")), ms);
+  return { signal: ctl.signal, clear: () => clearTimeout(timer) };
+}

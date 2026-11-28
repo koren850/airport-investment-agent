@@ -70,6 +70,9 @@ describe("markdown bounds", () => {
     const long = "https://example.com/" + "a".repeat(2500);
     expect(html(long)).toBe(`<p dir="auto">${long}</p>`);
     expect(html(`[x](${long})`)).not.toContain("<a ");
+    // The tail of the long address is text too: no second address and no bold is read out of it.
+    const tail = "https://example.com/" + "a".repeat(2100) + "/https://evil.example/**x**";
+    expect(html(`${tail} after`)).toBe(`<p dir="auto">${tail} after</p>`);
     const ok = "https://example.com/" + "a".repeat(1900);
     expect(html(ok + " end")).toContain(`href="${ok}"`);
   });

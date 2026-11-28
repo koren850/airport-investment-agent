@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BASE } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
-import { askError, charCount, clampChars, clientHistory, CLIENT_TIMEOUT_MS, cliLine, COUNTER_FROM, isSendKey, requestError } from "./ask";
+import { askError, charCount, clampChars, clientHistory, CLIENT_TIMEOUT_MS, cliLine, COUNTER_FROM, isSendKey, requestError, timeoutSignal } from "./ask";
 import { CliChip } from "./CliChip";
 import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, SpeakerIcon, StopIcon } from "./icons";
 import { dirFor, labelsFor } from "./labels";
@@ -70,8 +70,9 @@ export function App({ active }: { active: boolean }) {
     setPending(message);
     const typed = message === input; // from the box, not from an example card
     if (typed) setInput("");
+    const limit = timeoutSignal(CLIENT_TIMEOUT_MS);
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }), signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS) });
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }), signal: limit.signal });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
       const body: Answer & { message?: string } = await res.json().catch((e: unknown) => { if (e instanceof Error && e.name === "TimeoutError") throw e; return null; });
       if (!res.ok) throw new Error(askError(res.status, message, body?.message));
@@ -85,6 +86,7 @@ export function App({ active }: { active: boolean }) {
       setFailed(message);
       if (typed) setInput((now) => now || message); // the question goes back into the box, unless something new was typed meanwhile
     } finally {
+      limit.clear();
       setPending(undefined);
       setBusy(false);
       lock.current.release();
@@ -100,10 +102,17 @@ export function App({ active }: { active: boolean }) {
   }, [input, active]);
 
   // Bring the question in progress, then its answer, to the top of the screen; an error card only as far as needed to be seen.
+  // While another view is on screen nothing can be scrolled to; `seen` remembers what was last shown, so an answer or error
+  // that arrived meanwhile is brought into view on return (after main.tsx has put the old scroll position back), and a return with nothing new leaves that position alone.
+  const seen = useRef<{ pending?: string; count: number; error: string }>({ count: 0, error: "" });
   useEffect(() => {
+    if (!active) return;
+    const was = seen.current;
+    seen.current = { pending, count: items.length, error };
+    if (was.pending === pending && was.count === items.length && was.error === error) return;
     if (error) reveal(errorCard.current, dock.current);
     else if (pending !== undefined || items.length > 0) scrollTo(latest.current);
-  }, [pending, items.length, error]);
+  }, [pending, items.length, error, active]);
 
   // When a request ends, the keyboard goes back to the question box - unless the reader has moved to something else on the page.
   // Not on touch screens: focus there opens the on-screen keyboard over the answer.
@@ -111,10 +120,10 @@ export function App({ active }: { active: boolean }) {
   useEffect(() => {
     const ended = wasBusy.current && !busy;
     wasBusy.current = busy;
-    if (!ended || !active || window.matchMedia?.("(pointer: coarse)").matches) return;
+    if (!ended || !active || mic.listening || window.matchMedia?.("(pointer: coarse)").matches) return; // never pull focus off a held microphone button
     const at = document.activeElement;
     if (!at || at === document.body || at.closest(".composer")) box.current?.focus({ preventScroll: true });
-  }, [busy, active]);
+  }, [busy, active, mic.listening]);
 
   const toggleRead = useCallback((key: string, reply: string, lang: Answer["lang"]) => {
     const v = voiceNow.current;

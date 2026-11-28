@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
-import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError } from "../../web/src/ask.js";
+import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError, timeoutSignal } from "../../web/src/ask.js";
 import { viewOf } from "../../web/src/view.js";
 import { dirFor, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
@@ -112,4 +112,30 @@ describe("view from the hash", () => {
   it("only #/evals and #/admin leave the ask page", () => {
     expect([viewOf(""), viewOf("#/"), viewOf("#question"), viewOf("#/evals"), viewOf("#/admin?x=1")]).toEqual(["ask", "ask", "ask", "evals", "admin"]);
   });
+});
+
+describe("timeout signal without AbortSignal.timeout", () => {
+  it("aborts with a TimeoutError after the time, which reads as the timeout message", () => {
+    vi.useFakeTimers();
+    try {
+      const t = timeoutSignal(1000, false);
+      vi.advanceTimersByTime(999);
+      expect(t.signal.aborted).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(t.signal.aborted).toBe(true);
+      expect((t.signal.reason as Error).name).toBe("TimeoutError");
+      expect(requestError(t.signal.reason)).toMatch(/^No answer after/);
+    } finally { vi.useRealTimers(); }
+  });
+  it("clear() stops the timer: a finished request is never aborted later", () => {
+    vi.useFakeTimers();
+    try {
+      const t = timeoutSignal(1000, false);
+      t.clear();
+      vi.advanceTimersByTime(5000);
+      expect(t.signal.aborted).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it("uses the native signal when there is one", () => expect(timeoutSignal(60_000).signal.aborted).toBe(false));
 });

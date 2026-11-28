@@ -22,6 +22,8 @@ function Shell() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  // The scroll position is managed here; the browser's own restore on Back/Forward would fight it.
+  useEffect(() => { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; }, []);
   // A page opens at its top; the ask page opens where it was left. (Runs after App has re-measured its question box.)
   useLayoutEffect(() => { window.scrollTo(0, view === "ask" ? askScroll.current : 0); }, [view]);
   useEffect(() => {
