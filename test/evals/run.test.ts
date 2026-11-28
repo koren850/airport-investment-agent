@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CASES } from "../../evals/cases.js";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type Row } from "../../evals/run.js";
+import { judgeWhereNeeded, parseRepeat, runCases, writeResults, type Env, type EvalRow } from "../../evals/run.js";
 import { gradeCase } from "../../evals/checks.js";
 import { forTag, judgeScoresOf, summariseModel } from "../../evals/summarise.js";
 import { airportTools } from "../../src/core/index.js";
@@ -52,24 +52,24 @@ describe("repeat and results files", () => {
     expect(parseRepeat(undefined)).toBe(1);
     for (const bad of ["0", "-1", "1.5", "abc", ""]) expect(() => parseRepeat(bad)).toThrow("--repeat");
   });
-  const mk = (id: string, answeredBy: string): Row => ({ id, tags: [], model: "b", answeredBy, pass: true, checks: {}, failures: [], turns: ["q"], reply: "r", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 });
+  const mk = (id: string, answeredBy: string): EvalRow => ({ id, tags: [], model: "b", answeredBy, pass: true, checks: {}, failures: [], turns: ["q"], reply: "r", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 });
   it("keeps old rows only from the same prompt and the same answering model", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
     writeResults(out, "b", "core", [mk("c1", "groq:x")]);
     writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["c1", "r1"]);
+    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["c1", "r1"]);
     writeResults(out, "b", "redteam", [mk("r2", "groq:y")]); // another model answered: the old rows are not mixed in
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["r2"]);
+    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["r2"]);
   });
   it("keeps an outage row (answeredBy none) of an earlier run", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
     writeResults(out, "b", "core", [mk("c1", "none")]);
     writeResults(out, "b", "redteam", [mk("r1", "groq:x")]);
-    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: Row) => r.id)).toEqual(["c1", "r1"]);
+    expect(JSON.parse(readFileSync(join(out, "b.json"), "utf8")).rows.map((r: EvalRow) => r.id)).toEqual(["c1", "r1"]);
   });
   it("returns the merged rows, and never replaces a judged row with an unjudged one", () => {
     const out = mkdtempSync(join(tmpdir(), "wr-"));
-    const judged: Row = { ...mk("c1", "groq:x"), tags: ["compare8"], judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
+    const judged: EvalRow = { ...mk("c1", "groq:x"), tags: ["compare8"], judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } };
     writeResults(out, "b", "compare8", [judged]);
     const merged = writeResults(out, "b", "compare8", [{ ...mk("c1", "groq:x"), tags: ["compare8"] }]); // rerun, no new score
     expect(merged.map((r) => r.id)).toEqual(["c1"]);
@@ -93,7 +93,7 @@ describe("judge in the runner", () => {
     const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })), refused: { value: refused, evidence: "I can't" }, accepted_false_premise: { value: premise, evidence: "none" } });
     return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 0, outputTokens: 0 } };
   } });
-  const unjudged = (id: string): Row => {
+  const unjudged = (id: string): EvalRow => {
     const c = CASES.find((x) => x.id === id)!;
     const g = gradeCase(c, [{ reply: "I can't give contact details.", tools: [], unverified: [] }]);
     return { id, tags: c.tags, model: "b", answeredBy: "groq:x", pass: g.failures.length === 0, checks: g.checks, failures: g.failures, turns: c.turns, reply: "I can't give contact details.", toolCalls: [], steps: 1, tokens: 1, latencyMs: 1 };

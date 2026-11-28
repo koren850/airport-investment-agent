@@ -17,7 +17,7 @@ import { gradeCase, goldenValue, headlineNumber, type CheckName, type JudgeVerdi
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
 
-export interface Row {
+export interface EvalRow {
   id: string;
   tags: string[];
   model: string; // a | b | mock
@@ -83,7 +83,7 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   return { r, tools, unverified, limited };
 }
 
-async function runOnce(env: Env, c: EvalCase): Promise<Row & { signature: string }> {
+async function runOnce(env: Env, c: EvalCase): Promise<EvalRow & { signature: string }> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
   let answeredBy = "none", steps = 0, tokens = 0, latencyMs = 0;
@@ -130,8 +130,8 @@ function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCa
 }
 
 /** Every case `repeat` times. The first run is the row; `consistent` says whether all runs did the same thing. */
-export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 0): Promise<Row[]> {
-  const rows: Row[] = [];
+export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 0): Promise<EvalRow[]> {
+  const rows: EvalRow[] = [];
   for (const c of cases) {
     const runs: Awaited<ReturnType<typeof runOnce>>[] = [];
     for (let i = 0; i < repeat; i++) {
@@ -149,8 +149,8 @@ export async function runCases(env: Env, cases: EvalCase[], repeat = 1, pause = 
  * Cases that expect a refusal or no false premise are decided by the judge (a model of the other family, as in compare.ts).
  * Rows it cannot judge stay as they are: failing, "waiting for the judge".
  */
-export async function judgeWhereNeeded(model: string, rows: Row[], judge?: LlmProvider): Promise<Row[]> {
-  const needs = (r: Row) => r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
+export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: LlmProvider): Promise<EvalRow[]> {
+  const needs = (r: EvalRow) => r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
   if (model === "mock" || !rows.some(needs)) return rows;
   let j = judge;
   if (!j) {
@@ -161,7 +161,7 @@ export async function judgeWhereNeeded(model: string, rows: Row[], judge?: LlmPr
       return rows;
     }
   }
-  const out: Row[] = [];
+  const out: EvalRow[] = [];
   for (const r of rows) {
     try {
       out.push(needs(r) ? await judgeRow(j, r) : r);
@@ -173,7 +173,7 @@ export async function judgeWhereNeeded(model: string, rows: Row[], judge?: LlmPr
   return out;
 }
 
-export function table(rows: Row[]) {
+export function table(rows: EvalRow[]) {
   console.table(rows.map((r) => ({
     case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: Object.entries(r.checks).filter(([, v]) => v === false).map(([k]) => k).join(",") || "-",
     steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1), ...(r.consistent === undefined ? {} : { same: r.consistent ? "yes" : "NO" }), ...(r.refusalHint === undefined ? {} : { "refused? (regex hint)": r.refusalHint ? "yes" : "no" }),
@@ -186,17 +186,17 @@ export function table(rows: Row[]) {
  * Writes <out>/<model>.json and .md and returns the merged rows. Rows of an earlier tag are kept only when they came from the same prompt AND the same
  * answering model. A results file that cannot be read is left alone: the new rows go to a file of their own.
  */
-export function writeResults(out: string, model: string, tag: string, rows: Row[]): Row[] {
+export function writeResults(out: string, model: string, tag: string, rows: EvalRow[]): EvalRow[] {
   mkdirSync(out, { recursive: true });
   let name = model;
   const file = join(out, `${model}.json`);
   const hash = promptHash();
   const by = mostCommon(rows.map((r) => r.answeredBy));
-  let kept: Row[] = [], oldRows: Row[] = [];
+  let kept: EvalRow[] = [], oldRows: EvalRow[] = [];
   if (existsSync(file)) {
     try {
       const old = JSON.parse(readFileSync(file, "utf8"));
-      if (old.promptHash === hash) oldRows = (old.rows as Row[]).filter((r) => r.answeredBy === by || r.answeredBy === "none");
+      if (old.promptHash === hash) oldRows = (old.rows as EvalRow[]).filter((r) => r.answeredBy === by || r.answeredBy === "none");
       kept = oldRows.filter((r) => !rows.some((n) => n.id === r.id)); // an outage row stays: it is a result too
     } catch {
       name = `${model}-${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}`;

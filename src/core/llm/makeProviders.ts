@@ -10,6 +10,10 @@ export interface ProviderEnv {
   GROQ_API_KEY?: string;
 }
 
+// Words used in this project:
+//   alias    = "a" or "b", the id you put in MODEL_CHAIN;
+//   provider = the company that serves the model (gemini, groq), the `name` below;
+//   family   = the kind of model (gemini, qwen, gptoss): reasoning settings are per family and the judge must be of another family than the answerer.
 // The two candidates. The compare run decides which one goes first in MODEL_CHAIN.
 const MODELS = {
   a: { name: "gemini", model: "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", effort: REASONING_EFFORT.gemini },

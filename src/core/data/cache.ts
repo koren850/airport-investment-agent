@@ -1,11 +1,11 @@
-import type { DataStore, Row } from "./store.js";
+import type { DataStore, SqlRow } from "./store.js";
 
 // Static tables (the metrics, the source lists) do not change between deploys, so each isolate reads them once.
 // Module level on purpose: it outlives a request. The key holds the store's version (the deploy's commit), the name, the SQL and the parameters.
 const cache = new Map<string, Promise<unknown[]>>();
 
 /** store.all(sql), remembered for as long as this isolate lives. The promise is kept, so two requests at the same time share one read; a failed read is removed and tried again. */
-export function cachedAll<T = Row>(store: DataStore, key: string, sql: string, params: unknown[] = []): Promise<T[]> {
+export function cachedAll<T = SqlRow>(store: DataStore, key: string, sql: string, params: unknown[] = []): Promise<T[]> {
   const id = `${store.version ?? "local"}:${key}:${sql}:${JSON.stringify(params)}`;
   let rows = cache.get(id);
   if (!rows) {

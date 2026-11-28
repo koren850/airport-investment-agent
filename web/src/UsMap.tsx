@@ -1,16 +1,16 @@
 import { useId, useState } from "react";
 import { GROUPS, groupFor, groupOf, offMap } from "./mapGroups";
-import type { Row } from "./types";
+import type { RankedRow } from "./types";
 import { locate, MAP_HEIGHT, MAP_WIDTH, REGIONS } from "./usProjection";
 
 const HIT_RADIUS = 12; // a dot is always at least this easy to hit, however small it is drawn
 
 /** Dots on a plain SVG map. `onSelect` is given only when the rows can be opened; the table buttons are the keyboard way to a row. */
-export function UsMap({ rows, selected, onSelect }: { rows: Row[]; selected?: string; onSelect?: (iata: string) => void }) {
+export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selected?: string; onSelect?: (iata: string) => void }) {
   const id = useId();
   const [hover, setHover] = useState<string>();
   const maxAdded = Math.max(1, ...rows.map((r) => r.addedBoardingsTo2035 ?? 0));
-  const radius = (r: Row) => 3 + 11 * Math.sqrt(Math.max(0, r.addedBoardingsTo2035 ?? 0) / maxAdded);
+  const radius = (r: RankedRow) => 3 + 11 * Math.sqrt(Math.max(0, r.addedBoardingsTo2035 ?? 0) / maxAdded);
   // big dots first so small ones stay visible on top of them; the selected one last
   const dots = rows
     .flatMap((r) => { const at = r.lat !== undefined && r.lon !== undefined ? locate(r.lat, r.lon) : undefined; return at ? [{ row: r, at, r: radius(r) }] : []; })

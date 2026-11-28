@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSummary, latestDir } from "../../evals/publish.js";
 import { keptCalibration, keptFailures, mergeTableRows, summariseModel } from "../../evals/summarise.js";
-import type { Row } from "../../evals/run.js";
+import type { EvalRow } from "../../evals/run.js";
 
-const row = (id: string, tags: string[], pass: boolean, checks: Row["checks"], over: Partial<Row> = {}): Row => ({
+const row = (id: string, tags: string[], pass: boolean, checks: EvalRow["checks"], over: Partial<EvalRow> = {}): EvalRow => ({
   id, tags, model: "b", answeredBy: "groq:x", pass, checks, failures: pass ? [] : ["bad"], turns: ["q " + id], reply: "r", toolCalls: [], steps: 1, tokens: 100, latencyMs: 2000, ...over,
 });
 

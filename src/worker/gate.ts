@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ChatTurn } from "../core/index.js";
 import { HISTORY_CHARS, HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
 
 // Everything a request must pass before it may cost a model call. No CORS headers anywhere: only our own page may call us.
@@ -8,8 +9,6 @@ export const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
 
 const fail = (error: string, message: string, status: number) => ({ ok: false as const, res: json({ error, message }, status) });
-
-export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 const Body = z.object({
   message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),

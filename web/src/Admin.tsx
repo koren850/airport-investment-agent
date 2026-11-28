@@ -1,13 +1,13 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
 // #/admin: the audit log of reviewer questions. Plain tables, refreshed every 30 s. The server refuses anyone but the admin.
-interface Row { id: number; ts: string; email: string; question: string; lang: string; model: string; latency_ms: number; outcome: string; steps: number; tools: string }
+interface AuditRow { id: number; ts: string; email: string; question: string; lang: string; model: string; latency_ms: number; outcome: string; steps: number; tools: string }
 interface Count { email: string; n: number; last: string }
 const cell: CSSProperties = { border: "1px solid #ddd", padding: "4px 8px", textAlign: "left", verticalAlign: "top" };
 const table: CSSProperties = { borderCollapse: "collapse", fontSize: 13, marginBottom: 16 };
 
 export function Admin() {
-  const [data, setData] = useState<{ rows: Row[]; counts: Count[] } | null>(null);
+  const [data, setData] = useState<{ rows: AuditRow[]; counts: Count[] } | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;

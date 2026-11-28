@@ -1,12 +1,12 @@
-import type { LlmProvider, Message, ToolCall, Turn } from "./provider.js";
+import type { LlmProvider, Message, ToolCall, ModelTurn } from "./provider.js";
 
 // A rule-based stand-in for a model. The whole pipeline (tool loop, audit, evals) runs offline and free.
 // It is not smart: it maps keywords to tool calls. Real behaviour comes from a real model.
 
 let callSeq = 0;
 const zero = { inputTokens: 0, outputTokens: 0 };
-const done = (text: string): Turn => ({ message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: zero });
-function tools(calls: { name: string; input: unknown }[]): Turn {
+const done = (text: string): ModelTurn => ({ message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: zero });
+function tools(calls: { name: string; input: unknown }[]): ModelTurn {
   const toolCalls: ToolCall[] = calls.map((c) => ({ id: `mock_${++callSeq}`, ...c }));
   const tool_calls = toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input) } }));
   return { message: { role: "assistant", content: null, tool_calls }, text: "", toolCalls, finish: "tool_calls", usage: zero };
@@ -19,7 +19,7 @@ export class MockProvider implements LlmProvider {
   readonly name = "mock";
   readonly model = "mock";
 
-  async complete({ messages }: { messages: Message[] }): Promise<Turn> {
+  async complete({ messages }: { messages: Message[] }): Promise<ModelTurn> {
     const last = messages.at(-1);
     if (last?.role === "tool") return summarise(messages);
     const text = String(last?.content ?? "");
@@ -34,7 +34,7 @@ export class MockProvider implements LlmProvider {
 }
 
 // The tool messages after the last assistant message are the results to put into words.
-function summarise(messages: Message[]): Turn {
+function summarise(messages: Message[]): ModelTurn {
   const lastAssistant = messages.map((m) => m.role).lastIndexOf("assistant");
   const parts = messages.slice(lastAssistant + 1).map((m) => {
     const out = String(m.content ?? "");

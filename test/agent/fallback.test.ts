@@ -3,16 +3,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ask, airportTools, type AskDeps } from "../../src/core/index.js";
 import type { AgentEvent } from "../../src/core/events.js";
 import { clearResting } from "../../src/core/agent/fallback.js";
-import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
+import { LlmError, type LlmProvider, type ModelTurn } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const zero = { inputTokens: 0, outputTokens: 0 };
-const toolTurn: Turn = { message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: "t", name: "lookup_airport", input: { query: "SFO" } }], usage: zero };
-const text = (t: string): Turn => ({ message: { role: "assistant", content: t }, text: t, finish: "stop", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } });
+const toolTurn: ModelTurn = { message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: "t", name: "lookup_airport", input: { query: "SFO" } }], usage: zero };
+const text = (t: string): ModelTurn => ({ message: { role: "assistant", content: t }, text: t, finish: "stop", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } });
 
 /** A fake model that plays its script and counts its calls. */
-function fake(name: string, script: (Turn | Error)[], delayMs = 0) {
+function fake(name: string, script: (ModelTurn | Error)[], delayMs = 0) {
   const p = {
     name, model: name, calls: 0,
     async complete() {

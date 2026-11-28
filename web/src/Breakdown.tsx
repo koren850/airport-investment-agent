@@ -1,7 +1,7 @@
 import { FLAGS, PARTS, SIZE_PRIOR, VERDICT, type Flag, type Hub, type Input, type Part, type Weights } from "../../src/core/scoring/config";
 import { safeWeights, scoreRow, WEIGHT_LABELS } from "./rerank";
 import type { ScoreResult } from "../../src/core/scoring/score";
-import type { Row } from "./types";
+import type { RankedRow } from "./types";
 
 const INPUT_LABELS: Record<Input, string> = {
   cagr19: "Boardings growth since 2019 (per year)", cagr2y: "Boardings growth, last 2 years (per year)", tafCagr: "FAA forecast growth to 2035 (per year)",
@@ -30,7 +30,7 @@ const Bar = ({ value, max = 100 }: { value: number; max?: number }) => (
 );
 
 /** How one airport's score is made, from the stored percentiles and the weights now in effect. */
-export function Breakdown({ row, weights, fallback, onClose }: { row: Row; weights: Weights; fallback: Weights; onClose: () => void }) {
+export function Breakdown({ row, weights, fallback, onClose }: { row: RankedRow; weights: Weights; fallback: Weights; onClose: () => void }) {
   const r = scoreRow(row, weights, fallback);
   const m = row.metrics;
   if (!r || !m) return null;

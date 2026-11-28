@@ -1,6 +1,6 @@
 import { cachedAll } from "./cache.js";
 import { factsFor, SEED_CONTEXT, type ContextRow } from "./context.js";
-import type { DataStore, Row } from "./store.js";
+import type { DataStore, SqlRow } from "./store.js";
 import { PARTS } from "../scoring/config.js";
 import type { AirportMetrics } from "../scoring/score.js";
 
@@ -17,7 +17,7 @@ export interface MetricsRow extends AirportMetrics {
 }
 
 export async function loadMetrics(data: DataStore, context: ContextRow[] = SEED_CONTEXT): Promise<MetricsRow[]> {
-  const rows = await cachedAll<Row>(data, "airport_metrics", "SELECT m.*, a.name AS name, a.state AS state, a.lat AS lat, a.lon AS lon FROM airport_metrics m JOIN airport a ON a.iata = m.iata ORDER BY m.iata");
+  const rows = await cachedAll<SqlRow>(data, "airport_metrics", "SELECT m.*, a.name AS name, a.state AS state, a.lat AS lat, a.lon AS lon FROM airport_metrics m JOIN airport a ON a.iata = m.iata ORDER BY m.iata");
   const inputs = Object.values(PARTS).flat();
   return rows.map((r) => {
     const out: Record<string, unknown> = {};

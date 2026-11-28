@@ -4,12 +4,12 @@ import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
 import { GROUPS, groupOf, offMap } from "../../web/src/mapGroups.js";
-import type { Row } from "../../web/src/types.js";
+import type { RankedRow } from "../../web/src/types.js";
 import { locate, MAP_HEIGHT, MAP_WIDTH } from "../../web/src/usProjection.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const tool = airportTools().find((t) => t.name === "score_airports")!;
-const national = async (minHub: string) => ((await tool.run(tool.schema.parse({ minHub }) as never, { data })) as { full: { rows: Row[] } }).full.rows;
+const national = async (minHub: string) => ((await tool.run(tool.schema.parse({ minHub }) as never, { data })) as { full: { rows: RankedRow[] } }).full.rows;
 
 describe("US map", () => {
   it("every hub airport has coordinates and a colour group", async () => {

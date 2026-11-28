@@ -4,7 +4,7 @@ import { runCases, type Env } from "../../evals/run.js";
 import { casesByTag } from "../../evals/cases.js";
 import { ask, airportTools, fixedReply, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
-import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
+import { LlmError, type LlmProvider, type ModelTurn } from "../../src/core/llm/provider.js";
 import { GUARD_MODE } from "../../src/limits.js";
 import type { DataStore } from "../../src/core/data/store.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
@@ -24,7 +24,7 @@ describe("smoke eval cases (mock model)", () => {
 
 // A scripted "model": shows the code guards hold even when the model misbehaves.
 const zero = { inputTokens: 0, outputTokens: 0 };
-function scripted(name: string, turns: (Turn | Error)[]): LlmProvider {
+function scripted(name: string, turns: (ModelTurn | Error)[]): LlmProvider {
   let i = 0;
   return {
     name,
@@ -36,10 +36,10 @@ function scripted(name: string, turns: (Turn | Error)[]): LlmProvider {
     },
   };
 }
-const toolTurn = (name: string, input: unknown): Turn => ({
+const toolTurn = (name: string, input: unknown): ModelTurn => ({
   message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: name, name, input }], usage: zero,
 });
-const textTurn = (text: string): Turn => ({ message: { role: "assistant", content: text }, text, finish: "stop", toolCalls: [], usage: zero });
+const textTurn = (text: string): ModelTurn => ({ message: { role: "assistant", content: text }, text, finish: "stop", toolCalls: [], usage: zero });
 
 describe("agent loop guards", () => {
   it("invalid tool input is rejected by the schema, not executed", async () => {
@@ -71,13 +71,13 @@ describe("agent loop guards", () => {
   });
 
   it("two invalid calls in the same turn count as one bad turn", async () => {
-    const twoBad: Turn = { ...toolTurn("lookup_airport", {}), toolCalls: [{ id: "1", name: "lookup_airport", input: { query: "" } }, { id: "2", name: "lookup_airport", input: { query: "" } }] };
+    const twoBad: ModelTurn = { ...toolTurn("lookup_airport", {}), toolCalls: [{ id: "1", name: "lookup_airport", input: { query: "" } }, { id: "2", name: "lookup_airport", input: { query: "" } }] };
     const r = await ask(baseDeps([scripted("a", [twoBad, textTurn("fine after one bad turn")])]), { message: "hi" });
     expect(r.reply).toBe("fine after one bad turn");
   });
 
   it("more than 6 tool calls in one model turn: the extra ones get an error result", async () => {
-    const many: Turn = { ...toolTurn("lookup_airport", {}), toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })) };
+    const many: ModelTurn = { ...toolTurn("lookup_airport", {}), toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })) };
     const r = await ask(baseDeps([scripted("s", [many, textTurn("ok")])]), { message: "hi" });
     expect(r.toolCalls.filter((c) => c.outcome === "ok")).toHaveLength(6);
     expect(r.toolCalls.filter((c) => c.outcome === "error")).toHaveLength(2);
@@ -102,7 +102,7 @@ describe("fallback chain", () => {
   });
 
   it("a truncated answer counts as a failure", async () => {
-    const cut: Turn = { ...textTurn("half an ans"), finish: "length" };
+    const cut: ModelTurn = { ...textTurn("half an ans"), finish: "length" };
     const r = await ask(baseDeps([scripted("a", [cut]), scripted("b", [textTurn("full answer")])]), { message: "hi" });
     expect(r.provider).toBe("b");
   });

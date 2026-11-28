@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import type { Row } from "./run.js";
+import type { EvalRow } from "./run.js";
 import { forTag, runsPerCase, summariseModel } from "./summarise.js";
 import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 
 // Collects the newest results folder (evals/results/<name>/) into one small JSON for the web page.
 // Inputs: <model>.json (rows), judge.json (written by compare.ts), compare.md (calibration line), drill.json (optional fallback drill).
 
-interface ResultsFile { date: string; model: string; tag: string; promptHash: string; rows: Row[] }
+interface ResultsFile { date: string; model: string; tag: string; promptHash: string; rows: EvalRow[] }
 type Judge = Record<string, Record<string, number>>;
 
 const RESULTS = join(import.meta.dirname, "results");
@@ -40,7 +40,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
   const files = resultsIn(dir).sort((a, b) => a.model.localeCompare(b.model));
   if (!files.length) throw new Error(`no <model>.json results files in ${dir}`);
   const judge = read<Judge>(join(dir, "judge.json")) ?? {};
-  const isRedTeam = (r: Row) => r.tags.includes("redteam");
+  const isRedTeam = (r: EvalRow) => r.tags.includes("redteam");
   const graded = (f: ResultsFile) => f.rows.filter((r) => !isRedTeam(r));
   const tag = files.some((f) => f.rows.some((r) => r.tags.includes("compare8"))) ? "compare8" : files[0]!.tag;
   const ofTag = (f: ResultsFile) => forTag(graded(f), tag); // the rows compare.md summarises too

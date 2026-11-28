@@ -26,7 +26,7 @@ export interface Usage {
   outputTokens: number;
 }
 
-export interface Turn {
+export interface ModelTurn {
   message: Message; // the raw assistant message, to append to the conversation
   text: string;
   toolCalls: ToolCall[];
@@ -37,7 +37,7 @@ export interface Turn {
 export interface LlmProvider {
   readonly name: string; // "gemini", "groq", "mock"
   readonly model: string;
-  complete(req: { messages: Message[]; tools: ToolSpec[] }): Promise<Turn>;
+  complete(req: { messages: Message[]; tools: ToolSpec[] }): Promise<ModelTurn>;
 }
 
 export type FailKind = "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified" | "step_limit";

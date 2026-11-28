@@ -1,7 +1,7 @@
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";
 
-interface Row { iata: string; name: string; hub: string; score: number | null; range: string | null; confidence: number; verdict: string; flags: string[]; reported: string[]; boardings2025: number; addedBoardingsTo2035: number }
+interface ScoreTableRow { iata: string; name: string; hub: string; score: number | null; range: string | null; confidence: number; verdict: string; flags: string[]; reported: string[]; boardings2025: number; addedBoardingsTo2035: number }
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 
 const WEIGHT_NAMES = ["growth", "pressure", "scale", "mix", "size"];
@@ -25,7 +25,7 @@ export function parseWeights(text?: string): Record<string, number> | undefined 
 export async function scoreCommand(tools: ToolDef[], data: DataStore, opts: Record<string, string | boolean | undefined>): Promise<void> {
   const tool = tools.find((t) => t.name === "score_airports")!;
   const input = tool.schema.parse({ region: opts.region, state: opts.state, airports: (opts.airports as string | undefined)?.split(","), minHub: opts["min-hub"], sortBy: opts.sort, weights: parseWeights(opts.weights as string | undefined) });
-  const out = (await tool.run(input, { data })) as { full: { rows: Row[]; minHub: string }; assumptions: string[] };
+  const out = (await tool.run(input, { data })) as { full: { rows: ScoreTableRow[]; minHub: string }; assumptions: string[] };
   for (const hub of Object.keys(HUBS)) {
     const rows = out.full.rows.filter((r) => r.hub === hub);
     if (!rows.length) continue;

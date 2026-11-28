@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ask, airportTools, type AgentEvent } from "../../src/core/index.js";
-import type { LlmProvider, Message, Turn } from "../../src/core/llm/provider.js";
+import type { LlmProvider, Message, ModelTurn } from "../../src/core/llm/provider.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { buildResponse, buildSafeResponse } from "../../src/worker/response.js";
 
@@ -13,7 +13,7 @@ let seenByModel = "";
 const model: LlmProvider = {
   name: "scripted",
   model: "scripted",
-  async complete({ messages }: { messages: Message[] }): Promise<Turn> {
+  async complete({ messages }: { messages: Message[] }): Promise<ModelTurn> {
     const last = messages.at(-1)!;
     if (last.role === "tool") {
       seenByModel = String(last.content);

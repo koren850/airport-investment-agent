@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
 import { rerank } from "./rerank";
-import type { Row, ScoreFull } from "./types";
+import type { RankedRow, ScoreFull } from "./types";
 import { UsMap } from "./UsMap";
 import { WeightSliders } from "./WeightSliders";
 
@@ -11,7 +11,7 @@ const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US")
 const cell = { padding: "2px 8px", textAlign: "left" } as const;
 
 // Everything here comes from the score_airports tool result, never from the model's text.
-function Dashboard({ rows }: { rows: Row[] }) {
+function Dashboard({ rows }: { rows: RankedRow[] }) {
   const strong = rows.filter((r) => r.verdict === "Strong candidate");
   const tiles: [string, string][] = [
     ["Airports ranked", num(rows.length)],
@@ -30,7 +30,7 @@ function Dashboard({ rows }: { rows: Row[] }) {
   );
 }
 
-export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreFull }) {
+export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: ScoreFull }) {
   const serverWeights = full?.weights ?? WEIGHTS;
   const sortBy = full?.sortBy ?? "score";
   const [weights, setWeights] = useState<Weights>(serverWeights);

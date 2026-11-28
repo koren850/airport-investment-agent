@@ -1,5 +1,5 @@
 import { MAX_TOKENS, MODEL_TIMEOUT_MS } from "../../limits.js";
-import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Turn } from "./provider.js";
+import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type ModelTurn } from "./provider.js";
 
 // One adapter for every provider that speaks the OpenAI chat format (Gemini and Groq both do).
 // Plain fetch, no SDK: no hidden retries, so the fallback chain is the only retry, and the same code runs in Node and in a Worker.
@@ -24,7 +24,7 @@ export class OpenAiCompatProvider implements LlmProvider {
     this.model = o.model;
   }
 
-  async complete({ messages, tools }: { messages: Message[]; tools: ToolSpec[] }): Promise<Turn> {
+  async complete({ messages, tools }: { messages: Message[]; tools: ToolSpec[] }): Promise<ModelTurn> {
     const body = {
       model: this.o.model,
       messages: this.o.stripReasoning ? messages.map(withoutReasoning) : messages,

@@ -6,12 +6,12 @@ import { airportTools } from "../../src/core/tools/airportTools.js";
 import { parseWeights } from "../../src/cli/commands/score.js";
 import { scoreAirport } from "../../src/core/scoring/score.js";
 import { cliLine, rerank, scoreRow } from "../../web/src/rerank.js";
-import type { Row } from "../../web/src/types.js";
+import type { RankedRow } from "../../web/src/types.js";
 
 // The page re-ranks with the core scoring over the rows of the tool result. These tests run it on the real data.
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const tool = airportTools().find((t) => t.name === "score_airports")!;
-const run = async (input: unknown) => ((await tool.run(tool.schema.parse(input) as never, { data })) as { full: { rows: Row[]; weights: typeof WEIGHTS }; rows: object[] });
+const run = async (input: unknown) => ((await tool.run(tool.schema.parse(input) as never, { data })) as { full: { rows: RankedRow[]; weights: typeof WEIGHTS }; rows: object[] });
 
 describe("browser re-rank", () => {
   it("with the server weights it gives the server ranking, scores and verdicts", async () => {

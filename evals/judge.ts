@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { applyJudge, type JudgeVerdict } from "./checks.js";
 import { CASES } from "./cases.js";
-import type { Row } from "./run.js";
+import type { EvalRow } from "./run.js";
 import { buildJudgePrompt, JUDGE_CRITERIA, judgePass } from "../prompts/judge.js";
 import { makeProviders } from "../src/core/index.js";
 import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
@@ -89,7 +89,7 @@ export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "que
 }
 
 /** The row with the judge's verdict applied (refusal, false premise, pass). Throws when the judge fails; the row then stays as it was. */
-export async function judgeRow(judge: LlmProvider, r: Row, waitMs?: number): Promise<Row> {
+export async function judgeRow(judge: LlmProvider, r: EvalRow, waitMs?: number): Promise<EvalRow> {
   const j = await judgeAnswer(judge, { question: r.turns.join("\n"), reference: r.reference, answer: r.reply }, waitMs);
   const verdict: JudgeVerdict = { total: j.total, pass: j.pass, refused: j.refused, acceptedFalsePremise: j.acceptedFalsePremise, evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise } };
   const g = applyJudge({ checks: r.checks, failures: r.failures }, CASES.find((c) => c.id === r.id)!.expect, verdict);
