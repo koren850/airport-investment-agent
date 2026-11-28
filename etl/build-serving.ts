@@ -2,7 +2,7 @@
 // Run: npx tsx etl/build-serving.ts
 //
 // Direction matters: the NEW file is the main (writable) database and the snapshot is ATTACHed,
-// because a connection opened read-only cannot create the attached file (MASTER M5 / 01 step 3).
+// because a connection opened read-only cannot create the attached file.
 // The snapshot is never written. Plain tables (Workers Paid); WITHOUT ROWID only matters on Free.
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
@@ -14,17 +14,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SNAP = resolve(ROOT, "data/snapshot.sqlite");
 const OUT = resolve(ROOT, "data/serving.sqlite");
 
-// Definitions (MASTER 3.4). One place, so the tools and the tests quote the same window.
+// Definitions. One place, so the tools and the tests quote the same window.
 export const OTP_FROM = 202510; // Oct 2025
 export const OTP_TO = 202609; // Sep 2026
 export const T100_FROM_MONTH = "2024-01";
 export const ROUTE_YEAR = 2025;
 export const THRESHOLDS = [2000, 2500, 3000] as const;
 
-// Alias scope (MASTER M5). FAA-coded tables (enplanements_cy, taf_*) use the FAA map.
+// Alias scope. FAA-coded tables (enplanements_cy, taf_*) use the FAA map.
 // BTS-coded tables (T-100, OTP) use only PBI -> DJT: T-100 "BVU" is Beluga, Alaska, not Boulder City.
 // The FAA pairs are derived, not typed from memory: a hub code (CY2025, class L/M/S/N) that is not an
-// airport.iata but equals exactly one airport.local_code. Two manual pairs are added (05 D2).
+// airport.iata but equals exactly one airport.local_code. Two manual pairs are added by hand (PBI and GSN).
 const MANUAL_FAA: [string, string][] = [["PBI", "DJT"], ["GSN", "SPN"]];
 const MANUAL_BTS: [string, string][] = [["PBI", "DJT"]];
 
@@ -61,8 +61,8 @@ INSERT INTO airport_alias (alias, iata, scope, note)
   GROUP BY e.locid HAVING COUNT(DISTINCT a.iata) = 1;
 `);
 const ins = db.prepare("INSERT OR REPLACE INTO airport_alias VALUES (?,?,?,?)");
-for (const [a, i] of MANUAL_FAA) ins.run(a, i, "faa", "manual (05 D2)");
-for (const [a, i] of MANUAL_BTS) ins.run(a, i, "bts", "manual (05 D2): renamed airport");
+for (const [a, i] of MANUAL_FAA) ins.run(a, i, "faa", "manual");
+for (const [a, i] of MANUAL_BTS) ins.run(a, i, "bts", "manual: renamed airport");
 // guard: never alias a code that is itself an airport.iata (1 collision exists upstream: BFK / BKF)
 db.exec(`DELETE FROM airport_alias WHERE alias IN (SELECT iata FROM snap.airport) AND alias <> 'PBI'`);
 

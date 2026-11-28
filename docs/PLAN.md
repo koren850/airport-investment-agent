@@ -21,11 +21,12 @@ Times are Israel time (UTC+2). The actual times are in the commit history and in
 | M3 | Thin slice, local | CLI answers "Tell me about SFO" end to end |
 | M4 | Thin slice, live | Worker + D1 + web page deployed; `/api/health` ok |
 | M5 | Serving DB + golden rows | `serving.sqlite` built; 8 hand-checked numbers pass |
-| M6 | Deterministic scoring + data tools | 16 scoring tests green; New England ranked |
+| M6 | Deterministic scoring + data tools | scoring unit tests green; New England ranked |
 | M7 | Prompt, fallback chain, number guard, Hebrew | 4 sample questions right in the CLI; a broken model still gets an answer |
 | M8 | Chat UI, dashboard strip, voice input, request gate | 4 sample questions right on the live URL; rate limit + kill switch |
 | M9 | Test block | Core eval set + red-team set: 0 critical failures |
 | M10 | Model comparison + LLM judge | Compare table for 2 models; judge agreement with hand labels |
+| M11 | Score breakdown, weight sliders, US map | Moving a slider re-ranks in the browser with the same code as the Worker |
 | M12 | Docs | README + DESIGN.md complete; fresh clone works |
 | M13 | Read-through, tag, release | Every file read; `v1.0` tagged |
 
@@ -35,5 +36,5 @@ live app; Vite + React for the UI; vitest. Models through one OpenAI-compatible 
 Gemini Flash first, Groq `qwen/qwen3.8-27b` as fallback, then a data-only answer.
 
 ## Scope cuts (decided up front)
-No streaming, no login, no per-user storage, no CSP yet, no read-aloud, 2 models compared (not more),
-no weight-sensitivity tables. Each is listed in DESIGN.md with the reason.
+No streaming, no app login (identity comes from Cloudflare Access), no per-user storage, no CSP yet, 2 models compared
+(not more), no weight-sensitivity tables. Read-aloud ships, using the browser's speech synthesis. Each is listed in DESIGN.md with the reason.

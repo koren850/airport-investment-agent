@@ -147,7 +147,7 @@ describe("access verifier", () => {
 
 describe("identify and the worker", () => {
   const env = (over: Record<string, string> = {}) => ({
-    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "owner@example.com", ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD,
+    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "admin@example.com", ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD,
     CHAT_LIMITER: { limit: async () => ({ success: true }) },
     DB: { prepare: () => ({ first: async () => ({ dataThrough: "2025-12" }) }) },
     ...over,
@@ -190,8 +190,8 @@ describe("identify and the worker", () => {
 
   it("isAdmin only for the configured email and only for real users", () => {
     const e = env();
-    expect(isAdmin({ email: "owner@example.com", kind: "user" }, e)).toBe(true);
+    expect(isAdmin({ email: "admin@example.com", kind: "user" }, e)).toBe(true);
     expect(isAdmin({ email: "reviewer@bank.example", kind: "user" }, e)).toBe(false);
-    expect(isAdmin({ email: "owner@example.com", kind: "service" }, e)).toBe(false);
+    expect(isAdmin({ email: "admin@example.com", kind: "service" }, e)).toBe(false);
   });
 });

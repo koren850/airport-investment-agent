@@ -16,7 +16,7 @@ function makeEnv(over: Record<string, string> = {}) {
     run: async () => (writes.push(params), { success: true }),
   });
   const env = {
-    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "owner@example.com", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "", ACCESS_DISABLED: "true", // local dev switch: identity is dev@local (requests go to https://localhost)
+    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "admin@example.com", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "", ACCESS_DISABLED: "true", // local dev switch: identity is dev@local (requests go to https://localhost)
     CHAT_LIMITER: { limit: async () => ({ success: true }) },
     DB: { prepare: (sql: string) => stmt(sql) },
     ...over,
@@ -101,7 +101,7 @@ describe("/api/me and /api/admin/audit", () => {
     const { env, verifier, as } = await setup();
     const c = ctxOf().ctx;
     expect(await (await handle(await as("reviewer@bank.example", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "reviewer@bank.example", admin: false });
-    expect(await (await handle(await as("owner@example.com", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "owner@example.com", admin: true });
+    expect(await (await handle(await as("admin@example.com", "/api/me"), env, c, { verifier })).json()).toEqual({ email: "admin@example.com", admin: true });
   });
 
   it("admin audit is 403 for a reviewer and never touches the table", async () => {
@@ -113,7 +113,7 @@ describe("/api/me and /api/admin/audit", () => {
 
   it("admin audit gives the admin the last rows (limit 200) and per-email counts", async () => {
     const { env, verifier, as, reads } = await setup();
-    const res = await handle(await as("owner@example.com", "/api/admin/audit"), env, ctxOf().ctx, { verifier });
+    const res = await handle(await as("admin@example.com", "/api/admin/audit"), env, ctxOf().ctx, { verifier });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ rows: [{ id: 1, email: "a@b.c" }], counts: [{ email: "a@b.c", n: 2, last: "t" }] });
     expect(reads[0]!.params).toEqual([AUDIT_ROWS]);

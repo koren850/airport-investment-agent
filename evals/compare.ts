@@ -11,7 +11,7 @@ import type { ModelSummary } from "./summaryTypes.js";
 // Runs the compare8 cases on both candidates (B first: it is the slowest) and writes compare.md.
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
 
-const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; A's limit is in evals/limits.md
+const FREE_TPM = { b: 8000 } as Record<string, number>; // Groq free tier; model A has no entry, so it is not throttled
 const FALLBACK_HEADROOM = 1.5;
 
 async function main() {

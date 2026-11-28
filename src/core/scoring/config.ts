@@ -1,5 +1,8 @@
 // Every number that shapes a score lives here: weights, thresholds, multipliers. Judgement, not a backtest.
 
+// Rule ids in comments: C3 percentiles and weights, C4 confidence and range, C5 constraints, C6 verdict text;
+// E1 congestion, E2 long haul, E3 unmet demand with its proxies P1-P4. "bug 1" = a missing growth input must not give
+// NaN; "bug 2" = confidence must come from data completeness only. Both are fixed and covered by tests.
 export type Hub = "L" | "M" | "S" | "N";
 export type Input = "cagr19" | "cagr2y" | "tafCagr" | "loadFactor" | "upgauge" | "peakRatio" | "enpl" | "topShare";
 export type Part = "growth" | "pressure" | "scale" | "mix";

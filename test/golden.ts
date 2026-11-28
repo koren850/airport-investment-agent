@@ -1,4 +1,4 @@
-// Hand-checked golden rows (MASTER 3.4 + M5). Each was read by hand in `sqlite3 data/snapshot.sqlite`
+// Hand-checked golden rows . Each was read by hand in `sqlite3 data/snapshot.sqlite`
 // on 28 Nov 2026 (SQL in the comment). Every row carries its year / month / threshold.
 // One source of truth: the data tests, the tool tests, the evals and the number guard import from here.
 
@@ -12,7 +12,7 @@ export const G5_LAX_AUG2026_DEP = { airport: "LAX", year: 2026, month: 8, dir: "
 
 // G6: 12-month departure delay, del15 / (flights - cancelled), Oct 2025 - Sep 2026
 export const G6_DEP_DELAY_12M = { LAX: 20.99, SNA: 21.01, SFO: 26.21 } as const;
-// August 2026 only, 1 decimal (MASTER 3.4)
+// August 2026 only, 1 decimal
 export const DEP_DELAY_AUG2026 = { LAX: 21.8, SNA: 23.6, SFO: 31.9 } as const;
 
 // G7: SFO 12-month arrivals: delay 34.86 %, NAS minutes per scheduled arrival 11.04
