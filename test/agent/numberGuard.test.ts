@@ -259,3 +259,17 @@ describe("requested weights are not evidence (documented limit)", () => {
     expect(checkAnswer("Growth now carries 60% of the score.", returned).unverified).toEqual(["60%"]);
   });
 });
+
+describe("superscript runs stay one number", () => {
+  const k = new Set([35, 20.99, 5, 0.03, 5612088]);
+  it("flags a year or percent written all in superscript/subscript digits", () => {
+    expect(checkAnswer("²⁰²¹ was the peak", k).unverified).toContain("2021");
+    expect(checkAnswer("⁴³% late", k).unverified).toContain("43%");
+    expect(checkAnswer("x₄₃ y", k).unverified).toContain("43");
+  });
+  it("list numbering check stays fast on long blank runs", () => {
+    const t0 = Date.now();
+    checkAnswer("\n".repeat(200_000) + "1. SFO", k);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});

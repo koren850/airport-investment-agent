@@ -90,7 +90,7 @@ export function dataOnly(result: unknown): string[] {
  */
 function asciiDigits(text: string): string {
   const isDigit = (cp: number) => /\p{Nd}/u.test(String.fromCodePoint(cp));
-  return text.replace(/\p{No}/gu, " $&").normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
+  return text.replace(/\p{No}+/gu, " $&").normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
     const cp = d.codePointAt(0)!;
     if (cp < 128) return d;
     let zero = cp;
@@ -125,7 +125,7 @@ export function collectNumbers(texts: string[]): Set<number> {
 
 /** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */
 export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set()): GuardResult {
-  let text = asciiDigits(answer).replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
+  let text = asciiDigits(answer).replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
   // a quoted source link is not a claim: blank it (same length, so positions hold). An invented link stays, so "https://x.com/43%" is still checked.
   for (const l of linksIn(text)) if (knownUrls.has(l.url)) text = text.slice(0, l.start) + " ".repeat(l.url.length) + text.slice(l.start + l.url.length);
   const unverified: string[] = [];
