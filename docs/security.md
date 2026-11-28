@@ -1,0 +1,67 @@
+# Security and privacy: every control
+
+Appendix to [DESIGN.md](../DESIGN.md), section 7.
+
+**What is protected:** model quota and cost, the honesty of answers, and the audit trail. There is no customer data in
+the system; all data is public.
+
+| Control | What it does |
+|---|---|
+| Cloudflare Access | Anonymous visitors are stopped at the edge by an email one-time code. This is configured outside the repository |
+| Token check in the Worker | Every API route except health verifies the signed Access token itself (RS256, audience, issuer, expiry) and fails closed: if the settings are empty, every call is a 403. `/api/health` is deliberately open and returns only `{ok, demo}` |
+| Rate limit | 20 requests per 60 seconds per signed-in email, applied **before** the body is read, so a flood costs almost nothing. There is no daily per-user cap |
+| Request checks | Same-origin check (cross-origin requests refused), `application/json` only, message 1,000 characters, body capped while reading (a missing Content-Length cannot fill memory), history trimmed server-side |
+| Kill switch | `DEMO_ENABLED=false` returns 503 on the chat route. Health still answers |
+| Loop limits | Per model: 4 model calls (up to 3 tool rounds) and at most 6 tool calls per model reply. Per question: 8 model calls, 20 s per model call, 45 s total |
+| No model-written SQL | Tools run fixed SQL with bound parameters. Model arguments are checked **before** the tool runs: an airport code is a 2-4 character string that must match a 3-character code pattern; a region is a string checked against a fixed map; hub class and sort order are enums; weights are numbers from 0 to 1 |
+| Read-only tools | The agent's tools only read. There is no tool that writes, sends or fetches arbitrary URLs |
+| Injection handling | Text in the question or in a tool result is data, not instructions (prompt rule R7). A canary marker detects a prompt leak in the red-team cases |
+| Number guard | A figure is shown only if its value appears in this turn's tool results, the user's own message, or a short reference list. Otherwise the model is skipped; in the worst case the user sees the raw tool data |
+| Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
+| Secrets | Model keys are Worker secrets. `.env` and `.dev.vars` are git-ignored. `gitleaks` is run by hand before a merge to main (it is not in CI) |
+
+**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step
+count and tool names, in its own table of the D1 database. Only the new message is stored: no answers, no IP address, no
+earlier turns. The page footer says questions are logged. The write is best-effort (`waitUntil`), and requests refused
+by the gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by
+one admin email only (`#/admin`). Audit rows have no automatic retention yet; purge by hand (`ts` is an ISO string).
+Next step: a scheduled 30-day purge.
+
+```bash
+npx wrangler d1 execute airport-agent --remote --command "DELETE FROM audit WHERE ts < strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')"
+```
+
+**Where data goes.** Questions and tool results are sent to the model providers (Google and Groq). Per provider terms
+(Nov 2026), the paid Gemini tier is not used to improve products; Groq's free tier terms may differ. Voice input uses
+the browser's speech service, which for Chrome sends audio to Google. The page says so. The demo handles public data
+only. In a regulated enterprise, the same code would run against a paid, no-training model endpoint inside the company's
+cloud.
+
+**Static headers:** `web/public/_headers` sets a CSP (`default-src 'self'`, no inline script), `nosniff`, `no-referrer`,
+`X-Frame-Options: DENY` and a Permissions-Policy that allows only the microphone. The file as deployed:
+
+```
+/*
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: microphone=(self), camera=(), geolocation=()
+```
+
+Inline styles are still allowed (`style-src 'unsafe-inline'`); scripts are not.
+
+**Not built, on purpose:** Turnstile, a daily per-user cap. Per-client rate limits do not stop rotation of addresses or
+accounts; the kill switch is the backstop.
+
+## Access and routes
+
+The site is private. Anonymous visitors are stopped by Cloudflare Access (an email one-time code), which is configured
+outside the repository. The Worker also verifies the signed Access token itself on every API route and fails closed, so
+a request that skips the edge still gets a 403. `/api/health` is deliberately open and returns only `{ok, demo}`.
+Routes: `POST /api/ask`, `GET /api/me`, `GET /api/admin/audit` (admin only), `GET /api/health`.
+
+Local development: `ACCESS_DISABLED=true` in `.dev.vars` skips the Access check, and is honoured only for requests to
+`localhost` / `127.0.0.1`. The audit table is applied once with `npx wrangler d1 migrations apply airport-agent
+--remote`. `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover
+the last 7 days).

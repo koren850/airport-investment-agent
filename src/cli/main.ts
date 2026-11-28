@@ -1,8 +1,8 @@
 import { errorMessage } from "../core/errorMessage.js";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { airportTools, makeProviders } from "../core/index.js";
 import { createInterface } from "node:readline";
+import { readArgs, USAGE } from "./args.js";
 import { askCommand } from "./commands/ask.js";
 import { chatCommand } from "./commands/chat.js";
 import { scoreCommand } from "./commands/score.js";
@@ -11,13 +11,16 @@ import { withFault } from "./fault.js";
 import { nodeStore } from "./nodeStore.js";
 
 // The Node command line. src/core never reads the environment or the disk; entry points (src/cli, evals, scripts, etl) do.
-const USAGE = `usage:
-  npm run airport -- ask "<question>" [--model mock|a|b|c|a,b] [--trace]
-  npm run airport -- chat [--model mock|a|b|c|a,b] [--trace]   (a conversation; /exit to quit)
-  npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements] [--weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1]
-  npm run airport -- tool <name> '<json input>'`;
-
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { model: { type: "string" }, trace: { type: "boolean" }, region: { type: "string" }, state: { type: "string" }, airports: { type: "string" }, "min-hub": { type: "string" }, sort: { type: "string" }, weights: { type: "string" } } });
+const cli = readArgs(process.argv.slice(2));
+if (cli.kind === "help") {
+  console.log(USAGE);
+  process.exit(0);
+}
+if (cli.kind === "bad") {
+  console.error(`${cli.message}\n\n${USAGE}`);
+  process.exit(2); // 2 = usage error, 1 = runtime failure
+}
+const { positionals, values } = cli;
 const [command, ...args] = positionals;
 const data = nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../../data/serving.sqlite"));
 const tools = airportTools();

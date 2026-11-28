@@ -1,0 +1,97 @@
+# Runtime and operations
+
+Appendix to [DESIGN.md](../DESIGN.md), section 3.
+
+## One core, three entry points
+
+All logic lives in `src/core`: the agent loop, the tools, the scoring, the number guard. It is plain TypeScript with no
+Node-only imports (a test enforces this), so the same code runs in three places:
+
+| Entry point | Runtime | Data | Used for |
+|---|---|---|---|
+| CLI (`src/cli`) | Node 24 | `data/serving.sqlite` via `node:sqlite` | Development, evals, reproducing any number from the page |
+| Worker (`src/worker`) | Cloudflare Workers | D1 (same tables) | The live service: `POST /api/ask`, `GET /api/health` |
+| Web page (`web/`) | Browser (React) | Calls the Worker; the ranking table also re-scores in the browser | Chat, ranking table, US map, score breakdown with weight sliders, sources, voice, `#/evals` page, `#/admin` audit page |
+
+The core only needs a `DataStore { all(sql, params) }`. Node and D1 each implement it in about 15 lines. This is why an
+eval run on a laptop and a live answer use the same code path.
+
+## Data flow: ETL, serving.sqlite, D1
+
+1. **Fetch scripts** (`etl/fetch`) download the public sources once. The hosts are slow, so this is a build step, never
+   a request-time step.
+2. **Build scripts** reduce the snapshot to a small serving database (about 67,700 rows). One row per hub airport (402)
+   holds the scoring inputs and their **percentiles, already computed**.
+3. **serving.sqlite is committed** and dumped to SQL, then loaded into D1. The agent's tools only read it. The Worker's
+   one write is the audit row, in its own table of the same D1 database.
+4. Every tool result carries its sources (name, URL, "data through" date), so each answer can cite the dataset and its
+   age.
+
+## Same scoring in the browser
+
+The page imports the same pure scoring code as the Worker and the CLI. Moving a weight slider re-ranks the airports
+instantly in the browser, with no server call. The result matches what the tool returns for the same weights, which
+shows that the score is deterministic and does not depend on the model. A US map shows the ranking geographically.
+Replies can be read aloud (Hebrew and English) with the browser's own speech synthesis; microphone input uses the
+browser's speech recognition.
+
+Two extra pages: `#/evals` ("How it was tested") shows the model comparison, judge results and red-team table from the
+last run, and `#/admin` shows the audit log to the admin email only.
+
+## Why the Worker keeps no conversation state
+
+The browser sends the last few turns with each question. The Worker trims them (8 turns, character cap) and keeps no
+conversation between requests. (An isolate does keep a model cooldown after a 429 and a cache of the static tables;
+neither holds user data.) Reasons:
+
+- No session store to secure, expire or leak.
+- Any request can land on any isolate, so scaling and failure recovery need no design.
+- A model failure can restart the same turn on the next model with a clean slate.
+
+The cost: the model cannot "remember" a number from an earlier turn. The prompt says so, and every follow-up calls the
+tools again. The number guard accepts a figure only if its value appears in this turn's tool results, the user's own
+message, or a short reference list, so a remembered number would be blocked anyway.
+
+## Limits
+
+Every limit is a constant in `src/limits.ts`; the core, the Worker and the tests import it, so no number is typed twice.
+
+| Limit | Value |
+|---|---|
+| One user message | 1,000 characters |
+| Request body | 64 KB, capped while reading |
+| History kept by the server | 8 turns, 1,500 characters a turn (longer turns are cut, not rejected), 12,000 characters together |
+| Rate limit | 20 requests per 60 seconds per verified Access email (`wrangler.jsonc` must say the same; a test checks it) |
+| Model calls | 4 per model attempt (up to 3 tool rounds), 8 per question over all attempts |
+| Tool calls | 6 per model reply; the rest get an error result |
+| Time | 20 s per model call, 45 s per question |
+| Model cooldown | a model that answered 429 is skipped for 60 s |
+| Audit | question text cut to 1,000 characters; the admin page reads 200 rows; per-person counts cover 7 days |
+
+## Deploy and kill switch
+
+```bash
+npm run deploy      # build the page, then wrangler deploy with the commit hash
+npm run demo:off    # the same deploy with DEMO_ENABLED=false: the chat route answers 503, health still answers
+npm run live:check -- --max 1   # confirm
+```
+
+`npm run live:check` is the only live Worker traffic: 1 health + 4 questions, 4 s apart; `--max N` runs only the first N
+requests, and it stops at the first 429 or 5xx.
+
+## Refreshing the data
+
+After changing serving data, rebuild and re-import it; a missing import breaks a table in production (the live check
+caught a missing `airport_metrics` import). The commands are in the README under "Operations". Static tables (airport
+metrics, source lists) are read from D1 once per isolate and deploy, so warm requests cost 0 reads for them (`d1Queries`
+in the response shows the count).
+
+## Audit log retention
+
+Audit rows have no automatic retention yet. Purge by hand (`ts` is an ISO string):
+
+```bash
+npx wrangler d1 execute airport-agent --remote --command "DELETE FROM audit WHERE ts < strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')"
+```
+
+Next step: a scheduled 30-day purge.

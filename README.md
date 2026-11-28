@@ -1,4 +1,4 @@
-# Airport Investment Intelligence Agent (app)
+# Airport Investment Intelligence Agent
 
 ## What this is
 
@@ -6,7 +6,7 @@
 - **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure whose value is not in this turn's tool results, the user's own message, or a short reference list.
 - Every tool result carries its time window, definitions and assumptions, and the page shows them under the answer.
 - Live: https://airport-agent.example.workers.dev (behind Cloudflare Access: enter your email and the one-time code you receive).
-- **Start with [DESIGN.md](DESIGN.md)**: scoring methodology, architecture, key trade-offs, model evaluation, security.
+- **Start with [DESIGN.md](DESIGN.md)**: scoring methodology, architecture, key trade-offs, model evaluation, security. The detail behind it is in [docs/](docs/).
 
 ## How this was built
 
@@ -55,18 +55,19 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 
 ## Known limits
 
-- The number guard checks the value only: the unit and the sign are not checked, and a number that happens to exist in the tool output passes.
-- Numbers in the user's message and in the tool arguments are trusted: they may come back in the answer.
-- Whole numbers up to 12 are not checked ("top 3", "12 months").
-- Reference numbers pass as plain numbers (not with a %): 2019, 2023, 2024, 2025, 2026, 2035, 100, 15, 85, 2,000, 2,500, 3,000.
-- A 1-3 capital prefix before 1-4 plain digits counts as a code (A320, T-100). After USD, EUR, GBP, ILS, NIS, JPY, CAD, AUD, CHF, FY or CY, or with a comma or decimal ("USD4,500,000", "LAX-5,612,088"), it is a number and is checked.
-- Digits that are not 0-9 after NFKC (Arabic-Indic, Devanagari) are not read: the answer is flagged with them as written.
-- After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. The table on the page is drawn from tool data, never from model text.
-- A fraction like 0.97 also passes as 97%.
+- **The score is a screening aid, not a valuation.** Public data has no gate counts, terminal area, construction cost or
+  non-airline revenue. Weights and thresholds are judgement, not backtested.
+- **The number guard checks the value only,** not the unit or the sign, and a number that happens to exist in the tool
+  output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
+  tool data, never from model text.
+- **Evaluation is small:** one run per case, and the LLM judge is not yet calibrated.
+
+The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
+[docs/number-guard.md](docs/number-guard.md).
 
 ## Evals
 
-Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`).
+Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; calibration on 6 hand-labelled answers is pending (`evals/calibration.json`).
 
 ```bash
 npm run compare                       # three candidates + judge: <out>/a.compare8.json, b.compare8.json, c.compare8.json, compare.md
@@ -76,6 +77,8 @@ npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cm
 npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand labels -> <out>/calibration.json
 npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
+
+`evals/results/final` is created by the final run; until then the repository holds only `evals/results/mock-sample`.
 
 Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 
@@ -137,9 +140,10 @@ src/core/               runtime-neutral TypeScript: no node: import, no process 
   tools/                the 5 tools (lookup_airport, score_airports, get_delay_stats, get_route_mix, get_unmet_demand_proxies)
   scoring/              score, congestion, long-haul, unmet-demand proxies, config (every weight and threshold)
   data/                 DataStore { all(sql, params) }, metrics loader, regions, seed list
-src/cli/                Node only: ask, tool, score (ranking table), nodeStore.ts (node:sqlite)
+src/cli/                Node only: ask, chat, tool, score (ranking table), nodeStore.ts (node:sqlite)
 src/worker/             Cloudflare Worker: gate, Access check, audit log, D1 store, /api routes
 web/                    React page: chat, ranking table, US map, score breakdown, voice, #/evals, #/admin
+docs/                   appendices to DESIGN.md (scoring, number guard, evals, security, operations), plan, work log
 migrations/             D1 migrations (audit table)
 prompts/                system prompt (8 rules) and judge prompt
 etl/fetch/              build-time download scripts -> data/snapshot.sqlite
