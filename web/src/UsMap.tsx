@@ -28,13 +28,14 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
   const fit = useMemo(() => zoomBox(located.map((d) => d.at)), [located]);
   const zoomed = fit !== FULL_BOX;
   const box = zoomed && !showAll ? fit : FULL_BOX;
-  const unit = box.w / px; // page units per screen pixel
+  const unit = Math.max(box.w / px, box.h / (px * (MAP_HEIGHT / MAP_WIDTH))); // page units per screen pixel (the larger of the two, if the box is not the page shape)
   const grow = Math.sqrt(box.w / MAP_WIDTH); // dots grow a little as the map zooms, not as much as the map
   const hit = (px < 640 ? HIT_PX : HIT_PX_MOUSE) * unit;
-  // big dots first so small ones stay visible on top of them; the selected one last, so it is drawn (and hit) on top
+  // big dots first so small ones stay visible on top of them. The order never depends on the selection, so Tab order stays put; the selected dot gets a highlight drawn last.
   const dots = located
     .map((d) => ({ ...d, r: base(d.row) * grow }))
-    .sort((a, b) => Number(a.row.iata === selected) - Number(b.row.iata === selected) || b.r - a.r);
+    .sort((a, b) => b.r - a.r);
+  const chosen = dots.find((d) => d.row.iata === selected);
   if (!dots.length) return null;
   const missing = offMap(rows, locate);
   const tip = rows.find((r) => r.iata === hover);
@@ -52,11 +53,12 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
                 onFocus: () => setHover(row.iata), onBlur: () => setHover(undefined),
                 onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } } } : {})}>
               <circle cx={at[0]} cy={at[1]} r={Math.max(r, hit)} fill="transparent" />
-              <circle cx={at[0]} cy={at[1]} r={r} fill={groupFor(row).color} fillOpacity={0.85} stroke={row.iata === selected ? "#000" : "#fff"} strokeWidth={row.iata === selected ? 3 : 1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+              <circle cx={at[0]} cy={at[1]} r={r} fill={groupFor(row).color} fillOpacity={0.85} stroke="#fff" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />
               <circle className="ring" cx={at[0]} cy={at[1]} r={r + 4 * unit} vectorEffect="non-scaling-stroke" pointerEvents="none" />
             </g>
           );
         })}
+        {chosen && <circle cx={chosen.at[0]} cy={chosen.at[1]} r={chosen.r} fill={groupFor(chosen.row).color} fillOpacity={0.85} stroke="#000" strokeWidth={3} vectorEffect="non-scaling-stroke" pointerEvents="none" aria-hidden="true" />}
       </svg>
       <p aria-live="polite" style={{ fontSize: 13, margin: "4px 0", minHeight: "1.4em" }}>
         {tip && <><strong>{tip.iata}</strong>: score {tip.score ?? "n/a"}, {groupFor(tip).label}</>}
@@ -66,7 +68,7 @@ export function UsMap({ rows, selected, onSelect }: { rows: RankedRow[]; selecte
           <span key={g.id}><svg width={10} height={10} aria-hidden="true"><circle cx={5} cy={5} r={5} fill={g.color} /></svg> {g.label}</span>
         ))}
         <span>Dot size: added boardings to 2035</span>
-        {zoomed && <button type="button" onClick={() => setShowAll(!showAll)} aria-pressed={showAll}>{showAll ? "Zoom to these airports" : "Show all US"}</button>}
+        {zoomed && <button type="button" onClick={() => setShowAll(!showAll)} >{showAll ? "Zoom to these airports" : "Show all US"}</button>}
       </figcaption>
       {missing.length > 0 && <p style={{ fontSize: 12, margin: "4px 0" }}>Not on the map: {missing.join(", ")}</p>}
     </figure>

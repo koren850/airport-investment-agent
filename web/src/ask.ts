@@ -17,3 +17,6 @@ export function askError(status: number, message: string, serverMessage?: string
   if (status === 400 && charCount(message) > MAX_MESSAGE_CHARS) return `Message is too long (max ${MAX_MESSAGE_CHARS} characters)`;
   return serverMessage ?? `Request failed (${status})`;
 }
+
+/** The text cut to the server's cap, on code points: maxLength counts UTF-16 units and would cut an emoji short. */
+export const clampChars = (s: string, max = MAX_MESSAGE_CHARS) => (charCount(s) > max ? Array.from(s).slice(0, max).join("") : s);

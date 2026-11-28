@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import { Breakdown } from "./Breakdown";
 import { hasSummary, rerank } from "./rerank";
@@ -10,6 +10,29 @@ const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Sm
 const num = (n?: number) => (n === undefined ? "n/a" : n.toLocaleString("en-US"));
 // [heading, hidden on narrow screens]: Verdict stays next to Score; Range and Confidence give way.
 const COLUMNS: [string, boolean][] = [["#", false], ["Airport", false], ["Score", false], ["Verdict", false], ["Range", true], ["Confidence", true], ["Added boardings", false], ["Flags", false]];
+/** The sideways-scrolling box of a table. The hint under it shows only while the table really is wider than the box. */
+function ScrollBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setOverflows(el.scrollWidth > el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div ref={box} className="hub-scroll">{children}</div>
+      {overflows && <p className="scroll-hint" aria-hidden="true">Scroll sideways for added boardings and flags</p>}
+    </div>
+  );
+}
+
 const cell = { padding: "2px 8px", textAlign: "left" } as const;
 
 // Everything here comes from the score_airports tool result, never from the model's text.
@@ -54,11 +77,11 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
         const group = rows.filter((r) => r.hub === hub);
         if (!group.length) return null;
         return (
-          <div key={hub} className="hub-scroll">
+          <ScrollBox key={hub}>
           <table className="hub-table">
             <colgroup>
-              <col style={{ width: 36 }} /><col /><col style={{ width: 90 }} /><col style={{ width: 130 }} />
-              <col className="opt" style={{ width: 80 }} /><col className="opt" style={{ width: 90 }} /><col style={{ width: 100 }} /><col />
+              <col style={{ width: 36 }} /><col /><col className="score-col" style={{ width: 90 }} /><col style={{ width: 130 }} />
+              <col className="opt" style={{ width: 80 }} /><col className="opt" style={{ width: 104 }} /><col style={{ width: 100 }} /><col />
             </colgroup>
             <caption style={{ textAlign: "left", fontWeight: 600 }}>{title}</caption>
             <thead>
@@ -90,8 +113,7 @@ export function Ranking({ rows: serverRows, full }: { rows: RankedRow[]; full?: 
               ))}
             </tbody>
           </table>
-          <p className="scroll-hint" aria-hidden="true">Scroll sideways for added boardings and flags</p>
-          </div>
+          </ScrollBox>
         );
       })}
     </div>

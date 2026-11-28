@@ -21,6 +21,13 @@ export function useSpeechOutput() {
     return () => { synth.removeEventListener("voiceschanged", update); synth.cancel(); };
   }, []);
 
+  // The evals and admin pages hide the answer page; reading must not carry on behind them.
+  useEffect(() => {
+    const onHash = () => { if (/^#\/(evals|admin)/.test(location.hash)) stop(); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
   function stop() {
     now.current.clear();
     synth?.cancel();

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { askError, charCount, clientHistory, cliLine, COUNTER_FROM } from "./ask";
+import { askError, charCount, clampChars, clientHistory, cliLine, COUNTER_FROM } from "./ask";
 import { dirFor, labelsFor } from "./labels";
 import { createLock } from "./lock";
 import { MAX_MESSAGE_CHARS } from "../../src/limits";
@@ -31,7 +31,7 @@ export function App() {
   const lock = useRef(createLock()); // set in the same tick as the click; `busy` is only new on the next render
   const voice = useSpeechOutput();
   const spoken = useRef(false); // the question in the box came from the microphone
-  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(t); });
+  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(clampChars(t)); });
   // The server gets only the plain text of the last few turns, each cut to the cap the server enforces too, so follow-ups work and the body stays small.
   const history = clientHistory(items.flatMap((i): Turn[] => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]));
 
@@ -79,7 +79,7 @@ export function App() {
       {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
 
       <form onSubmit={(e) => { e.preventDefault(); send(input); }} style={{ display: "flex", gap: 8, marginTop: 16 }}>
-        <input id="question" name="question" aria-label="Your question" value={input} dir="auto" maxLength={MAX_MESSAGE_CHARS} onChange={(e) => { spoken.current = false; setInput(e.target.value); }} placeholder="Ask about US airports" style={{ flex: 1 }} />
+        <input id="question" name="question" aria-label="Your question" value={input} dir="auto" onChange={(e) => { spoken.current = false; setInput(clampChars(e.target.value)); }} placeholder="Ask about US airports" style={{ flex: 1 }} />
         {mic.supported && (
           <>
             <button type="button" onClick={() => setHebrew(!hebrew)} title="Speech language">{hebrew ? "עב" : "EN"}</button>
@@ -108,24 +108,24 @@ function Exchange({ question, answer: a, voice, id: key }: Item & { id: string; 
       {voice && <button dir={dir} aria-pressed={reading} onClick={() => (reading ? voice.stop() : voice.speak(a.reply, a.lang, key))}>{reading ? t.stopReading : t.readAloud}</button>}
       {rows.length > 0 && <Ranking rows={rows} full={full} />}
       {a.assumptions.length > 0 && (
-        <div dir={dir}>
-          <h3>{t.assumptions}</h3>
-          <ul>{a.assumptions.map((s) => <li key={s}>{s}</li>)}</ul>
+        <div>
+          <h3 dir={dir}>{t.assumptions}</h3>
+          <ul>{a.assumptions.map((s) => <li key={s} dir="auto">{s}</li>)}</ul>
         </div>
       )}
       <p dir={dir} style={{ fontSize: 13 }}>{t.terminal} <code dir="ltr">{cliLine(question)}</code></p>
-      <details dir={dir}>
-        <summary>{t.details}</summary>
-        <h4>{t.sources}</h4>
+      <details>
+        <summary dir={dir}>{t.details}</summary>
+        <h4 dir={dir}>{t.sources}</h4>
         <ul className="sources">
           {a.sources.map((s) => (
-            <li key={s.url ?? s.source}>
+            <li key={s.url ?? s.source} dir="auto">
               {s.source}{s.url?.startsWith("https://") && <> - <a href={s.url} dir="ltr" target="_blank" rel="noreferrer">{s.url}</a></>}
               {s.dataThrough && <>, {t.dataThrough} {s.dataThrough}</>}
             </li>
           ))}
         </ul>
-        <h4>{t.model}: {a.model} ({a.latencyMs} ms)</h4>
+        <h4 dir={dir}>{t.model}: {a.model} ({a.latencyMs} ms)</h4>
         <table dir="ltr" style={{ fontSize: 13 }}>
           <tbody>
             {a.attempts.map((at, i) => <tr key={i}><td>{at.model}</td><td>{at.outcome}</td><td>{at.ms} ms</td><td>{at.tokens} {t.tokens}</td></tr>)}

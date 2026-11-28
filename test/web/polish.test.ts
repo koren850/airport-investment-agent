@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
 import { MAX_MESSAGE_CHARS } from "../../src/limits.js";
-import { askError, charCount } from "../../web/src/ask.js";
+import { askError, charCount, clampChars } from "../../web/src/ask.js";
 import { dirFor, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
 import { hasSummary, weightNote } from "../../web/src/rerank.js";
@@ -59,6 +59,11 @@ describe("message length", () => {
     expect(askError(400, "x".repeat(MAX_MESSAGE_CHARS + 1), "message must be 1-1000")).toBe(`Message is too long (max ${MAX_MESSAGE_CHARS} characters)`);
     expect(askError(400, "short", "Body must be JSON.")).toBe("Body must be JSON.");
     expect(askError(500, "short")).toBe("Request failed (500)");
+  });
+  it("cuts on code points, never inside an emoji", () => {
+    expect(clampChars("a😀b😀", 3)).toBe("a😀b");
+    expect(clampChars("short", 10)).toBe("short");
+    expect(charCount(clampChars("😀".repeat(MAX_MESSAGE_CHARS + 5)))).toBe(MAX_MESSAGE_CHARS);
   });
   it("counts code points like the server", () => expect(charCount("a😀")).toBe(2));
 });
