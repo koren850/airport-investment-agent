@@ -44,7 +44,7 @@ describe("judge", () => {
     const items = loadItems("evals/calibration.json");
     expect(items).toHaveLength(12);
     expect(new Set(items.map((i) => i.id)).size).toBe(12);
-    // a label added without a judge rerun leaves the published agreement stale
+    // the number of labels must match the last judge run (a changed label is not caught)
     expect(JSON.parse(readFileSync("evals/results/final/calibration.json", "utf8")).of).toBe(items.filter((i) => i.label).length);
     for (const i of items) {
       expect(typeof i.label?.pass).toBe("boolean");
