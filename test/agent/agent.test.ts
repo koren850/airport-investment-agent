@@ -515,10 +515,10 @@ describe("tool failures and order", () => {
     expect(r.toolCalls).toEqual([{ name: "lookup_airport", outcome: "ok" }]);
   });
 
-  it("events come in order: step, tool, step, attempt", async () => {
+  it("events come in order: step, tool, results, step, attempt", async () => {
     const types: string[] = [];
     await ask(baseDeps([scripted("s", [sfo(), textTurn(GOOD_SFO)])]), { message: "hi" }, (e) => types.push(e.type));
-    expect(types).toEqual(["step", "tool", "step", "attempt"]);
+    expect(types).toEqual(["step", "tool", "results", "step", "attempt"]);
   });
 
   it("the second model starts with clean messages, not the first one's tool round trip", async () => {

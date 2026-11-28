@@ -44,3 +44,30 @@ export function timeoutSignal(ms: number, native = typeof AbortSignal.timeout ==
   const timer = setTimeout(() => ctl.abort(new DOMException("The request timed out.", "TimeoutError")), ms);
   return { signal: ctl.signal, clear: () => clearTimeout(timer) };
 }
+
+/** What the page sends so that /api/ask streams: status lines first, the answer last. */
+export const STREAM_HEADERS = { "content-type": "application/json", accept: "application/x-ndjson" };
+
+/**
+ * Reads the answer of /api/ask. A streamed answer is one JSON object per line: `{status}` lines go to onStatus as they arrive, and the
+ * `{answer}` line is returned (null when the stream ended without one). Any other body (an error, a server that does not stream) is read as plain JSON.
+ */
+export async function readAnswer(res: Response, onStatus: (line: string) => void): Promise<unknown> {
+  if (!res.body || !res.headers.get("content-type")?.includes("ndjson")) return res.json();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let answer: unknown = null;
+  for (;;) {
+    const { done, value } = await reader.read();
+    text += decoder.decode(value, { stream: !done });
+    const lines = text.split("\n");
+    text = done ? "" : lines.pop()!; // the last piece may be half a line: keep it for the next read
+    for (const line of lines.filter(Boolean)) {
+      const event = JSON.parse(line) as { status?: unknown; answer?: unknown };
+      if (typeof event.status === "string") onStatus(event.status);
+      else if (event.answer !== undefined) answer = event.answer;
+    }
+    if (done) return answer;
+  }
+}

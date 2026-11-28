@@ -9,6 +9,31 @@ import { MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
 export const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
 
+const NDJSON = "application/x-ndjson";
+
+/** The page asks for a streamed answer with this Accept header; everything else (the CLI checks, curl) gets one JSON body. */
+export const wantsStream = (req: Request): boolean => req.headers.get("accept")?.includes(NDJSON) ?? false;
+
+/**
+ * A streamed answer: one JSON object per line, sent as `produce` writes them. The work is handed to waitUntil, so it finishes
+ * (and the audit row is written) when the reader has gone away. If `produce` throws, the last line is the same fixed error as a 500.
+ */
+export function ndjson(ctx: Pick<ExecutionContext, "waitUntil">, produce: (send: (line: object) => void) => Promise<void>): Response {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = writable.getWriter();
+  const encoder = new TextEncoder();
+  const send = (line: object) => void writer.write(encoder.encode(`${JSON.stringify(line)}\n`)).catch(() => {}); // a reader that left is not an error
+  ctx.waitUntil(
+    produce(send)
+      .catch((e) => {
+        console.error("unhandled", e instanceof Error ? `${e.name}: ${e.message}` : "error");
+        send({ error: "internal" });
+      })
+      .finally(() => writer.close().catch(() => {})),
+  );
+  return new Response(readable, { headers: { "content-type": NDJSON, "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+}
+
 const fail = (error: string, message: string, status: number) => ({ ok: false as const, res: json({ error, message }, status) });
 
 const Body = z.object({

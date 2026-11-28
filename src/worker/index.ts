@@ -1,9 +1,19 @@
-import { airportTools, ask, type AskResult, LIVE_CHAIN, makeProviders, type AgentEvent } from "../core/index.js";
+import {
+  airportTools,
+  ask,
+  type AskResult,
+  detectLang,
+  LIVE_CHAIN,
+  makeProviders,
+  progressLine,
+  progressStart,
+  type AgentEvent,
+} from "../core/index.js";
 import type { LlmProvider } from "../core/llm/provider.js";
 import { identify, isAdmin, type makeAccessVerifier } from "./access.js";
 import { readAudit, writeAudit } from "./audit.js";
 import { d1Store } from "./d1Store.js";
-import { gateChat, json } from "./gate.js";
+import { gateChat, json, ndjson, wantsStream } from "./gate.js";
 import { buildSafeResponse } from "./response.js";
 
 /** Tests replace the model chain; production uses the real one. */
@@ -55,24 +65,38 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
         ),
       );
 
-    let result: AskResult | undefined;
+    const lang = detectLang(gate.message);
     const store = d1Store(env.DB, env.COMMIT);
-    const run = async () =>
-      (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) =>
-        events.push(e),
-      ));
-    // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
-    const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
-    for (const e of events)
-      if (e.type === "attempt" && e.detail) console.warn("model attempt", `${e.provider}:${e.model}`, e.outcome, e.detail);
-    audit({
-      lang: body.lang,
-      model: body.model,
-      outcome: result ? (result.stoppedBy ?? result.finish) : "error",
-      steps: body.steps,
-      tools: result?.toolCalls.map((t) => t.name).join(",") ?? "",
+    /** Answers the question. `onStatus` gets a short line for each step the reader may see while waiting. */
+    const answer = async (onStatus: (line: string) => void = () => {}) => {
+      let result: AskResult | undefined;
+      const run = async () =>
+        (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) => {
+          events.push(e);
+          const line = progressLine(e, lang);
+          if (line) onStatus(line);
+        }));
+      // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
+      const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
+      for (const e of events)
+        if (e.type === "attempt" && e.detail) console.warn("model attempt", `${e.provider}:${e.model}`, e.outcome, e.detail);
+      audit({
+        lang: body.lang,
+        model: body.model,
+        outcome: result ? (result.stoppedBy ?? result.finish) : "error",
+        steps: body.steps,
+        tools: result?.toolCalls.map((t) => t.name).join(",") ?? "",
+      });
+      return { ...body, d1Queries: store.queries }; // d1Queries: reads this request cost
+    };
+
+    if (!wantsStream(req)) return json(await answer());
+    // The page's request: status lines while the agent works, then the same answer object as the last line.
+    // The answer text is still sent only once, whole, after the number guard: the lines before it are written by code (core/progress.ts).
+    return ndjson(ctx, async (send) => {
+      send({ status: progressStart(lang) });
+      send({ answer: await answer((status) => send({ status })) });
     });
-    return json({ ...body, d1Queries: store.queries }); // d1Queries: reads this request cost
   }
 
   return json({ error: "not_found" }, 404);

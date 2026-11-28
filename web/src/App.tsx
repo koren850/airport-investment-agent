@@ -11,7 +11,9 @@ import {
   cliLine,
   COUNTER_FROM,
   isSendKey,
+  readAnswer,
   requestError,
+  STREAM_HEADERS,
   timeoutSignal,
 } from "./ask";
 import { CliChip } from "./CliChip";
@@ -59,6 +61,7 @@ export function App({ active }: { active: boolean }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string>(); // the question being answered: shown as a bubble while the agent works
+  const [progress, setProgress] = useState<string[]>([]); // what the agent has done so far for that question, one line per step
   const [error, setError] = useState("");
   const [failed, setFailed] = useState<string>(); // the question of the last failed request: its bubble stays, with "Try again"
   const [hebrew, setHebrew] = useState(true);
@@ -91,6 +94,7 @@ export function App({ active }: { active: boolean }) {
     setBusy(true);
     setError("");
     setFailed(undefined);
+    setProgress([]);
     setPending(message);
     const typed = message === input; // from the box, not from an example card
     if (typed) setInput("");
@@ -98,14 +102,17 @@ export function App({ active }: { active: boolean }) {
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: STREAM_HEADERS,
         body: JSON.stringify({ message, history }),
         signal: limit.signal,
       });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
-      const body: Answer & { message?: string } = await res.json().catch((e: unknown) => {
-        if (e instanceof Error && e.name === "TimeoutError") throw e;
-        return null;
+      const read = readAnswer(res, (line) => setProgress((lines) => (lines.at(-1) === line ? lines : [...lines, line]))) as Promise<
+        (Answer & { message?: string }) | null
+      >;
+      const body = await read.catch((e: unknown) => {
+        if (e instanceof SyntaxError) return null; // not our JSON
+        throw e; // out of time, or the connection broke while the answer was on its way
       });
       if (!res.ok) throw new Error(askError(res.status, message, body?.message));
       if (!body || typeof body.reply !== "string") throw new Error("Unexpected answer from the server. Reload the page and try again.");
@@ -207,7 +214,7 @@ export function App({ active }: { active: boolean }) {
               </h2>
             </div>
             {pending !== undefined ? (
-              <Thinking lang={openLang} />
+              <Thinking lang={openLang} steps={progress} />
             ) : (
               <div ref={errorCard} role="alert" className="callout callout-error error-card" dir={dirFor(openLang)}>
                 <AlertIcon />
@@ -395,8 +402,8 @@ function Welcome({ busy, onAsk, onAirport }: { busy: boolean; onAsk: (q: string)
   );
 }
 
-/** Shown while the request is open. The API answers in one piece (no event stream), so there are no step names to show: only the time passed. */
-function Thinking({ lang }: { lang: Answer["lang"] }) {
+/** Shown while the request is open: the time passed and the steps the server has reported so far (the answer itself comes in one piece, at the end). */
+function Thinking({ lang, steps }: { lang: Answer["lang"]; steps: string[] }) {
   const t = labelsFor(lang);
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -421,6 +428,15 @@ function Thinking({ lang }: { lang: Answer["lang"] }) {
           {seconds} s
         </span>
       </div>
+      {steps.length > 0 && (
+        <ol className="thinking-steps">
+          {steps.map((step, i) => (
+            <li key={i} aria-current={i === steps.length - 1 ? "step" : undefined}>
+              {step}
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="skeleton skeleton-1" />
       <div className="skeleton skeleton-2" />
       <div className="skeleton skeleton-3" />

@@ -284,6 +284,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     );
     for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
     messages.push(...outcomes.map((o) => o.message));
+    run.onEvent({ type: "results", provider: provider.name });
     if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
   }
   // Out of steps or calls: this model fails like any other, so the next one can try and the last resort is data mode.
@@ -362,7 +363,8 @@ async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: bo
 /** Writes one finished tool call into the run: the call list, the trace, and (when it worked) the evidence the answer may quote. */
 function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void {
   run.toolCalls.push({ name: call.name, outcome: e.outcome });
-  run.onEvent({ type: "tool", name: call.name, input: call.input, outcome: e.outcome, ms: e.ms });
+  const rows = (e.out?.full as { rows?: unknown[] } | undefined)?.rows?.length;
+  run.onEvent({ type: "tool", name: call.name, input: call.input, outcome: e.outcome, ms: e.ms, rows });
   if (!e.out) return;
   const { full: _full, ...forModel } = e.out;
   const result = { name: call.name, input: call.input, result: e.out };

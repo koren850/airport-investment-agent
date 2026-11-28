@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { HISTORY_TURN_CHARS, HISTORY_TURNS } from "../src/limits.js";
-import { clientHistory, cliLine } from "../web/src/ask.js";
+import { clientHistory, cliLine, readAnswer } from "../web/src/ask.js";
 
 it("the page sends only the last HISTORY_TURNS turns, each cut to the cap", () => {
   const turns = Array.from({ length: 30 }, (_, i) => ({
@@ -31,4 +31,30 @@ it("a missing summary.json (HTML from the SPA fallback) gives the friendly messa
   await expect(loadSummary((async () => new Response("no", { status: 404 })) as typeof fetch)).rejects.toThrow(MISSING);
   const ok = async () => Response.json({ tag: "t" });
   await expect(loadSummary(ok as typeof fetch)).resolves.toMatchObject({ tag: "t" });
+});
+
+/** A streamed body cut into the given pieces, to show that a line split across two reads is put back together. */
+const streamed = (pieces: string[]) =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const p of pieces) c.enqueue(new TextEncoder().encode(p));
+        c.close();
+      },
+    }),
+    { headers: { "content-type": "application/x-ndjson" } },
+  );
+
+it("a streamed answer: status lines go to the page as they come, the answer is the last line", async () => {
+  const seen: string[] = [];
+  const body = '{"status":"Reading the question"}\n{"status":"בודק עיכובים ב-SFO"}\n{"answer":{"reply":"done"}}\n';
+  const cut = [body.slice(0, 10), body.slice(10, 61), body.slice(61)]; // the second cut falls inside a Hebrew letter's line
+  expect(await readAnswer(streamed(cut), (s) => seen.push(s))).toEqual({ reply: "done" });
+  expect(seen).toEqual(["Reading the question", "בודק עיכובים ב-SFO"]);
+});
+
+it("a stream that ends without an answer gives null; a plain JSON body is read as before", async () => {
+  expect(await readAnswer(streamed(['{"status":"x"}\n{"error":"internal"}\n']), () => {})).toBeNull();
+  expect(await readAnswer(Response.json({ reply: "plain" }), () => {})).toEqual({ reply: "plain" });
+  await expect(readAnswer(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }), () => {})).rejects.toThrow();
 });

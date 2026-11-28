@@ -19,6 +19,8 @@ export function formatEvent(e: AgentEvent): string {
       return `  step: finish=${e.finish} tokens=${e.usage.inputTokens}+${e.usage.outputTokens} ${e.ms} ms`;
     case "tool":
       return `  tool ${e.name}(${JSON.stringify(e.input)}) -> ${e.outcome} ${e.ms} ms`;
+    case "results":
+      return `  tool results sent to ${e.provider}`;
     case "guard":
       return `  number guard ${e.blocked ? "BLOCKED" : "warning"} (${e.provider}): not in tool output: ${e.unverified.join(", ")}`;
     case "retry":

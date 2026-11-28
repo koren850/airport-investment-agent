@@ -6,5 +6,6 @@ export { LIVE_CHAIN, makeProviders } from "./llm/makeProviders.js";
 export { buildSystemPrompt } from "../../prompts/system.js";
 export { detectLang, fixedReply, type Lang } from "./lang.js";
 export { formatEvent } from "./format.js";
+export { progressLine, progressStart } from "./progress.js";
 export type { AgentEvent } from "./events.js";
 export type { DataStore } from "./data/store.js";
