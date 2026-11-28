@@ -228,6 +228,27 @@ Two contrasts show the multiplier at work:
 | Percentage of long-haul flights out of Anchorage | `get_route_mix` | Scheduled passenger segments (BTS T-100 class F, domestic and international), 2025. Long-haul = 2,500 miles or more. Always shows 2,000 / 2,500 / 3,000 | "Long-haul" has no single definition. 2,500 mi is close to the 4,000 km used by Eurocontrol and fits the 500-mile bands in the serving table. ANC: 14.3% / 10.1% / 2.8%. The tool also reports the share of passengers (21.3%) and the share with cargo flights included (43.1%) |
 | Unmet flight demand at SFO, and why | `get_unmet_demand_proxies` | Unmet demand cannot be observed, so the tool returns **four labelled proxies and a range, never one number**: (1) peer gap: what SFO would carry had it grown like its class median since 2019, an **upper bound** of about 2.63M boardings; (2) fullness: load factor and months at 85% or more full; (3) supply: departures and seats vs 2019 against the class median; (4) delay: arrivals late and NAS minutes against the class median, by month | A point estimate would be false precision. For SFO the evidence points one way: departures are down 11% vs 2019 (class median -2.4%) and arrival delay is 34.9% vs a 22.5% median, rising from April 2026. "Why" is answered only from what a tool states. If no flag or note gives a cause, the agent says the data does not show the cause |
 
+### 4.8 Sensitivity to the weights
+
+The weights are judgement, so the question is whether the ranking is an artefact of them. `npm run sensitivity` (`scripts/sensitivity.ts`, pure scoring, no model) re-ranks New England and the national small and medium hubs under five other weight sets. A test pins its base set to `WEIGHTS` in `config.ts`, so this table cannot drift from the code.
+
+| Weights | New England top 5 | NE tau | NE top-5 | Small hubs tau | Small top-5 | Medium hubs tau | Medium top-5 |
+|---|---|---|---|---|---|---|---|
+| base (30/30/15/15/10) | BGR 81, PWM 70, MVY 59, BDL 56, BTV 56 | - | - | - | - | - | - |
+| growth-heavy (45/25/10/10/10) | BGR 79, PWM 66, MVY 60, HVN 56, ORH 54 | 0.80 | 3/5 | 0.84 | 3/5 | 0.92 | 4/5 |
+| pressure-heavy (20/45/15/10/10) | BGR 82, PWM 71, BTV 59, BDL 57, MVY 56 | 0.80 | 5/5 | 0.90 | 5/5 | 0.93 | 4/5 |
+| scale-heavy (25/25/30/10/10) | BGR 83, PWM 67, PVD 59, MVY 58, ORH 57 | 0.78 | 3/5 | 0.74 | 4/5 | 0.79 | 3/5 |
+| equal (20/20/20/20/20) | BGR 79, PWM 70, BDL 60, MVY 58, BTV 57 | 0.78 | 5/5 | 0.79 | 4/5 | 0.90 | 4/5 |
+| no size prior (renormalised) | BGR 87, PWM 71, MVY 62, BTV 57, ORH 57 | 0.93 | 4/5 | 0.99 | 5/5 | 0.99 | 5/5 |
+
+Airports ranked: New England 16, small hubs 79, medium hubs 35. tau = Kendall rank correlation of the full ranking vs base; top-5 = how many of the base top 5 stay in the top 5.
+
+What is stable: BGR is first and PWM second in New England under every set. Among medium hubs RDU and SJU take the top two in all six sets (DJT is third in four). Rank correlation with the base stays between 0.74 and 0.99 and is highest when the size prior is removed, so that prior is not what drives the order.
+
+What moves: places 3 to 5. Which of MVY, BDL, BTV, HVN, ORH or PVD takes them depends on the weights, and the gaps there are 1 to 3 points, inside the score range the tool already reports. Among small hubs the leader changes (ILM, TYS or GRR) when pressure or scale is weighted up. So read the top of a list as a tier, not a strict order; the 30/30 emphasis on growth and pressure is a stated thesis, not a fitted value.
+
+**Why Bangor beats Boston.** Scores are percentiles within the FAA hub class, so BGR (a non-hub) is the best non-hub in the country and BOS (a large hub) is compared only with other large hubs. BOS is held back by airside delay: its base is 63.5, but `airside_delay` (x0.70) takes the score to 44 and the verdict to "airside, not terminal". Even without the multiplier BGR (base 81.4) would lead. This is not a claim that Bangor is the bigger prize. The agent groups results by hub class and shows added boardings to 2035, so ticket size stays the investor's choice. For a fund that only does large tickets I would filter to large and medium hubs and rank only those. The tool already supports this as `minHub: "M"` (a floor, so it keeps L and M); I would also make added boardings the default sort, since a class-relative percentile says where demand is outgrowing a building, not how much money it is.
+
 ---
 
 ## 5. Key trade-offs
