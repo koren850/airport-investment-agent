@@ -382,6 +382,13 @@ export function App({ active }: { active: boolean }) {
           onScroll={(e) => {
             if (active) kept.current = e.currentTarget.scrollTop;
           }}
+          onFocus={(e) => {
+            // Firefox leaves a control that the Tab key reaches where it is when part of it is already on screen: the rest of it, and
+            // its focus ring, stay under the edge of the box. (A click never gets here: it would move the button from under the pointer.)
+            const at = e.target;
+            if (at.matches(":focus-visible") && at.clientHeight < e.currentTarget.clientHeight - 24)
+              at.scrollIntoView({ block: "nearest" });
+          }}
         >
           <div className="conversation">
             {empty && <Welcome busy={busy} rows={national} error={overviewError} onAsk={send} onPick={flyTo} />}

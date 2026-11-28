@@ -840,6 +840,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 
 @media (max-width: 360px) {
   .stage-nav { bottom: 38px; } /* a 320 px phone: the credit line is two rows */
+  /* The band of a conversation is 24vh, and on a 568 px high phone that is less than the view chips, the view buttons and the credit need. */
+  .workspace[data-talk] .map-stage { height: clamp(0px, calc(100dvh - 400px), max(24vh, 150px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
