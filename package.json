@@ -14,7 +14,7 @@
     "prompts:print": "tsx prompts/print.ts > prompts/README.md",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.core.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "check": "npm run typecheck && npm test && npm run eval -- --model mock --out evals/results/check",
+    "check": "npm run typecheck && npm run format:check && npm test && npm run eval -- --model mock --out evals/results/check",
     "data:serve": "tsx etl/build-serving.ts && tsx etl/build-metrics.ts",
     "data:sql": "sh scripts/dump-sql.sh",
     "data:metrics-sql": "sh scripts/dump-sql.sh airport_metrics",
