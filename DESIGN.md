@@ -316,7 +316,7 @@ Under the table, after the run: date, case set, prompt hash, judges, judge agree
 ### Next steps (in a bank setting)
 
 1. **Model endpoint inside the bank's VPC** (paid, no-training, with data residency), replacing the public providers behind the same adapter.
-2. **Server-side speech** with a contracted provider, so audio never goes to a consumer browser service, and Hebrew read-aloud.
+2. **Server-side speech** with a contracted provider, so audio never goes to a consumer browser service, with consistent voices across browsers.
 3. **NPV inputs:** construction cost benchmarks, airline yield and non-aeronautical revenue, so the score can become a return estimate.
 4. **Gate and terminal-area data** (airport master plans, FAA ACIP), replacing the pressure proxies with a real capacity-per-passenger measure.
 5. **Sensitivity analysis:** vary the weights and cut-offs, report how stable the top 10 is, and replace judgement weights with ones that survive it.
