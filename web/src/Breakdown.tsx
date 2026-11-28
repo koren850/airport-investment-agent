@@ -1,5 +1,6 @@
-import { FLAGS, PARTS, SIZE_PRIOR, VERDICT, type Flag, type Input, type Part, type Weights } from "../../src/core/scoring/config";
+import { FLAGS, PARTS, SIZE_PRIOR, VERDICT, type Flag, type Hub, type Input, type Part, type Weights } from "../../src/core/scoring/config";
 import { safeWeights, scoreRow, WEIGHT_LABELS } from "./rerank";
+import type { ScoreResult } from "../../src/core/scoring/score";
 import type { Row } from "./types";
 
 const INPUT_LABELS: Record<Input, string> = {
@@ -11,12 +12,17 @@ const raw = (k: Input, v?: number) => (v === undefined ? "n/a" : k === "enpl" ? 
 const parts = Object.keys(PARTS) as Part[];
 const cell = { padding: "2px 8px", textAlign: "left", verticalAlign: "top" } as const;
 
-/** Which verdict rule fired, in the order of the C6 rules. */
-function rule(score: number | null, conf: number, mult: number): string {
-  if (conf < VERDICT.minConfidence || score === null) return `confidence ${Math.round(conf * 100)}% is under ${VERDICT.minConfidence * 100}%: not ranked`;
-  if (mult < VERDICT.notTerminalBelow) return `multiplier ${mult.toFixed(2)} is under ${VERDICT.notTerminalBelow}: constraints decide the verdict`;
-  if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return `score ${score} is at least ${VERDICT.strong} and multiplier ${mult.toFixed(2)} at least ${VERDICT.strongMinMultiplier}`;
-  return score >= VERDICT.watch ? `score ${score} is ${VERDICT.watch}-${VERDICT.strong - 1} (or multiplier under ${VERDICT.strongMinMultiplier})` : `score ${score} is under ${VERDICT.watch}`;
+/** Why the verdict is what it is, by the rule id the scoring returned (C6). */
+function why(r: ScoreResult): string {
+  const m = r.multiplier.toFixed(2);
+  switch (r.rule) {
+    case "insufficient_data": return `confidence ${Math.round(r.confidence * 100)}% is under ${VERDICT.minConfidence * 100}%: not ranked`;
+    case "airside": case "law": case "recent_project": case "not_now": return `multiplier ${m} is under ${VERDICT.notTerminalBelow}: constraints decide the verdict`;
+    case "strong": return `score ${r.score} is at least ${VERDICT.strong} and multiplier ${m} at least ${VERDICT.strongMinMultiplier}`;
+    case "strong_dampened": return `score ${r.score} is at least ${VERDICT.strong}, but multiplier ${m} is under ${VERDICT.strongMinMultiplier}, so it is not called strong`;
+    case "watch": return `score ${r.score} is ${VERDICT.watch}-${VERDICT.strong - 1}`;
+    case "low": return `score ${r.score} is under ${VERDICT.watch}`;
+  }
 }
 
 const Bar = ({ value, max = 100 }: { value: number; max?: number }) => (
@@ -24,20 +30,21 @@ const Bar = ({ value, max = 100 }: { value: number; max?: number }) => (
 );
 
 /** How one airport's score is made, from the stored percentiles and the weights now in effect. */
-export function Breakdown({ row, weights, onClose }: { row: Row; weights: Weights; onClose: () => void }) {
-  const r = scoreRow(row, weights);
+export function Breakdown({ row, weights, fallback, onClose }: { row: Row; weights: Weights; fallback: Weights; onClose: () => void }) {
+  const r = scoreRow(row, weights, fallback);
   const m = row.metrics;
   if (!r || !m) return null;
-  const w = safeWeights(weights);
+  const w = safeWeights(weights, fallback);
   const have = parts.filter((p) => r.subs[p] !== undefined);
   const denom = have.reduce((s, p) => s + w[p], 0) + w.size;
+  const prior = SIZE_PRIOR[row.hub as Hub];
   const contribution = (weight: number, value: number) => (weight * value) / denom;
   const flags = r.flags as Flag[];
   return (
     <section aria-label={`Score breakdown for ${row.iata}`} style={{ border: "1px solid #2a6fdb", borderRadius: 6, padding: 12, margin: "8px 0", fontSize: 14 }}>
       <button onClick={onClose} style={{ float: "right" }}>Close</button>
       <h3 style={{ margin: 0 }}>{row.iata} <small>{row.name}</small>: {r.score ?? "not ranked"}{r.low !== undefined && <> (range {r.low}-{r.high})</>}</h3>
-      <p style={{ margin: "4px 0" }}>Confidence {Math.round(r.confidence * 100)}% (data completeness only). Verdict: <strong>{r.verdict}</strong> - {rule(r.score, r.confidence, r.multiplier)}.</p>
+      <p style={{ margin: "4px 0" }}>Confidence {Math.round(r.confidence * 100)}% (data completeness only). Verdict: <strong>{r.verdict}</strong> - {why(r)}.</p>
 
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <caption style={{ textAlign: "left", fontWeight: 600 }}>Base score = weighted mean of the sub-scores</caption>
@@ -62,9 +69,9 @@ export function Breakdown({ row, weights, onClose }: { row: Row; weights: Weight
           <tr style={{ borderTop: "1px solid #ddd" }}>
             <td style={cell}>{WEIGHT_LABELS.size}</td>
             <td style={cell}>Judgement by hub class {row.hub}, not data (not in confidence)</td>
-            <td style={cell}>{SIZE_PRIOR[row.hub as keyof typeof SIZE_PRIOR]}</td>
+            <td style={cell}>{prior}</td>
             <td style={cell}>{Math.round(w.size * 100)}%</td>
-            <td style={cell}><Bar value={contribution(w.size, SIZE_PRIOR[row.hub as keyof typeof SIZE_PRIOR])} /> {contribution(w.size, SIZE_PRIOR[row.hub as keyof typeof SIZE_PRIOR]).toFixed(1)}</td>
+            <td style={cell}><Bar value={contribution(w.size, prior)} /> {contribution(w.size, prior).toFixed(1)}</td>
           </tr>
           <tr style={{ borderTop: "2px solid #999", fontWeight: 600 }}><td style={cell} colSpan={4}>Base (sum of contributions)</td><td style={cell}>{r.base.toFixed(1)}</td></tr>
         </tbody>

@@ -66,10 +66,12 @@ const find = (rows: MetricsRow[], c: string) => {
 };
 
 /** The inputs scoreAirport reads (raw values, percentiles, seed facts), so a browser can re-score with other weights. */
-const metricsOf = (m: MetricsRow): AirportMetrics => {
-  const { name: _n, notes: _o, state: _s, e2019: _a, depDelayPct: _b, taxiOutMin: _c, opsPerRunway: _d, dep19: _e, dep25: _f, seats19: _g, seats25: _h, ...rest } = m;
-  return rest;
-};
+const metricsOf = (m: MetricsRow): AirportMetrics => ({
+  iata: m.iata, hub: m.hub, pct: m.pct, facts: m.facts, unverified: m.unverified,
+  enpl: m.enpl, addedEnplanements: m.addedEnplanements, cagr19: m.cagr19, cagr2y: m.cagr2y, tafCagr: m.tafCagr,
+  loadFactor: m.loadFactor, upgauge: m.upgauge, peakRatio: m.peakRatio, topShare: m.topShare,
+  arrDelayPct: m.arrDelayPct, nasPerArr: m.nasPerArr, maxRunwayFt: m.maxRunwayFt, peakMonthFactor: m.peakMonthFactor, cargoShare: m.cargoShare,
+});
 
 // ---- score_airports ---------------------------------------------------------------------------------
 const weightsInput = z.object({ growth: z.number().min(0).max(1), pressure: z.number().min(0).max(1), scale: z.number().min(0).max(1), mix: z.number().min(0).max(1), size: z.number().min(0).max(1) })
@@ -137,7 +139,8 @@ export const scoreAirports = defineTool({
     if (!subset.length) throw new ToolError("no hub airports match these filters");
 
     const w = normaliseWeights(weights ?? {});
-    const ranked = rankAirports(subset, w, NOW_YEAR, sortBy).map((r) => ({ ...r, name: subset.find((s) => s.iata === r.iata)?.name }));
+    const byIata = new Map(subset.map((s) => [s.iata, s]));
+    const ranked = rankAirports(subset, w, NOW_YEAR, sortBy).map((r) => ({ ...r, name: byIata.get(r.iata)?.name }));
     const line = (r: (typeof ranked)[number]) => ({
       iata: r.iata, name: r.name, hub: r.hub, score: r.score, range: r.low === undefined ? null : `${r.low}-${r.high}`, confidence: Math.round(r.confidence * 100) / 100,
       verdict: r.verdict, type: r.opportunityType, flags: r.flags, reported: r.reported, boardings2025: r.enpl, addedBoardingsTo2035: r.addedEnplanements,
@@ -145,7 +148,7 @@ export const scoreAirports = defineTool({
     });
     // Extra fields for the page's score breakdown and live re-ranking: kept out of the model's copy.
     const lines = ranked.map(line);
-    const detail = (r: (typeof ranked)[number], l: (typeof lines)[number]) => ({ ...l, base: r.base, multiplier: r.multiplier, subs: r.subs, metrics: metricsOf(subset.find((s) => s.iata === r.iata)!) });
+    const detail = (r: (typeof ranked)[number], l: (typeof lines)[number]) => ({ ...l, base: r.base, multiplier: r.multiplier, subs: r.subs, rule: r.rule, metrics: metricsOf(byIata.get(r.iata)!) });
     const full = { rows: ranked.map((r, i) => detail(r, lines[i]!)), sortBy, weights: w, minHub: "LMSN"[floor], filter: { region, state, airports: wanted } };
     const shown = rowsForModel(lines, national, sortBy);
     if (shown.length < lines.length) notes.push(national

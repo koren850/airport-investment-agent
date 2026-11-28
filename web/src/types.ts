@@ -1,5 +1,5 @@
 import type { Weights } from "../../src/core/scoring/config.js";
-import type { AirportMetrics, Sort } from "../../src/core/scoring/score.js";
+import type { AirportMetrics, OpportunityType, Sort, VerdictRule } from "../../src/core/scoring/score.js";
 
 // The shape of /api/ask (built in src/worker/response.ts). Only the parts the page reads.
 export type Turn = { role: "user" | "assistant"; content: string };
@@ -15,6 +15,7 @@ export interface Row {
   flags: string[];
   addedBoardingsTo2035?: number;
   reported?: string[];
+  rule?: VerdictRule;
   // Extra fields of the full rows: what a browser needs to explain and re-compute the score.
   base?: number;
   multiplier?: number;
@@ -23,7 +24,9 @@ export interface Row {
 }
 export interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
 export interface Attempt { model: string; ms: number; tokens: number; outcome: string }
-export interface ToolResult { name: string; input: unknown; result: { full?: { rows?: Row[]; weights?: Weights; sortBy?: Sort } } }
+/** The full result of score_airports: what the page draws and re-computes from. */
+export interface ScoreFull { rows?: Row[]; weights?: Weights; sortBy?: Sort; minHub?: string; filter?: { region?: string; state?: string; airports?: string[] } }
+export interface ToolResult { name: string; input: unknown; result: { full?: ScoreFull } }
 
 export interface Answer {
   reply: string;

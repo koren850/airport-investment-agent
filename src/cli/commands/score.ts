@@ -4,10 +4,21 @@ import { AuditLog, type DataStore } from "../../core/index.js";
 interface Row { iata: string; name: string; hub: string; score: number | null; range: string | null; confidence: number; verdict: string; flags: string[]; reported: string[]; boardings2025: number; addedBoardingsTo2035: number }
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 
-/** "growth=0.4,mix=0.1" -> { growth: 0.4, mix: 0.1 }. Unknown names and bad numbers fail in the tool's schema. */
-function parseWeights(text?: string): Record<string, number> | undefined {
+const WEIGHT_NAMES = ["growth", "pressure", "scale", "mix", "size"];
+
+/** "growth=0.4,mix=0.1" -> { growth: 0.4, mix: 0.1 }. Weights are re-scaled to sum 1 by the tool. A bad pair is an error with a readable message. */
+export function parseWeights(text?: string): Record<string, number> | undefined {
   if (!text) return undefined;
-  return Object.fromEntries(text.split(",").map((pair) => { const [k = "", v = ""] = pair.split("="); return [k.trim(), v.trim() === "" ? NaN : Number(v)]; }));
+  const out: Record<string, number> = {};
+  for (const pair of text.split(",")) {
+    const [k = "", v = ""] = pair.split("=").map((x) => x.trim());
+    if (!WEIGHT_NAMES.includes(k)) throw new Error(`--weights: "${k || pair}" is not a weight. Use ${WEIGHT_NAMES.join(", ")} (for example growth=0.4,mix=0.1).`);
+    if (k in out) throw new Error(`--weights: "${k}" is given twice.`);
+    const n = Number(v);
+    if (v === "" || !Number.isFinite(n) || n < 0 || n > 1) throw new Error(`--weights: ${k} must be a number from 0 to 1, not "${v}".`);
+    out[k] = n;
+  }
+  return out;
 }
 
 /** airport score --region new-england | --state CA | --airports SNA,BOS [--min-hub S] [--sort enplanements] [--weights growth=0.4,...]: the ranking as a table, grouped by hub class. */

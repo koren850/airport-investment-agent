@@ -27,8 +27,10 @@ export interface ScoreResult {
   flags: string[]; // every flag that applies
   reported: string[]; // flags that rest on an unverified seed fact: text only, no effect on the score
   verdict: string;
+  rule: VerdictRule; // which verdict rule fired, so a page need not match the English text
   opportunityType: OpportunityType;
 }
+export type VerdictRule = "insufficient_data" | "airside" | "law" | "recent_project" | "not_now" | "strong" | "strong_dampened" | "watch" | "low";
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 /** Mean of the numbers present. Nothing present = undefined, never 0 or NaN (bug 1). */
@@ -95,20 +97,24 @@ function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
 }
 
 /** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
-function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType } {
-  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "insufficient" };
+function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType; rule: VerdictRule } {
+  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
   if (mult < VERDICT.notTerminalBelow) {
-    if (applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside" };
-    if (applied.some((f) => FLAGS[f].law)) return { text: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law" };
-    if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal" };
-    return { text: `Not now: ${applied.filter((f) => FLAGS[f].x < 1).map((f) => FLAGS[f].reason).join("; ")}`, type: "terminal" };
+    if (applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
+    if (applied.some((f) => FLAGS[f].law)) return { text: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law", rule: "law" };
+    if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
+    return { text: `Not now: ${applied.filter((f) => FLAGS[f].x < 1).map((f) => FLAGS[f].reason).join("; ")}`, type: "terminal", rule: "not_now" };
   }
-  if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal" };
-  return { text: score >= VERDICT.watch ? "Watchlist" : "Low priority", type: "terminal" };
+  if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal", rule: "strong" };
+  // a high score held back by a multiplier between the two limits is listed, not called strong
+  const rule = score >= VERDICT.strong ? "strong_dampened" : score >= VERDICT.watch ? "watch" : "low";
+  return { text: score >= VERDICT.watch ? "Watchlist" : "Low priority", type: "terminal", rule };
 }
 
 /** Score one airport from its stored percentiles. No peers argument: percentiles were fixed at build time. */
 export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_YEAR): ScoreResult {
+  // confidence divides by the part weights: with none above 0 it would be NaN, so the default weights stand in
+  if (!parts.some((p) => w[p] > 0)) w = WEIGHTS;
   const subs = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k]))])) as ScoreResult["subs"];
   // C4 confidence = data completeness only. Size prior and multiplier are not in it (bug 2).
   const seen = (p: Part) => PARTS[p].filter((k) => isNum(a.pct[k])).length / PARTS[p].length;
@@ -126,7 +132,7 @@ export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_
   return {
     iata: a.iata, hub: a.hub, enpl: a.enpl, addedEnplanements: a.addedEnplanements,
     score, low: score === null ? undefined : Math.min(score, filled(25)), high: score === null ? undefined : Math.max(score, filled(75)),
-    base, confidence, subs, multiplier: c.multiplier, flags: c.flags, reported: c.reported, verdict: v.text, opportunityType: v.type,
+    base, confidence, subs, multiplier: c.multiplier, flags: c.flags, reported: c.reported, verdict: v.text, rule: v.rule, opportunityType: v.type,
   };
 }
 

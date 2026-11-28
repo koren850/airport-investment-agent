@@ -4,6 +4,8 @@ import { nodeStore } from "../../src/cli/nodeStore.js";
 import { AuditLog } from "../../src/core/index.js";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
+import { parseWeights } from "../../src/cli/commands/score.js";
+import { scoreAirport } from "../../src/core/scoring/score.js";
 import { cliLine, rerank, scoreRow } from "../../web/src/rerank.js";
 import type { Row } from "../../web/src/types.js";
 
@@ -44,13 +46,31 @@ describe("browser re-rank", () => {
     }
   });
 
-  it("all-zero sliders fall back to the default weights instead of NaN", async () => {
+  it("all-zero or size-only sliders fall back to the given weights, never NaN", async () => {
     const { full } = await run({ region: "new-england" });
-    const zero = rerank(full.rows, { growth: 0, pressure: 0, scale: 0, mix: 0, size: 0 });
-    expect(zero.every((r) => r.score === null || Number.isFinite(r.score))).toBe(true);
+    for (const weights of [{ growth: 0, pressure: 0, scale: 0, mix: 0, size: 0 }, { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 }]) {
+      const out = rerank(full.rows, weights, "score", full.weights);
+      expect(out.map((r) => [r.iata, r.score])).toEqual(full.rows.map((r) => [r.iata, r.score]));
+      expect(out.every((r) => Number.isFinite(r.confidence))).toBe(true);
+    }
   });
 
-  it("the CLI line carries the weights", () => {
-    expect(cliLine({ growth: 0.4, pressure: 0.2, scale: 0.15, mix: 0.15, size: 0.1 })).toContain("growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1");
+  it("the core never returns a NaN confidence, even with part weights of 0", async () => {
+    const { full } = await run({ region: "new-england" });
+    const r = scoreAirport(full.rows[0]!.metrics!, { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 });
+    expect(Number.isFinite(r.confidence)).toBe(true);
+    expect(r.rule).toBeTypeOf("string");
+  });
+
+  it("the CLI line carries the raw slider values and the question's scope", () => {
+    const line = cliLine({ growth: 0.4, pressure: 0.2, scale: 0.15, mix: 0.15, size: 0.1 }, { filter: { region: "new-england" }, minHub: "N", sortBy: "enplanements" });
+    expect(line).toBe("npm run airport -- score --region new-england --min-hub N --sort enplanements --weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1");
+  });
+
+  it("the CLI weights parser accepts pairs and refuses duplicates and unknown names", () => {
+    expect(parseWeights("growth=0.4,mix=0.1")).toEqual({ growth: 0.4, mix: 0.1 });
+    expect(() => parseWeights("growth=0.4,growth=0.2")).toThrow(/twice/);
+    expect(() => parseWeights("speed=1")).toThrow(/not a weight/);
+    expect(() => parseWeights("growth=abc")).toThrow(/number/);
   });
 });

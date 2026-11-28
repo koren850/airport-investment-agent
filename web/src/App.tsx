@@ -97,7 +97,7 @@ function Exchange({ question, answer: a, voice }: Item & { voice?: ReturnType<ty
       <p dir="auto" style={{ fontWeight: 600, whiteSpace: "pre-wrap" }}>{question}</p>
       <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{a.reply}</p>
       {voice && <button onClick={() => voice.speak(a.reply, a.lang)} aria-label="Read the answer aloud">Read aloud</button>}
-      {rows.length > 0 && <Ranking rows={rows} serverWeights={full?.weights} sortBy={full?.sortBy} />}
+      {rows.length > 0 && <Ranking rows={rows} full={full} />}
       {a.assumptions.length > 0 && (
         <>
           <h3>Assumptions and limits</h3>

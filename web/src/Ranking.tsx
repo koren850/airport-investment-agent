@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
-import type { Sort } from "../../src/core/scoring/score";
 import { Breakdown } from "./Breakdown";
 import { rerank } from "./rerank";
-import type { Row } from "./types";
+import type { Row, ScoreFull } from "./types";
 import { WeightSliders } from "./WeightSliders";
 
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
@@ -30,16 +29,18 @@ export function Dashboard({ rows }: { rows: Row[] }) {
   );
 }
 
-export function Ranking({ rows: serverRows, serverWeights = WEIGHTS, sortBy = "score" }: { rows: Row[]; serverWeights?: Weights; sortBy?: Sort }) {
+export function Ranking({ rows: serverRows, full }: { rows: Row[]; full?: ScoreFull }) {
+  const serverWeights = full?.weights ?? WEIGHTS;
+  const sortBy = full?.sortBy ?? "score";
   const [weights, setWeights] = useState<Weights>(serverWeights);
   const [selected, setSelected] = useState<string>();
   const canRerank = serverRows.every((r) => r.metrics);
   const changed = (Object.keys(weights) as (keyof Weights)[]).some((k) => weights[k] !== serverWeights[k]);
-  const rows = useMemo(() => (canRerank && changed ? rerank(serverRows, weights, sortBy) : serverRows), [serverRows, weights, sortBy, canRerank, changed]);
-  const open = rows.find((r) => r.iata === selected);
+  const rows = useMemo(() => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights) : serverRows), [serverRows, weights, sortBy, serverWeights, canRerank, changed]);
+  const rank = useMemo(() => new Map(rows.map((r, i) => [r.iata, i + 1])), [rows]);
   return (
     <div dir="ltr" style={{ overflowX: "auto" }}>
-      {canRerank && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
+      {canRerank && <WeightSliders weights={weights} serverWeights={serverWeights} changed={changed} scope={{ filter: full?.filter, minHub: full?.minHub, sortBy }} onChange={setWeights} onReset={() => setWeights(serverWeights)} />}
       <Dashboard rows={rows} />
       {Object.entries(HUBS).map(([hub, title]) => {
         const group = rows.filter((r) => r.hub === hub);
@@ -52,30 +53,32 @@ export function Ranking({ rows: serverRows, serverWeights = WEIGHTS, sortBy = "s
             </thead>
             <tbody>
               {group.map((r) => (
-                <tr key={r.iata} style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
-                  <td style={cell}>{rows.indexOf(r) + 1}</td>
-                  <td style={cell}>
-                    {canRerank ? (
-                      <button onClick={() => setSelected(r.iata === selected ? undefined : r.iata)} aria-expanded={r.iata === selected} title="Show how this score is made"
-                        style={{ all: "unset", cursor: "pointer", color: "#2a6fdb", textDecoration: "underline" }}>{r.iata}</button>
-                    ) : r.iata}{" "}<small>{r.name}</small>
-                  </td>
-                  <td style={{ ...cell, minWidth: 90 }}>
-                    {r.score ?? "n/a"}
-                    <div style={{ background: "#e5e5e5", height: 6 }}><div style={{ background: "#2a6fdb", height: 6, width: (r.score ?? 0) + "%" }} /></div>
-                  </td>
-                  <td style={cell}>{r.range ?? "n/a"}</td>
-                  <td style={cell}>{Math.round(r.confidence * 100)}%</td>
-                  <td style={cell}>{r.verdict}</td>
-                  <td style={cell}>{num(r.addedBoardingsTo2035)}</td>
-                  <td style={cell}>{r.flags.join(", ")}</td>
-                </tr>
+                <Fragment key={r.iata}>
+                  <tr style={{ borderTop: "1px solid #ddd", background: r.iata === selected ? "#eef4ff" : undefined }}>
+                    <td style={cell}>{rank.get(r.iata)}</td>
+                    <td style={cell}>
+                      {canRerank ? (
+                        <button onClick={() => setSelected(r.iata === selected ? undefined : r.iata)} aria-expanded={r.iata === selected} title="Show how this score is made"
+                          style={{ background: "none", border: 0, padding: 0, font: "inherit", cursor: "pointer", color: "#2a6fdb", textDecoration: "underline" }}>{r.iata}</button>
+                      ) : r.iata}{" "}<small>{r.name}</small>
+                    </td>
+                    <td style={{ ...cell, minWidth: 90 }}>
+                      {r.score ?? "n/a"}
+                      <div style={{ background: "#e5e5e5", height: 6 }}><div style={{ background: "#2a6fdb", height: 6, width: (r.score ?? 0) + "%" }} /></div>
+                    </td>
+                    <td style={cell}>{r.range ?? "n/a"}</td>
+                    <td style={cell}>{Math.round(r.confidence * 100)}%</td>
+                    <td style={cell}>{r.verdict}</td>
+                    <td style={cell}>{num(r.addedBoardingsTo2035)}</td>
+                    <td style={cell}>{r.flags.join(", ")}</td>
+                  </tr>
+                  {r.iata === selected && <tr><td colSpan={8} style={cell}><Breakdown row={r} weights={weights} fallback={serverWeights} onClose={() => setSelected(undefined)} /></td></tr>}
+                </Fragment>
               ))}
             </tbody>
           </table>
         );
       })}
-      {open && <Breakdown row={open} weights={weights} onClose={() => setSelected(undefined)} />}
     </div>
   );
 }
