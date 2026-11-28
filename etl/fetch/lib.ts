@@ -23,7 +23,13 @@ export function log(...a: unknown[]) {
   console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 }
 
-/** Download url -> data/raw/<name>, unless it already exists. Writes .part first so a killed run never leaves a half file. */
+/** Write a downloaded file as <dest>.part, then rename it: a killed run never leaves a half file under the real name. */
+export async function saveWhole(dest: string, content: Buffer): Promise<void> {
+  await writeFile(dest + ".part", content);
+  renameSync(dest + ".part", dest);
+}
+
+/** Download url -> data/raw/<name>, unless it already exists. */
 export async function download(url: string, name: string, init: RequestInit = {}): Promise<string> {
   const dest = join(RAW_DIR, name);
   if (existsSync(dest) && statSync(dest).size > 0) {
@@ -34,8 +40,7 @@ export async function download(url: string, name: string, init: RequestInit = {}
   const res = await fetch(url, { ...init, headers: { "user-agent": UA, ...(init.headers ?? {}) } });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
   const buf = Buffer.from(await res.arrayBuffer());
-  await writeFile(dest + ".part", buf);
-  renameSync(dest + ".part", dest);
+  await saveWhole(dest, buf);
   log(`saved ${name} (${(buf.length / 1e6).toFixed(1)} MB)`);
   return dest;
 }
@@ -93,11 +98,35 @@ export function tx<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
-/** Stream the CSV lines of the first .csv inside a zip (uses the system `unzip`, avoids extracting 276 MB to disk). */
+/**
+ * Stream the CSV lines of the first .csv inside a zip (uses the system `unzip`, avoids extracting 276 MB to disk).
+ * Throws after the last line when unzip did not exit cleanly: a damaged zip must not pass as a short file.
+ */
 export async function* zipCsvLines(zipPath: string): AsyncGenerator<string> {
-  const p = spawn("unzip", ["-p", zipPath, "*.csv"], { stdio: ["ignore", "pipe", "inherit"] });
-  const rl = createInterface({ input: p.stdout, crlfDelay: Infinity });
-  for await (const line of rl) yield line;
+  const unzip = spawn("unzip", ["-p", zipPath, "*.csv"], { stdio: ["ignore", "pipe", "inherit"] });
+  // resolves with what went wrong, or undefined; it never rejects, so it is safe to await only after the lines are read
+  const failure = new Promise<string | undefined>((done) => {
+    unzip.on("error", (e) => done(e.message));
+    unzip.on("close", (code) => done(code === 0 ? undefined : `exit code ${code}`));
+  });
+  const lines = createInterface({ input: unzip.stdout, crlfDelay: Infinity });
+  let first = true;
+  for await (const line of lines) {
+    yield first ? line.replace(/^\uFEFF/, "") : line; // a byte-order mark would hide the first column's name
+    first = false;
+  }
+  const why = await failure;
+  if (why) throw new Error(`unzip ${zipPath}: ${why}`);
+}
+
+/**
+ * Where each wanted column is in a CSV header row, checked once: a column the file does not have is an error here,
+ * not an empty string in every row.
+ */
+export function columnIndex<K extends string>(header: string[], wanted: readonly K[], file: string): Record<K, number> {
+  const missing = wanted.filter((k) => !header.includes(k));
+  if (missing.length) throw new Error(`${file}: column(s) not in the header: ${missing.join(", ")}`);
+  return Object.fromEntries(wanted.map((k) => [k, header.indexOf(k)])) as Record<K, number>;
 }
 
 /** Minimal CSV line splitter (handles quoted fields with commas; BTS files have no embedded newlines). */

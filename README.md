@@ -92,7 +92,7 @@ The fetch scripts build `data/snapshot.sqlite` once (slow hosts, 40-100 KB/s); i
 
 ```bash
 npm run data:fetch   # every source: OurAirports, FAA enplanements + TAF, BTS Socrata, T-100, On-Time (slow)
-npm run data:check   # source list + sanity numbers
+npm run data:check   # source list + sanity numbers; exits 1 when a hand-checked number is off
 ```
 Scripts are idempotent: files in `data/raw/` and sources already in `source_meta` are skipped.
 

@@ -1,7 +1,7 @@
 // OurAirports airports.csv + runways.csv -> tables airport, runway.
-// Keeps US airports with an IATA code that have scheduled service, are large/medium airports,
-// or appear in the FAA enplanement list (joined later in enplanements.ts via `faa_locid`).
-// Region helper: New England = CT, MA, ME, NH, RI, VT (state comes from iso_region "US-MA").
+// Keeps US airports with an IATA code that have scheduled service or are large/medium airports.
+// FAA hub airports missing from this list are added later, when the serving DB is built (etl/build-serving.ts).
+// The state comes from iso_region ("US-MA"); regions are not stored here (src/core/data/regions.ts maps states to regions).
 // No gate/terminal data exists in OurAirports (or any public national dataset).
 
 import { readFileSync } from "node:fs";
@@ -16,26 +16,6 @@ type Row = Record<string, string>;
 const airports = parse(readFileSync(aPath), { columns: true, skip_empty_lines: true }) as Row[];
 const runways = parse(readFileSync(rPath), { columns: true, skip_empty_lines: true }) as Row[];
 
-const REGION: Record<string, string> = {
-  CT: "New England",
-  MA: "New England",
-  ME: "New England",
-  NH: "New England",
-  RI: "New England",
-  VT: "New England",
-  NY: "Mid-Atlantic",
-  NJ: "Mid-Atlantic",
-  PA: "Mid-Atlantic",
-  DE: "Mid-Atlantic",
-  MD: "Mid-Atlantic",
-  DC: "Mid-Atlantic",
-  CA: "Pacific",
-  OR: "Pacific",
-  WA: "Pacific",
-  AK: "Alaska",
-  HI: "Hawaii",
-};
-
 const keep = airports.filter(
   (a) =>
     a.iso_country === "US" && a.iata_code && (a.scheduled_service === "yes" || a.type === "large_airport" || a.type === "medium_airport"),
@@ -46,14 +26,14 @@ const db = openDb();
 db.exec(`
 DROP TABLE IF EXISTS airport; DROP TABLE IF EXISTS runway;
 CREATE TABLE airport (iata TEXT PRIMARY KEY, ident TEXT, icao TEXT, local_code TEXT, name TEXT, type TEXT, state TEXT,
-  region TEXT, municipality TEXT, lat REAL, lon REAL, elevation_ft INT, scheduled_service INT);
+  municipality TEXT, lat REAL, lon REAL, elevation_ft INT, scheduled_service INT);
 CREATE TABLE runway (ident TEXT, iata TEXT, le TEXT, he TEXT, length_ft INT, width_ft INT, surface TEXT, lighted INT, closed INT);
 CREATE INDEX IF NOT EXISTS runway_iata ON runway(iata);`);
 
 tx(db, () => {
-  const ins = db.prepare("INSERT OR REPLACE INTO airport VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+  const ins = db.prepare("INSERT OR REPLACE INTO airport VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
   for (const a of keep) {
-    const st = (a.iso_region ?? "").replace("US-", "");
+    const state = (a.iso_region ?? "").replace("US-", "");
     ins.run(
       a.iata_code!,
       a.ident!,
@@ -61,8 +41,7 @@ tx(db, () => {
       a.local_code || null,
       a.name!,
       a.type!,
-      st,
-      REGION[st] ?? null,
+      state,
       a.municipality || null,
       Number(a.latitude_deg),
       Number(a.longitude_deg),

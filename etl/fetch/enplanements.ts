@@ -1,7 +1,8 @@
-// FAA Commercial Service Enplanements, CY2019-CY2025 -> table enplanements_cy.
+// FAA Commercial Service Enplanements, the files of CY2019-CY2025 -> table enplanements_cy, which holds CY2018-CY2025
+// (the CY2019 file's prior-year column gives CY2018).
 // Links are scraped (the URL pattern changes every year): CY2025 on the main page, CY19/CY20 as direct
 // xlsx links on previous_years, CY21-CY24 on their own sub-pages.
-// Each file has "CY xx Enplanements" (its year) and the prior year; the file's own year wins.
+// Each file has "CY xx Enplanements" (its year) and the prior year; the file's own year wins (from_file = 1).
 // Columns kept: locid, year, enplanements, hub (L/M/S/N, only from the file's own year), state, city, name.
 // Unit caveat: enplanements = revenue passenger boardings (FAA ACAIS), NOT T-100 segment passengers.
 

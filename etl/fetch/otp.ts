@@ -13,7 +13,26 @@ import { errorMessage } from "../../src/core/errorMessage.js";
 
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { RAW_DIR, UA, download, log, num, openDb, recordSource, sha256File, splitCsv, tx, zipCsvLines } from "./lib.js";
+import { RAW_DIR, UA, columnIndex, download, log, num, openDb, recordSource, sha256File, splitCsv, tx, zipCsvLines } from "./lib.js";
+
+// The columns read from each monthly file. A file without one of them is refused (columnIndex), not read as blanks.
+const COLUMNS = [
+  "Origin",
+  "Dest",
+  "Cancelled",
+  "Diverted",
+  "DepDelay",
+  "ArrDelay",
+  "DepDel15",
+  "ArrDel15",
+  "TaxiOut",
+  "TaxiIn",
+  "CarrierDelay",
+  "WeatherDelay",
+  "NASDelay",
+  "SecurityDelay",
+  "LateAircraftDelay",
+] as const;
 
 const N = Number(process.argv[2] ?? 12);
 const CONCURRENCY = 3;
@@ -70,16 +89,19 @@ async function ingest(y: number, m: number) {
     if (!a) aggs.set(key, (a = new Array(13).fill(0)));
     return a;
   };
-  let header: string[] | undefined,
+  let col: Record<(typeof COLUMNS)[number], number> | undefined,
     rows = 0;
   for await (const line of zipCsvLines(zip)) {
     const c = splitCsv(line);
-    if (!header) {
-      header = c.map((h) => h.trim());
+    if (!col) {
+      col = columnIndex(
+        c.map((h) => h.trim()),
+        COLUMNS,
+        source,
+      );
       continue;
     }
-    const ix = (k: string) => header!.indexOf(k);
-    const g = (k: string) => c[ix(k)] ?? "";
+    const g = (k: (typeof COLUMNS)[number]) => c[col![k]] ?? "";
     rows++;
     const cancelled = num(g("Cancelled")) === 1,
       diverted = num(g("Diverted")) === 1;

@@ -13,8 +13,7 @@ import { errorMessage } from "../../src/core/errorMessage.js";
 
 import { rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { writeFile } from "node:fs/promises";
-import { RAW_DIR, UA, log, num, openDb, recordSource, sha256File, splitCsv, tx, zipCsvLines } from "./lib.js";
+import { RAW_DIR, UA, columnIndex, log, num, openDb, recordSource, saveWhole, sha256File, splitCsv, tx, zipCsvLines } from "./lib.js";
 
 const TABLES = { GEE: "T-100 Domestic Segment (All Carriers)", FJE: "T-100 International Segment (All Carriers)" } as const;
 const FIELDS = [
@@ -29,7 +28,7 @@ const FIELDS = [
   "FREIGHT",
   "UNIQUE_CARRIER",
   "CLASS",
-];
+] as const;
 const pageUrl = (t: string) => `https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=${t}&QO_fu146_anzr=Nv4%20Pn44vr45`;
 
 const years = process.argv.slice(2).map(Number).filter(Boolean);
@@ -72,7 +71,7 @@ async function fetchZip(table: keyof typeof TABLES, year: number): Promise<strin
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok || !type.includes("zip")) throw new Error(`TranStats ${table} ${year}: HTTP ${res.status} ${type}`);
   const buf = Buffer.from(await res.arrayBuffer());
-  await writeFile(dest, buf);
+  await saveWhole(dest, buf); // dest exists only when the whole zip arrived, so the existsSync above never reuses half a download
   log(`saved ${dest} (${(buf.length / 1e6).toFixed(1)} MB)`);
   return dest;
 }
@@ -85,16 +84,20 @@ async function ingest(table: keyof typeof TABLES, year: number) {
 
   const routes = new Map<string, number[]>(); // key -> [deps, seats, pax, freight]
   const carriers = new Map<string, number[]>(); // key -> [deps, seats, pax]
-  let header: string[] | undefined,
+  let col: Record<(typeof FIELDS)[number], number> | undefined,
     rows = 0,
     maxMonth = 0;
   for await (const line of zipCsvLines(zip)) {
     const c = splitCsv(line);
-    if (!header) {
-      header = c.map((h) => h.trim().toUpperCase());
+    if (!col) {
+      col = columnIndex(
+        c.map((h) => h.trim().toUpperCase()),
+        FIELDS,
+        source,
+      );
       continue;
     }
-    const g = (k: string) => c[header!.indexOf(k)] ?? "";
+    const g = (k: (typeof FIELDS)[number]) => c[col![k]] ?? "";
     if (!g("ORIGIN")) continue;
     rows++;
     maxMonth = Math.max(maxMonth, num(g("MONTH")));
