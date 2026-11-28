@@ -73,7 +73,8 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 
   // A model resting after a 429 is skipped; when all of them rest, the loop skips them all and the fixed reply follows.
   for (const provider of deps.providers) {
-    if (run.modelCalls >= MAX_MODEL_CALLS || now() >= run.deadline) break;
+    // A new model needs at least two calls (look up, then answer): with one left it would get no tools and could only answer without data.
+    if (run.modelCalls >= MAX_MODEL_CALLS - 1 || now() >= run.deadline) break;
     const id = `${provider.name}:${provider.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
     if (isResting(id, now())) {
       onEvent({ type: "skip", provider: provider.name, model: provider.model });

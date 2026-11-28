@@ -152,7 +152,7 @@ export const normaliseWeights = (w: Partial<Weights>): Weights => {
   const restDefault = sum(keys.filter((k) => w[k] === undefined).map((k) => WEIGHTS[k]));
   const roomLeft = restDefault > 0 && asked < 1 - 1e-9; // 1e-9: 0.05 + 0.55 + 0.3 + 0.1 is 1.0000000000000002 in floating point
   if (roomLeft) return Object.fromEntries(keys.map((k) => [k, w[k] ?? (WEIGHTS[k] * (1 - asked)) / restDefault])) as Weights;
-  if (asked === 0) return { ...WEIGHTS }; // all five given as 0: nothing to scale
+  if (asked === 0) return Object.fromEntries(keys.map((k) => [k, 0])) as Weights; // all five given as 0: no weights at all (the tool's schema refuses this)
   return Object.fromEntries(keys.map((k) => [k, (w[k] ?? 0) / asked])) as Weights;
 };
 

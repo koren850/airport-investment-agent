@@ -59,15 +59,18 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(await scope({ region: "new-england" })).toMatch(/filter: region new-england, every hub class$/);
   });
 
-  it("a weight asked for is kept as given and the others fill the rest; asked and tool-set shares come back apart", async () => {
-    type W = { weightsPct: Record<string, number>; weightsAskedPct?: Record<string, number> };
-    const w = async (weights: object) => { const o = (await run(scoreAirports, { region: "new-england", weights })) as unknown as W; return [o.weightsAskedPct, o.weightsPct]; };
-    expect(await w({ growth: 0.5 })).toEqual([{ growth: 50 }, { pressure: 21, scale: 11, mix: 11, size: 7 }]);
-    expect(await w({ growth: 0.5, size: 0 })).toEqual([{ growth: 50, size: 0 }, { pressure: 25, scale: 13, mix: 13 }]);
+  it("a weight asked for is kept as given and the others fill the rest; weightsPct has all five applied shares", async () => {
+    const w = async (weights: object) => ((await run(scoreAirports, { region: "new-england", weights })) as unknown as { weightsPct: Record<string, number> }).weightsPct;
+    const defaults = { growth: 30, pressure: 30, scale: 15, mix: 15, size: 10 };
+    expect(await w({ growth: 0.5 })).toEqual({ growth: 50, pressure: 21, scale: 11, mix: 11, size: 7 });
+    expect(await w({ growth: 0.5, size: 0 })).toEqual({ growth: 50, pressure: 25, scale: 13, mix: 13, size: 0 });
     // 1 or more asked for: the asked shares are scaled to sum 1 and the others get 0
-    expect(await w({ growth: 0.5, pressure: 0.51 })).toEqual([{ growth: 50, pressure: 50 }, { scale: 0, mix: 0, size: 0 }]);
-    expect(await w({ growth: 0.05, pressure: 0.55, scale: 0.3, mix: 0.1 })).toEqual([{ growth: 5, pressure: 55, scale: 30, mix: 10 }, { size: 0 }]); // sums to 1.0000000000000002
-    expect((await run(scoreAirports, { region: "new-england" }))).not.toHaveProperty("weightsAskedPct");
+    expect(await w({ growth: 0.5, pressure: 0.51 })).toEqual({ growth: 50, pressure: 50, scale: 0, mix: 0, size: 0 });
+    expect(await w({ growth: 0.05, pressure: 0.55, scale: 0.3, mix: 0.1 })).toEqual({ growth: 5, pressure: 55, scale: 30, mix: 10, size: 0 }); // sums to 1.0000000000000002
+    // {} is no weights: the defaults, and no "weights changed" line
+    const empty = (await run(scoreAirports, { region: "new-england", weights: {} })) as unknown as { weightsPct: object; assumptions: string[] };
+    expect(empty.weightsPct).toEqual(defaults);
+    expect(empty.assumptions.join(" ")).not.toMatch(/Weights changed/);
   });
 
   it("growth since 2019 comes back as a percent too, so the answer need not convert the ratio itself (eval cmp-F2)", async () => {
@@ -76,11 +79,9 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(checkAnswer("BOS grew 1.6% since 2019.", collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
   });
 
-  it("a weight the model chose is not evidence: 42% passes only when the user typed it", async () => {
+  it("the applied share is quotable: it is a tool result, whatever the model sent", async () => {
     const { full: _full, ...forModel } = (await run(scoreAirports, { region: "new-england", weights: { growth: 0.42 } })) as Record<string, unknown>;
-    const answer = "Growth carries 42% of the score.";
-    expect(checkAnswer(answer, collectNumbers(dataOnly(forModel))).unverified).toEqual(["42%"]);
-    expect(checkAnswer(answer, collectNumbers([...dataOnly(forModel), "Put growth at 42%"])).unverified).toEqual([]);
+    expect(checkAnswer("Growth carries 42% of the score.", collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
   });
 
   it("nationwide: top 5 per hub class plus every row that is not a terminal opportunity", async () => {
@@ -123,6 +124,8 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const ok = (weights: object) => scoreAirports.schema.safeParse({ weights }).success;
     expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0 })).toBe(false);
     expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 })).toBe(false);
+    expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0, size: 0 })).toBe(false); // all five zero is no weights at all
+    expect(ok({})).toBe(true);
     expect(ok({ growth: 0 })).toBe(true);
     expect(ok({ growth: 0, pressure: 0, scale: 0, mix: 0.1 })).toBe(true);
   });
@@ -258,8 +261,8 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const seen = collectNumbers(dataOnly(forModel));
     expect(checkAnswer("BGR scores 81 with 100% confidence; growth and pressure carry 30% each.", seen).unverified).toEqual([]);
     // a weight of exactly 1 comes back as 100 too
-    const one = (await run(scoreAirports, { region: "new-england", weights: { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 } })) as unknown as { weightsAskedPct: Record<string, number> };
-    expect(one.weightsAskedPct.growth).toBe(100);
+    const one = (await run(scoreAirports, { region: "new-england", weights: { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 } })) as unknown as { weightsPct: Record<string, number> };
+    expect(one.weightsPct.growth).toBe(100);
   });
 
   it("an invented 100% is still blocked where the tool returned no 100", async () => {

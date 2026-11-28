@@ -117,7 +117,7 @@ function rowsForModel<R extends { hub: string; type: string }>(rows: R[], nation
 export const scoreAirports = defineTool({
   name: "score_airports",
   description:
-    "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights the tool set and weightsAskedPct the ones you sent, in whole percents). " +
+    "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights applied, in whole percents). " +
     "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
     "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
   schema: z.object({
@@ -178,11 +178,9 @@ export const scoreAirports = defineTool({
     const forModel = {
       scope: `showing ${shown.length} of ${lines.length} airports; filter: ${where}, ${classes}`,
       rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })), rowsShown: shown.length, rowsTotal: ranked.length, sortBy, minHub: full.minHub,
-      // The shares the model sent are kept apart: the number guard does not count them as data (see PROSE_KEYS).
-      weightsPct: Object.fromEntries(Object.entries(w).filter(([k]) => !(k in (weights ?? {}))).map(([k, x]) => [k, pct(x)])),
-      ...(weights && { weightsAskedPct: Object.fromEntries(Object.entries(w).filter(([k]) => k in weights).map(([k, x]) => [k, pct(x)])) }),
+      weightsPct: Object.fromEntries(Object.entries(w).map(([k, x]) => [k, pct(x)])), // the shares applied: a tool result, so the answer may quote them
     };
-    const custom = weights ? [`Weights changed by request: ${JSON.stringify(round(w))}. A share asked for is kept as given and the others are scaled to fill the rest; shares that sum to 1 or more are scaled to sum 1 and the others get 0.`] : [];
+    const custom = weights && Object.keys(weights).length ? [`Weights changed by request: ${JSON.stringify(round(w))}. A share asked for is kept as given and the others are scaled to fill the rest; shares that sum to 1 or more are scaled to sum 1 and the others get 0.`] : [];
     return result(forModel, full, [...BASE, ...RANKING, seedLine(), ...custom, ...notes],
       await sources(data, ["enplanements_cy"], ["taf_year", "FAA forecast; fiscal years"], ["t100_carrier_year"], ["airport_metrics"]));
   },

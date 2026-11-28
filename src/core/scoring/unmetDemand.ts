@@ -53,7 +53,7 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
     airport, hub: a.hub,
     peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio),
       // the same two ratios as percent growth since 2019: a model given only 1.016 writes "1.6%" itself, and the number guard rightly blocks it
-      growthPct: growthPct(ratio(a)), classMedianGrowthPct: growthPct(classRatio) },
+      growthPct: growthPct(r3(ratio(a))), classMedianGrowthPct: growthPct(r3(classRatio)) }, // from the rounded ratios shown, so the two always agree
     fullness: { loadFactorPct: r1(pct(a.loadFactor)), classMedianLoadFactorPct: r1(pct(med((r) => r.loadFactor))), fullThresholdPct: FULL_PCT, monthsAtFull: months.filter((m) => m.load_factor >= FULL_PCT).length, monthsChecked: months.length },
     supply: {
       departuresVs2019: r3(change(a.dep25, a.dep19)), seatsVs2019: r3(change(a.seats25, a.seats19)),
