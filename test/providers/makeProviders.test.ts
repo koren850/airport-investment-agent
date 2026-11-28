@@ -14,6 +14,18 @@ describe("makeProviders", () => {
     expect([b!.name, b!.model]).toEqual(["groq", "qwen/qwen3.8-27b"]);
   });
 
+  it("c is Gemini 3.5 Flash-Lite on the same endpoint and key as a", () => {
+    const [a, c] = makeProviders({ ...keys, MODEL_CHAIN: "a,c" });
+    expect([c!.name, c!.model]).toEqual(["gemini", "gemini-3.5-flash-lite"]);
+    expect(c!.name).toBe(a!.name);
+    expect(() => makeProviders({ MODEL_CHAIN: "c" })).toThrow(/GEMINI_API_KEY/);
+  });
+
+  it("c is judged like a: by Groq gpt-oss, never by a Gemini model", async () => {
+    const { judgeFor } = await import("../../evals/judge.js");
+    expect(judgeFor("a", undefined, keys as NodeJS.ProcessEnv).model).toBe("openai/gpt-oss-120b");
+  });
+
   it("a missing key is an error that names the key", () => {
     expect(() => makeProviders({ MODEL_CHAIN: "a" })).toThrow(/GEMINI_API_KEY/);
   });

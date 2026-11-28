@@ -12,8 +12,8 @@ import { nodeStore } from "./nodeStore.js";
 
 // The Node command line. src/core never reads the environment or the disk; entry points (src/cli, evals, scripts, etl) do.
 const USAGE = `usage:
-  npm run airport -- ask "<question>" [--model mock|a|b|a,b] [--trace]
-  npm run airport -- chat [--model mock|a|b|a,b] [--trace]   (a conversation; /exit to quit)
+  npm run airport -- ask "<question>" [--model mock|a|b|c|a,b] [--trace]
+  npm run airport -- chat [--model mock|a|b|c|a,b] [--trace]   (a conversation; /exit to quit)
   npm run airport -- score [--region new-england | --state CA | --airports SNA,BOS] [--min-hub S] [--sort score|enplanements|addedEnplanements] [--weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1]
   npm run airport -- tool <name> '<json input>'`;
 

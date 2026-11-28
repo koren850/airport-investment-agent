@@ -21,7 +21,7 @@ import { gradeCase, goldenValue, type CheckName, type JudgeVerdict, type ToolRun
 export interface EvalRow {
   id: string;
   tags: string[];
-  model: string; // a | b | mock
+  model: string; // a | b | c | mock
   answeredBy: string; // provider:model, or "none" when the model failed
   pass: boolean;
   checks: Partial<Record<CheckName, boolean>>;

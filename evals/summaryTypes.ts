@@ -4,7 +4,7 @@
 export interface Frac { ok: number; of: number }
 
 export interface ModelSummary {
-  model: string; // the --model value: a, b, a,b or mock
+  model: string; // the --model value: a, b, c, a,b or mock
   answeredBy: string; // provider:model of the first row
   cases: number;
   passed: number;

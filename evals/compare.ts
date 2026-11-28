@@ -7,7 +7,7 @@ import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
 import { forTag, readCalibration, readResults, summariseAll, summaryLine } from "./summarise.js";
 
-// Runs the compare8 cases on both candidates (B first: it is the slowest) and writes compare.md.
+// Runs the compare8 cases on the three candidates (B first: it is the slowest) and writes compare.md.
 // A model answers, a model of another family judges. n = 1 run per case, so a gap of one case is noise.
 // Each model run replaces <out>/<model>.<tag>.json; compare.md is then written from every results file in <out>.
 
@@ -18,7 +18,7 @@ async function main() {
   const { values } = parseArgs({ options: { tag: { type: "string", default: "compare8" }, out: { type: "string" }, model: { type: "string" }, trial: { type: "boolean", default: false }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
   const out = values.out ?? defaultOut();
   const all = casesByTag(values.tag!);
-  const models = values.model ? [values.model] : ["b", "a"]; // --model mock: one run, no judge
+  const models = values.model ? [values.model] : ["b", "a", "c"]; // --model mock: one run, no judge
   const judges = new Set<string>();
   let judgeErrors = 0;
 

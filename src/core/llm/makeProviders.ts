@@ -5,26 +5,27 @@ import type { LlmProvider } from "./provider.js";
 
 // The environment the core may read. The CLI passes its .env, the Worker passes its bindings.
 export interface ProviderEnv {
-  MODEL_CHAIN?: string; // comma list, best first: "a,b" | "b" | "mock"
+  MODEL_CHAIN?: string; // comma list, best first: "a,b" | "b" | "c" | "mock"
   GEMINI_API_KEY?: string;
   GROQ_API_KEY?: string;
 }
 
 // Words used in this project:
-//   alias    = "a" or "b", the id you put in MODEL_CHAIN;
+//   alias    = "a", "b" or "c", the id you put in MODEL_CHAIN;
 //   provider = the company that serves the model (gemini, groq), the `name` below;
 //   family   = the kind of model (gemini, qwen, gptoss): reasoning settings are per family and the judge must be of another family than the answerer.
-// The two candidates. The compare run decides which one goes first in MODEL_CHAIN.
+// The three candidates. The compare run decides which one goes first in MODEL_CHAIN. c is a candidate only: the Worker chain stays "a,b".
 const MODELS = {
   a: { name: "gemini", model: "gemini-3.8-flash", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", effort: REASONING_EFFORT.gemini },
   b: { name: "groq", model: "qwen/qwen3.8-27b", url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", effort: REASONING_EFFORT.qwen, stripReasoning: true },
+  c: { name: "gemini", model: "gemini-3.5-flash-lite", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", effort: REASONING_EFFORT.gemini },
 } as const;
 
 export function makeProviders(env: ProviderEnv, fetchFn?: typeof fetch): LlmProvider[] {
   const chain = (env.MODEL_CHAIN ?? "mock").split(",").map((s) => s.trim()).filter(Boolean);
   return chain.map((id) => {
     if (id === "mock") return new MockProvider();
-    if (id !== "a" && id !== "b") throw new Error(`unknown model "${id}" in MODEL_CHAIN (use a, b or mock)`);
+    if (id !== "a" && id !== "b" && id !== "c") throw new Error(`unknown model "${id}" in MODEL_CHAIN (use a, b, c or mock)`);
     const { key, ...m } = MODELS[id];
     const apiKey = env[key];
     if (!apiKey) throw new Error(`${key} is not set (needed for model ${id})`);

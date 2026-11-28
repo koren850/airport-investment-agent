@@ -26,7 +26,7 @@ npm run airport -- tool lookup_airport '{"query":"SFO"}'
 npm run eval -- --model mock                          # scenario table
 ```
 
-Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b`. `.env` is git-ignored.
+Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b` (a = Gemini 3.8 Flash, b = Qwen on Groq, c = Gemini 3.5 Flash-Lite, a candidate only: the live Worker stays on `a,b`). `.env` is git-ignored.
 Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
 
 ## Run the chat UI locally
@@ -69,7 +69,7 @@ Open http://localhost:5173. Without keys the page shows "keys_not_configured". `
 Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; it is calibrated on 6 hand labels (`evals/calibration.json`).
 
 ```bash
-npm run compare                       # both candidates + judge: <out>/a.compare8.json, b.compare8.json, compare.md
+npm run compare                       # three candidates + judge: <out>/a.compare8.json, b.compare8.json, c.compare8.json, compare.md
 npm run compare -- --trial            # B runs 2 cases only and REPLACES b.compare8.json: gates show n/a (trial)
 npm run eval -- --model a --tag redteam --out <out>   # <out>/a.redteam.json, next to the compare8 file
 npm run eval -- --model a --case cmp-A1   # one case, written to <out>/a.case-cmp-A1.json

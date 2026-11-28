@@ -14,9 +14,9 @@ import { COOLDOWN_MS, REASONING_EFFORT } from "../src/limits.js";
 import { waitOn429 } from "./rateLimit.js";
 
 // LLM judge for what code cannot grade. The judge is always another model family than the answerer:
-// Groq gpt-oss-120b judges Gemini answers, Gemini judges qwen answers. The judge never sees the model name.
+// Groq gpt-oss-120b judges Gemini answers (models a and c), Gemini judges qwen answers (b). The judge never sees the model name.
 
-export type Family = "a" | "b" | "hand"; // who wrote the answer: Gemini, qwen, or a person (calibration)
+export type Family = "a" | "b" | "hand"; // who wrote the answer: Gemini (a or c), qwen (b), or a person (calibration)
 export interface JudgeItem {
   id: string;
   by: Family;
