@@ -36,6 +36,16 @@ describe("browser re-rank", () => {
     expect(mine.map((r) => [r.iata, r.score])).toEqual(server.full.rows.map((r) => [r.iata, r.score]));
   });
 
+  it("the verdict rule follows a weight change, as the server computes it", async () => {
+    const { full } = await run({});
+    const weights = { growth: 0, pressure: 0, scale: 1, mix: 0, size: 0 };
+    const mine = rerank(full.rows, weights);
+    const server = new Map((await run({ weights })).full.rows.map((r) => [r.iata, r.rule]));
+    expect(mine.map((r) => [r.iata, r.rule])).toEqual(mine.map((r) => [r.iata, server.get(r.iata)]));
+    const before = new Map(full.rows.map((r) => [r.iata, r.rule]));
+    expect(mine.some((r) => r.rule !== before.get(r.iata))).toBe(true);
+  });
+
   it("the breakdown matches the server row, and the model copy carries no metrics", async () => {
     const { full, rows } = await run({ region: "new-england" });
     expect(rows.every((r) => !("metrics" in r))).toBe(true);

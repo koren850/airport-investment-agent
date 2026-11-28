@@ -12,7 +12,7 @@ export const safeWeights = (w: Weights, fallback: Weights = WEIGHTS): Weights =>
 
 const merge = (row: Row, r: ScoreResult): Row => ({
   ...row, score: r.score, range: r.low === undefined ? null : `${r.low}-${r.high}`,
-  confidence: Math.round(r.confidence * 100) / 100, verdict: r.verdict, flags: r.flags, reported: r.reported, base: r.base, multiplier: r.multiplier, subs: r.subs,
+  confidence: Math.round(r.confidence * 100) / 100, verdict: r.verdict, rule: r.rule, flags: r.flags, reported: r.reported, base: r.base, multiplier: r.multiplier, subs: r.subs,
 });
 
 /** Score again from each row's stored percentiles, in the order scoreAirports would give. Rows without metrics are left out; the page calls this only when every row has them. */
