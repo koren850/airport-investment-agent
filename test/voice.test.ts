@@ -187,7 +187,13 @@ describe("recognizer", () => {
 });
 
 it("speechText stays fast on a long run of '['", () => {
-  const t0 = performance.now();
-  speechText("[".repeat(100_000) + "](x)");
-  expect(performance.now() - t0).toBeLessThan(1500);
+  // Not a wall-clock limit (that fails on a busy machine): 10 times the input may take about 10 times as long, never 100 times (quadratic).
+  const time = (n: number) => {
+    const t0 = performance.now();
+    speechText("[".repeat(n) + "](x)");
+    return performance.now() - t0;
+  };
+  time(10_000); // warm up
+  const small = Math.max(time(10_000), 1);
+  expect(time(100_000)).toBeLessThan(small * 40 + 200);
 });

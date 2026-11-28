@@ -121,8 +121,11 @@ describe("fallback: no model answered", () => {
   });
 
   it("words in capitals are not airports, even when they are real IATA codes", async () => {
-    const { r } = await run([fake("A", [rateLimit()])], {}, "THE airport AND USA SFO on a SUN DAY, CAN ALL of FAA see it?");
+    const { r } = await run([fake("A", [rateLimit()])], {}, "THE airport AND USA SFO on a SUN, CAN ALL of FAA see it?");
     expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "SFO" }]);
+    clearResting();
+    const dayton = await run([fake("A", [rateLimit()])], {}, "How busy is DAY?"); // Dayton, a small hub: not on the stop list
+    expect(dayton.r.toolResults.map((t) => t.input)).toEqual([{ query: "DAY" }]);
   });
 
   it("more than 3 airports named: the first 3 are shown and the reply says there are more", async () => {
@@ -133,7 +136,14 @@ describe("fallback: no model answered", () => {
     expect(three.r.reply).not.toMatch(/more airports/);
   });
 
-  it("past the deadline nothing is looked up", async () => {
+  it("the lookups get a short grace past the deadline: the models may have used all of it", async () => {
+    let clock = 1_000_000;
+    const slow = { ...fake("A", [rateLimit()]), complete: async () => ((clock += 45_500), Promise.reject(rateLimit())) }; // 0.5 s past the 45 s
+    const { r } = await run([slow], { now: () => clock }, "How busy is SFO?");
+    expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "SFO" }]);
+  });
+
+  it("past the deadline and its grace nothing is looked up", async () => {
     let clock = 1_000_000;
     const slow = { ...fake("A", [rateLimit()]), complete: async () => ((clock += 50_000), Promise.reject(rateLimit())) };
     const { r } = await run([slow], { now: () => clock }, "How busy is SFO?");

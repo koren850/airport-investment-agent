@@ -16,6 +16,7 @@ export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts tog
 export const MAX_TOOL_CALLS_PER_TURN = 6; // tool calls the model may make in one reply; the rest get an error result
 export const MODEL_TIMEOUT_MS = 20_000; // one model call
 export const REQUEST_TIMEOUT_MS = 45_000; // the whole question: every model call and tool call together
+export const LOOKUP_GRACE_MS = 1_500; // when no model answered: time past the deadline for the code's own airport lookups (database reads only)
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
 
 export const ANSWER_TARGET_TOKENS = 900; // used in prompt rule R5

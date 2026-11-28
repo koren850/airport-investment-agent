@@ -51,7 +51,7 @@ export const G_BOS_CY2025 = { locid: "BOS", year: 2025, enplanements: 21_021_153
 // 20% more than BOS CY2025 boardings: 21,021,153 x 1.2 (the calculate tool returns it rounded, 25,225,384)
 export const G_BOS_CY2025_PLUS_20PCT = { boardings: 25_225_383.6 } as const;
 
-// Bangor's share of the CY2025 boardings of New England's top two candidates (BGR 437,108 + PWM 1,287,041 = 1,724,149), in percent
+// Bangor's share of the combined CY2025 boardings of BGR and PWM (437,108 + 1,287,041 = 1,724,149), in percent
 export const G_BGR_SHARE_OF_TOP2_NE = { pct: 25.35 } as const;
 
 // National busiest by CY2025 boardings (sortBy: "enplanements")

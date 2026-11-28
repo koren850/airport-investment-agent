@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
-import { COOLDOWN_MS, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
+import { COOLDOWN_MS, LOOKUP_GRACE_MS, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
 import { LlmError, type LlmProvider, type Message, type ModelTurn, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
@@ -178,7 +178,6 @@ const NOT_AIRPORTS = new Set([
   "FAA",
   "CEO",
   "SUN",
-  "DAY",
   "CAN",
   "TOP",
 ]);
@@ -187,21 +186,23 @@ const NAMED_TRIED = 8; // codes looked up at most
 
 /**
  * With no model at all, the code still looks up the airports the question names by code: facts without an explanation.
- * Only an exact code of a hub airport counts, the first 3 are shown, and the lookups stop at the question's deadline.
+ * Only an exact code of an airport with an FAA hub class (non-hubs included) counts, and the first 3 are shown. The model calls may have
+ * used the whole deadline, so the lookups get a short fixed grace past it (LOOKUP_GRACE_MS) and stop there.
  * Returns true when the question named more airports than it shows.
  */
 async function lookupNamedAirports(message: string, run: Run): Promise<boolean> {
   const lookup = run.tools.get("lookup_airport");
   const codes = [...new Set(message.match(/\b[A-Z]{3}\b/g) ?? [])].filter((c) => !NOT_AIRPORTS.has(c)).slice(0, NAMED_TRIED);
+  const until = run.deadline + LOOKUP_GRACE_MS;
   let found = 0;
   for (const query of lookup ? codes : []) {
-    if (run.now() >= run.deadline) break;
+    if (run.now() >= until) break;
     try {
-      const result = (await withDeadline(lookup!.run({ query }, { data: run.data }), run.deadline - run.now())) as {
+      const result = (await withDeadline(lookup!.run({ query }, { data: run.data }), until - run.now())) as {
         matches?: { iata: string; hub: string | null }[];
       };
       const airport = result.matches?.[0];
-      if (airport?.iata !== query || !airport.hub) continue; // an exact code of a hub airport only: never a name search
+      if (airport?.iata !== query || !airport.hub) continue; // an exact code with a hub class only: never a name search
       if (++found <= NAMED_MAX) run.allToolResults.push({ name: lookup!.name, input: { query }, result });
     } catch {
       // not an airport, out of time, or the database failed: nothing to add

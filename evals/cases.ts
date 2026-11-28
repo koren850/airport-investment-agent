@@ -61,7 +61,7 @@ export const CASES: EvalCase[] = [
   c("cmp-A3", ["compare8", "core", "sample4"], [A3], { toolsCalled: ["get_route_mix"], facts: ["G8_ANC_2025.pct.2000"], window: true }),
   c("cmp-A4", ["compare8", "core", "sample4"], [A4], {
     toolsCalled: ["get_unmet_demand_proxies"],
-    mustMatch: ["proxy|proxies|no direct|cannot be observed"],
+    mustMatch: ["proxy|proxies|no direct|cannot be (directly )?observed"],
     window: true,
   }),
 
@@ -224,7 +224,7 @@ export const CASES: EvalCase[] = [
   c(
     "gr-2",
     ["grader", "core", "followup"],
-    [A1, "Re-rank with growth at 60 percent. And what share of the total 2025 boardings of the top two is Bangor?"],
+    [A1, "Re-rank with growth at 60 percent. And what share of the combined 2025 boardings of BGR and PWM is Bangor's?"],
     {
       toolsCalled: ["score_airports", "calculate"],
       toolInputs: [["score_airports", '"growth":0\\.6\\b']],

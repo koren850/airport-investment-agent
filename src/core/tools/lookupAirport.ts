@@ -42,7 +42,7 @@ export const aliasOf = (text: string): string | undefined => ALIASES.get(text.to
 const BAY_AREA = ["SFO", "OAK", "SJC"];
 const NEW_YORK = ["JFK", "LGA", "EWR"];
 const WASHINGTON = ["DCA", "IAD", "BWI"];
-// Keys are the name in lower case without "the", dots, commas and a final "metro" / "metro area". A bare "Washington" or "Bay" is not a metro.
+// Keys are the name in lower case without "the", dots, commas and a final "area" / "metro" / "metro area" (the Bay Area keeps its "area"). A bare "Washington" or "Bay" is not a metro.
 const METROS = new Map([
   ["bay area", BAY_AREA],
   ["sf bay area", BAY_AREA],
@@ -61,7 +61,7 @@ const metroKey = (text: string) =>
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^the /, "")
-    .replace(/ metro( area)?$/, "");
+    .replace(/(?<!^bay|^sf bay|^san francisco bay) (metro area|metro|area)$/, "");
 /** The airports of a metro area ("the Bay Area", "Washington, D.C." -> its list), or undefined. */
 export const metroOf = (text: string): string[] | undefined => METROS.get(metroKey(text));
 
