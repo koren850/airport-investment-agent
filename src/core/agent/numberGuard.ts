@@ -81,7 +81,18 @@ export function dataOnly(result: unknown): string[] {
   return values;
 }
 
-const URL = /https?:\/\/\S+/g;
+// A link: http(s)://... or a bare www. host, up to whitespace or a closing ) ] > " '. Sentence punctuation at the end is not part of it.
+const URL = /(?:https?:\/\/|www\.)[^\s)\]>"']+/gi;
+const linksIn = (text: string): { url: string; start: number }[] =>
+  [...text.matchAll(URL)].map((m) => ({ url: m[0].replace(/[.,;:!?]+$/, ""), start: m.index! }));
+
+/** Every link in a tool result or a message, prose fields (sources, url) included: these are the links an answer may quote. */
+export function collectUrls(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === "string") for (const l of linksIn(value)) into.add(l.url);
+  else if (Array.isArray(value)) value.forEach((v) => collectUrls(v, into));
+  else if (value && typeof value === "object") Object.values(value).forEach((v) => collectUrls(v, into));
+  return into;
+}
 
 /** All numbers in the given texts (tool values, the user's question), as positive values. "12.5M" in a note counts as 12.5 and as 12,500,000. */
 export function collectNumbers(texts: string[]): Set<number> {
@@ -94,8 +105,11 @@ export function collectNumbers(texts: string[]): Set<number> {
   return found;
 }
 
-export function checkAnswer(answer: string, known: Set<number>): GuardResult {
-  const text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
+/** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */
+export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set()): GuardResult {
+  let text = answer.replace(/^\s*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
+  // a quoted source link is not a claim: blank it (same length, so positions hold). An invented link stays, so "https://x.com/43%" is still checked.
+  for (const l of linksIn(text)) if (knownUrls.has(l.url)) text = text.slice(0, l.start) + " ".repeat(l.url.length) + text.slice(l.start + l.url.length);
   const unverified: string[] = [];
   for (const n of numbersIn(text)) {
     const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
@@ -123,7 +137,8 @@ function isDerivable(n: Found, known: Set<number>): boolean {
   const allowed = tolerance(n);
   for (const x of known) {
     if (Math.abs(x - n.value) <= allowed) return true;
-    if (n.suffix === "%" && x < 1.5 && Math.abs(x * 100 - n.value) <= allowed) return true; // the tool gave a fraction (0.97 is also read as 97%)
+    // the tool gave a fraction (0.97 is also read as 97%). Not an exact 1: "confidence: 1" or "Runway 1" must not make "100%" pass; a real 100% is in the data as 100.
+    if (n.suffix === "%" && x < 1.5 && x !== 1 && Math.abs(x * 100 - n.value) <= allowed) return true;
   }
   return false;
 }

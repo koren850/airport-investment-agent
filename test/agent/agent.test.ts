@@ -104,6 +104,21 @@ describe("number guard: model-chosen tool arguments are not evidence", () => {
   });
 });
 
+describe("number guard: links", () => {
+  const OTP = "https://www.transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_9.zip"; // in `sources` of get_delay_stats
+  const delays = toolTurn("get_delay_stats", { airports: ["LAX"] });
+  it("a source link the tool gave can be quoted, digits and all", async () => {
+    const r = await ask(baseDeps([scripted("s", [delays, textTurn(`Source: ${OTP}.`)])]), { message: "LAX delays" });
+    expect(r.stoppedBy).toBeUndefined();
+  });
+  it("the same digits outside the link, or in a link the tool did not give, are still blocked", async () => {
+    for (const reply of ["Data since 1987.", `Source: ${OTP.replace("1987", "1988")}`]) {
+      const r = await ask(baseDeps([scripted("s", [delays, textTurn(reply)])]), { message: "LAX delays" });
+      expect(r.stoppedBy, reply).toBe("data_mode");
+    }
+  });
+});
+
 describe("fallback chain", () => {
   it("restarts the turn on the next model when the first fails", async () => {
     const events: string[] = [];

@@ -7,7 +7,7 @@ import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec,
 import { detectLang, fixedReply, type Lang } from "../lang.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
-import { checkAnswer, collectNumbers, dataOnly } from "./numberGuard.js";
+import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuard.js";
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
@@ -62,6 +62,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     toolCalls: [],
     toolResults: [],
     known: [input.message], // numbers the user typed are allowed in the answer
+    urls: collectUrls(input.message),
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
     guardMode: deps.guardMode ?? GUARD_MODE,
     lang,
@@ -115,6 +116,7 @@ interface Run {
   toolCalls: AskResult["toolCalls"];
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
   known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
+  urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
   deadline: number; // the whole question must be done by then
   guardMode: "warn" | "block";
   lang: Lang;
@@ -153,7 +155,7 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
 /** The number guard. "warn": report the numbers and go on. "block": the model fails, ask() moves to the next one. */
 function guard(reply: string, provider: string, run: Run): void {
-  const { ok, unverified } = checkAnswer(reply, collectNumbers(run.known));
+  const { ok, unverified } = checkAnswer(reply, collectNumbers(run.known), run.urls);
   if (ok) return;
   const blocked = run.guardMode === "block";
   run.onEvent({ type: "guard", provider, unverified, blocked });
@@ -192,6 +194,7 @@ async function execute(call: ToolCall, run: Run, allowed: boolean, invalid: { se
     const out = (await tool.run(parsed.data, { data: run.data })) as Record<string, unknown>;
     const { full: _full, ...forModel } = out;
     run.toolResults.push({ name: call.name, input: call.input, result: out });
+    collectUrls(forModel, run.urls);
     run.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
     return result("ok", JSON.stringify(forModel));
   } catch (err) {

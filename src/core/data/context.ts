@@ -4,7 +4,8 @@ import type { Facts } from "../scoring/score.js";
 // A row with verified: false is shown as "reported" and never changes a score. Set true only after
 // reading the primary source (sourceUrl). An airport that is not on this list may still have such a fact.
 // These facts live in code, not in the database: changing a row needs a deploy, not a data migration.
-// Notes are data for the number guard, and a lone "1" would make "100%" look verified (1 is read as a fraction): keep bare 1s out of note text.
+// Notes are data for the number guard: every number written in a note (a date, an hour, a count) becomes a number the answer may use,
+// so keep stray numbers out of note text. Digits inside a link do not count, and an exact 1 is never read as 100%.
 
 export interface ContextRow {
   iata: string;

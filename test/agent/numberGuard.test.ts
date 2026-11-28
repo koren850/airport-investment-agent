@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
-import { checkAnswer, collectNumbers, dataOnly } from "../../src/core/agent/numberGuard.js";
+import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
 
 const tool = JSON.stringify({ iata: "BOS", enpl_2025: 5612088, delay_pct: 20.99, growth: 0.2099, long_haul_pct: 14.3, min_miles: 2500, dep: 36053 });
 const known = collectNumbers([tool, JSON.stringify({ threshold_mi: 3000 }), "compare 4 airports with 40% growth"]);
@@ -149,6 +149,33 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("a score out of 100 for flights 15 minutes late, 85 full, 2,000 or 3,000 miles")).toEqual([]);
     expect(unverified("100% of flights were late")).toEqual(["100%"]);
     expect(unverified("15% were cancelled")).toEqual(["15%"]);
+  });
+
+  it("links: http(s) in any case and bare www. hosts; the link stops at ) ] > quotes and whitespace", () => {
+    const seen = collectNumbers(["see HTTPS://Example.org/2026/01/22/x-77 and (www.example.org/news/88) then 41 flights", 'a "http://e.org/55" 66']);
+    expect([77, 22, 88, 55].some((n) => seen.has(n))).toBe(false);
+    expect([seen.has(41), seen.has(66)]).toEqual([true, true]);
+    expect([...collectUrls({ sources: [{ url: "https://e.org/a/2026." }], note: "(www.e.org/b/43), ok" })]).toEqual(["https://e.org/a/2026", "www.e.org/b/43"]);
+  });
+
+  it("a link in the answer is skipped only when the tool results gave that exact link", () => {
+    const urls = collectUrls({ sources: [{ url: "https://www.ocair.com/news/2026/01/22/statistics-december-2025" }] });
+    const check = (a: string) => checkAnswer(a, known, urls).unverified;
+    expect(check("Source: https://www.ocair.com/news/2026/01/22/statistics-december-2025.")).toEqual([]);
+    expect(check("Source (https://www.ocair.com/news/2026/01/22/statistics-december-2025), 35.5% late")).toEqual(["35.5%"]);
+    // not the same link: checked digit by digit, as before
+    expect(check("Source: https://www.ocair.com/news/2026/01/23/statistics-december-2025")).toEqual(["23"]);
+    expect(check("see https://x.com/43%")).toEqual(["43%"]);
+    expect(checkAnswer("see https://x.com/43%", known).unverified).toEqual(["43%"]); // no known links at all
+  });
+
+  it("an exact 1 in the data is not 100%; a real fraction and a real 100 still are", () => {
+    const pct = (a: string, ...xs: number[]) => checkAnswer(a, new Set(xs)).ok;
+    expect(pct("100% of flights", 1)).toBe(false);
+    expect(pct("100% of flights", 100)).toBe(true);
+    expect(pct("97% full", 0.97)).toBe(true);
+    expect(pct("100% full", 0.999)).toBe(true); // rounds to 100
+    expect(pct("confidence 1.00", 1)).toBe(true); // the plain number is still known
   });
 
   it("digits inside a link in a note are not data", () => {
