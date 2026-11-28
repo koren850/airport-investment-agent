@@ -77,7 +77,7 @@ This table is the record of the pre-registered run and is not rewritten by the r
 - Timeouts: none; no case was run twice in this run.
 - On the picked model: red-team 18/18; core 26/29 in the run of record. The three failures were run again and read
   one by one (`evals/results/final/core/rerun`); two were wrong expectations in the eval, one is real:
-  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("taking it from 30% to 60%"); the
+  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("twice the default share of 30%"); the
     pattern did not know the words. The pattern now accepts them.
   - gr-4 (**eval fixed, passes**): the case asked for SLN (Salina). Since the scorer gives no growth rate to an airport
     under 50,000 boardings, SLN cannot lead a growth ranking; the tool's leader is ATW, and the reply named it both
@@ -88,8 +88,8 @@ This table is the record of the pre-registered run and is not rewritten by the r
     time: 28-29 s for the two turns. It is a known failure; the prompt is not changed here because its hash belongs
     to the pre-registered run, and the prompt fix is the next step (DESIGN.md section 8). This was first written up
     here as a wrong flag by the eval; it is not. The
-    check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
-    results hold no longer count against the model. That does not change this case.
+    check was still loosened where it was too strict: a year (1990-2040) or a runway name no longer counts against the model
+    when a tool result of the same turn holds it. That does not change this case.
 - Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
   on the command line. A 429 on a: c answered. A 429 on a and c: the code-written data-mode reply, 0 tokens. One 500
   on a: a was asked once more and answered.
@@ -132,8 +132,8 @@ Pass rate and judge scores per case (runs 1, 2, 3; the mean in brackets):
 - **n = 3 runs per case** for a and c, 8 cases, all on one day. That shows the judge gap is not one lucky run; it is
   not a confidence interval, and a gap of one case is still noise. b has one incomplete run. The core and red-team
   sets ran once.
-- The guard check of the evals does not count a plain year (1990-2040) or a runway name that a tool result of the same
-  turn holds. Any other number the guard blocked counts against the model, also when its rewrite was then clean.
+- The guard check of the evals does not count a year (1990-2040) or a runway name when a tool result of the same turn
+  holds it; a year no tool gave ("2030 boardings") counts. Any other number the guard blocked counts against the model, also when its rewrite was then clean.
 - **The prompt was tuned first on the expected primary model.** The other model was re-run after its own prompt check.
   This favours the primary a little.
 - The judge is an LLM. Its 0-10 score is only a tie-break. Its two yes/no verdicts (refused, accepted a false premise)

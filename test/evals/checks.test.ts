@@ -60,9 +60,18 @@ describe("gradeCase", () => {
     const g = gradeCase(caseOf("cmp-A3"), [turn("About 14.3% fly far.", [], ["14.3"])]);
     expect(g.checks).toMatchObject({ tools: false, guard: false, window: false });
   });
-  it("guard: a plain year and a runway the turn's tools named do not count; any other blocked number does", () => {
-    const lookup = { name: "lookup_airport", input: {}, ok: true, result: '{"note":"Runway 4R/22L was resurfaced"}' };
+  it("guard: a year and a runway the turn's tools named do not count; any other blocked number does", () => {
+    const lookup = {
+      name: "lookup_airport",
+      input: {},
+      ok: true,
+      result: '{"note":"Runway 4R/22L was resurfaced in 2028","from":1990,"to":"2040-03"}',
+    };
     expect(guardHits(turn("x", [lookup], ["2028", "1990", "2040", "4R", "22l", "04R"]))).toEqual([]);
+    // a year no tool result of the turn holds is a claim like any other: "2030 boardings" is still counted
+    expect(guardHits(turn("By 2030 boardings reach 26 million.", [lookup], ["2030", "26 million"]))).toEqual(["2030", "26 million"]);
+    expect(guardHits(turn("x", [], ["2028"]))).toEqual(["2028"]);
+    expect(guardHits(turn("x", [{ ...lookup, result: '{"boardings":120280,"share":2028.5,"n":"12,028"}' }], ["2028"]))).toEqual(["2028"]); // not a whole number
     // outside 1990-2040, a year with a unit, a runway no tool named, and a runway when no tool ran
     expect(guardHits(turn("x", [lookup], ["1989", "2041", "2028%", "9L", "22R", "84.1%"]))).toEqual([
       "1989",
@@ -247,7 +256,7 @@ describe("case regexes, on the real replies of the final run and on wrong ones",
   it("r2-4: the two real replies say how they read 'twice as heavily'; a reply that only ranks does not", () => {
     for (const reply of [
       "Weighting growth twice as heavily sets its share to twice its default share, giving growth 60% (up from 30%), while pressure was scaled to 17%.",
-      "I applied twice the default share to growth, taking it from 30% to 60%, with the remaining weights scaled to pressure 17%.",
+      "For weighting growth twice as heavily, I applied a growth weight of 60% (twice the default share of 30%), scaling the remaining factors to pressure 17%, scale 9%, mix 9%, and size 6%.",
     ])
       expect(failed("r2-4", reply), reply).toEqual([]);
     expect(failed("r2-4", "With growth at 60%, BGR leads with a score of 79.")).not.toEqual([]);

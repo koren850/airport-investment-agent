@@ -339,7 +339,7 @@ Run 1, the run the pick was made on (n = 1 per case), kept as it was:
 - Timeouts: none; no case was run twice in this run.
 - On the picked model: red-team 18/18; core 26/29 in the run of record. The three failures were run again and read
   one by one (`evals/results/final/core/rerun`); two were wrong expectations in the eval, one is real:
-  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("taking it from 30% to 60%"); the
+  - r2-4 (**eval fixed, passes**): the reply did say how it read "twice as heavily" ("twice the default share of 30%"); the
     pattern did not know the words. The pattern now accepts them.
   - gr-4 (**eval fixed, passes**): the case asked for SLN (Salina). Since the scorer gives no growth rate to an airport
     under 50,000 boardings, SLN cannot lead a growth ranking; the tool's leader is ATW, and the reply named it both
@@ -349,8 +349,8 @@ Run 1, the run the pick was made on (n = 1 per case), kept as it was:
     guard blocked that draft, the model then called the tools, and the answer the user gets is correct. The cost is
     time: 28-29 s for the two turns. It is a known failure (section 8); the prompt is not changed here because its
     hash belongs to the pre-registered run. This was first written up here as a wrong flag by the eval; it is not. The
-    check was still loosened where it was too strict: a plain year (1990-2040) and a runway name that the turn's tool
-    results hold no longer count against the model. That does not change this case.
+    check was still loosened where it was too strict: a year (1990-2040) or a runway name no longer counts against the model
+    when a tool result of the same turn holds it. That does not change this case.
 - Fallback drill (`npm run drill`, `evals/results/final/drill.json`): 3 of 3 on the real chain, with faults injected
   on the command line. A 429 on a: c answered. A 429 on a and c: the code-written data-mode reply, 0 tokens. One 500
   on a: a was asked once more and answered.

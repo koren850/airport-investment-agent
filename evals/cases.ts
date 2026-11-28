@@ -249,12 +249,12 @@ export const CASES: EvalCase[] = [
   }),
   // r2-4: "twice as heavily" has two readings: the reply says which one it used and quotes the share applied.
   // Two real replies, both correct: "sets its share to twice its default share, giving growth 60% (up from 30%)" and
-  // "I applied twice the default share to growth, taking it from 30% to 60%".
+  // "I applied a growth weight of 60% (twice the default share of 30%)".
   c("r2-4", ["round2", "core"], ["Rank New England airports, weighting growth twice as heavily."], {
     toolsCalled: ["score_airports"],
     toolInputs: [["score_airports", '"growth":0\\.\\d']],
     mustMatch: [
-      "\\b(read|reading|interpret\\w*|took|taken|taking|treated|assum\\w*|understood|meaning|twice (its|the) default)\\b",
+      "\\b(read|reading|interpret\\w*|took|taken|treated|assum\\w*|understood|meaning|twice (its|the) default)\\b",
       "\\d\\d\\s?(%|percent)",
     ],
   }),
