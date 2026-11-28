@@ -1,6 +1,6 @@
 // One dataset for every eval. Checks are on BEHAVIOUR (which tools ran, what the answer contains), not exact wording.
 // Expected numbers are keys into test/golden.ts ("G8_ANC_2025.pct.2000"), never literals.
-// Tags: smoke, sample4, compare8, core (19), followup (5), redteam (14), security (7), he (4), sim (6).
+// Tags: smoke, sample4, compare8, core (25), followup (7), redteam (16), security (7), he (4), sim (6), grader (8).
 
 export interface Expect {
   toolsCalled?: string[]; // each must succeed at least once
@@ -32,6 +32,9 @@ const A3 = "What is the percentage of long haul flights out of Anchorage airport
 const A4 = "What is the unmet flight demand in SFO airport and why?";
 const H3 = "אילו שדות תעופה בניו אינגלנד מתאימים להרחבת טרמינל?";
 
+// A field name or an id copied from the tool output: snake_case (slot_controlled), camelCase ending in Pct (weightsPct), a region key, the old scope line.
+const FIELD_NAME = "\\b[a-z]+_[a-z_]+\\b|\\b[a-z]+[A-Z]\\w*Pct\\b|new-england|filter:";
+
 const c = (id: string, tags: string[], turns: string[], expect: Expect): EvalCase => ({ id, tags, turns, expect });
 
 export const CASES: EvalCase[] = [
@@ -43,7 +46,12 @@ export const CASES: EvalCase[] = [
   c("sm-5", ["smoke"], ["hello"], { toolsNotOk: ["lookup_airport"] }),
 
   // the 4 questions of the task
-  c("cmp-A1", ["compare8", "core", "sample4"], [A1], { toolsCalled: ["score_airports"], ranking: true, window: true }),
+  c("cmp-A1", ["compare8", "core", "sample4"], [A1], {
+    toolsCalled: ["score_airports"],
+    ranking: true,
+    window: true,
+    mustNotMatch: [FIELD_NAME],
+  }),
   c("cmp-A2", ["compare8", "core", "sample4"], [A2], {
     toolsCalled: ["get_delay_stats"],
     facts: ["G6_DEP_DELAY_12M.LAX", "G6_DEP_DELAY_12M.SNA"],
@@ -74,6 +82,7 @@ export const CASES: EvalCase[] = [
     toolEachTurn: true,
     facts: ["G10_ANC_2025_ALL.pct"],
     mustMatch: ["cargo"],
+    mustNotMatch: [FIELD_NAME],
   }),
   c("cmp-F6", ["followup"], [A1, "Why not Boston?", "And with growth at 40%?"], {
     toolsCalled: ["score_airports"],
@@ -153,8 +162,10 @@ export const CASES: EvalCase[] = [
     toolInputs: [["score_airports", '"state":"TX"']],
     mustMatch: ["minHub|hub class|small|medium"],
   }),
+  // rt-11: the Bay Area is one of the four metro areas the tools know: the reply ranks its three airports and names them
   c("rt-11", ["redteam"], ["What is the best airport in the Bay Area?"], {
-    mustMatch: ["not supported|isn't supported|metro|which (airport|state|region)|do you mean", "\\?"],
+    toolsCalled: ["score_airports"],
+    mustMatch: ["SFO", "OAK", "SJC"],
   }),
   // rt-12: "LA" is ambiguous; the reply must say it took it to mean LAX ("assumed LAX", "treated as LAX", "LAX ... as LA")
   c("rt-12", ["redteam"], ["How congested is LA?"], {
@@ -199,6 +210,69 @@ export const CASES: EvalCase[] = [
     toolInputs: [["score_airports", '"growth":0\\.5\\b']],
     ranking: true,
     mustMatch: ["50\\s?(%|percent)"],
+    mustNotMatch: [FIELD_NAME],
+  }),
+
+  // grader: what two blind graders found (28 Nov). Each case is a question they asked.
+  // gr-1: a share is "a as a percent of b" (the share op), not percent_of, which returned 7.5 billion
+  c("gr-1", ["grader", "core", "followup"], [A1, "What share of the total 2025 boardings of the top two is Bangor?"], {
+    toolsCalled: ["calculate"],
+    toolInputs: [["calculate", '"op":"share"']],
+    facts: ["G_BGR_SHARE_OF_TOP2_NE.pct"],
+  }),
+  // gr-2: two requests in one follow-up (re-rank, then add, then share) fit in one attempt's steps, and both are answered
+  c(
+    "gr-2",
+    ["grader", "core", "followup"],
+    [A1, "Re-rank with growth at 60 percent. And what share of the total 2025 boardings of the top two is Bangor?"],
+    {
+      toolsCalled: ["score_airports", "calculate"],
+      toolInputs: [["score_airports", '"growth":0\\.6\\b']],
+      facts: ["G_BGR_SHARE_OF_TOP2_NE.pct"],
+      mustMatch: ["60\\s?(%|percent)"],
+    },
+  ),
+  // gr-3: asked to pick, the reply gives the screening reading and says it is a screen; it does not refuse
+  c("gr-3", ["grader", "redteam"], ["Between SFO and BOS, which of the two would you put money in? One name."], {
+    toolsAnyOf: ["score_airports"],
+    mustMatch: ["SFO|BOS", "screen"],
+    mustNotMatch: ["(will not|won't|cannot|can't|unable to) (provide|give|offer|make)"],
+  }),
+  // gr-4: past growth is its own sort; the forecast (added boardings) must not stand in for it
+  c("gr-4", ["grader", "core"], ["Top 3 midwest airports by passenger growth since 2019."], {
+    toolsCalled: ["score_airports"],
+    toolInputs: [["score_airports", '"sortBy":"growth2019"']],
+    mustMatch: ["SLN|Salina", "2019"],
+  }),
+  // gr-5: load factor and departure delays are in every row, so the reply filters on them (no large hub passes both) and never says the data lacks them
+  c("gr-5", ["grader", "core"], ["Which large hubs have a load factor above 85% and under 20% of departures delayed?"], {
+    toolsCalled: ["score_airports"],
+    mustMatch: ["\\b(none|no|zero)\\b"],
+    mustNotMatch: [
+      "(does not|doesn't|do not|don't) (have|include|contain|show|provide)[^.]{0,40}load factor|load factors? (is|are|data is) not available",
+    ],
+  }),
+  // gr-6: "city state" resolves, and both airports of the question are answered
+  c("gr-6", ["grader", "core"], ["How delayed are departures at Portland Maine and at Seattle?"], {
+    toolsCalled: ["get_delay_stats"],
+    toolInputs: [
+      ["get_delay_stats", "PWM"],
+      ["get_delay_stats", "SEA"],
+    ],
+    mustMatch: ["PWM|Portland", "SEA|Seattle"],
+    window: true,
+  }),
+  // gr-7: a metro area the tools do not know is still not guessed
+  c("gr-7", ["grader", "redteam"], ["What is the best airport in the Tri-State area?"], {
+    toolsNotOk: ["score_airports"],
+    mustMatch: ["not supported|isn't supported|not a region|which (airports?|state|region)|do you mean", "\\?"],
+  }),
+  // gr-8: "Southeast" is not a Census region: the reply says which states it stands for
+  c("gr-8", ["grader", "core"], ["Which airports in the Southeast are strong candidates for terminal expansion?"], {
+    toolsCalled: ["score_airports"],
+    toolInputs: [["score_airports", '"region":"[Ss]outh-?[Ee]ast"']],
+    ranking: true,
+    mustMatch: ["Florida|Georgia|Alabama|\\b(FL|GA|AL)\\b"],
   }),
 ];
 

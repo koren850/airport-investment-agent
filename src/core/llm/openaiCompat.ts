@@ -3,7 +3,7 @@ import { MAX_TOKENS, MODEL_TIMEOUT_MS } from "../../limits.js";
 import { LlmError, sanitizeError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type ModelTurn } from "./provider.js";
 
 // One adapter for every provider that speaks the OpenAI chat format (Gemini and Groq both do).
-// Plain fetch, no SDK: no hidden retries, so the fallback chain is the only retry, and the same code runs in Node and in a Worker.
+// Plain fetch, no SDK: no hidden retries (the agent loop makes the one retry and the fallback, both in the trace), and the same code runs in Node and in a Worker.
 
 export interface CompatOptions {
   name: string; // "gemini" | "groq"

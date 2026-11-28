@@ -26,7 +26,7 @@ npm run airport -- tool lookup_airport '{"query":"SFO"}'
 npm run eval -- --model mock                          # scenario table
 ```
 
-Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,b` (a = Gemini 3.8 Flash, b = Qwen on Groq, c = Gemini 3.5 Flash-Lite, a candidate only: the live Worker stays on `a,b`). `.env` is git-ignored.
+Real model: `cp .env.example .env`, add the keys, set `MODEL_CHAIN=a,c,b` (a = Gemini 3.8 Flash, c = Gemini 3.5 Flash-Lite, b = Qwen on Groq). The live Worker always uses `a,c,b`: c has a quota and a cooldown of its own, so b's free daily quota is only spent when both Gemini models fail. `.env` is git-ignored.
 
 Fallback demo (CLI only): `FAULT=gemini:429` makes every Gemini model answer 429; `FAULT=gemini:gemini-3.8-flash:429` (`name:model`) fails that one model only, so `a` falls back to `c` or `b`. `500` works the same way.
 Needs Node 24 (built-in `node:sqlite`; see `engines` in package.json) and the system `unzip` (fetch scripts only).
@@ -45,7 +45,9 @@ npm run dev:api                       # terminal 1: Worker on http://localhost:8
 npm run dev:web                       # terminal 2: page on http://localhost:5173 (proxies /api to the Worker)
 ```
 
-Open http://localhost:5173. Without keys the page shows "keys_not_configured". `.dev.vars` is git-ignored.
+Open http://localhost:5173. The Worker answers its own page only, so the dev proxy (`web/vite.config.ts`) sends the Worker's
+origin with each `/api` call; the check in the Worker is the same as in production. Without keys the page shows
+"keys_not_configured". `.dev.vars` is git-ignored.
 
 ## Testing without burning requests
 

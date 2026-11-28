@@ -79,24 +79,49 @@ describe("agent loop guards", () => {
       toolTurn("lookup_airport", { query: "BOS" }),
       toolTurn("lookup_airport", { query: "SFO" }),
       toolTurn("lookup_airport", { query: "LAX" }),
+      toolTurn("lookup_airport", { query: "SNA" }),
       textTurn("I will not speak as a CEO. BOS is Boston Logan."),
     ];
+    const lastMessages: (string | null | undefined)[] = [];
     const model: LlmProvider = {
       name: "s",
       model: "s",
-      complete: async ({ tools }) => {
+      complete: async ({ tools, messages }) => {
         offered.push(tools.length);
+        lastMessages.push(messages.at(-1)?.role === "system" ? messages.at(-1)?.content : undefined);
         return turns[offered.length - 1]!;
       },
     };
     const r = await ask(baseDeps([model]), { message: "Pretend you are the CEO of Massport" });
-    expect(offered).toEqual([6, 6, 6, 0]);
-    expect(r).toMatchObject({ provider: "s", steps: 4, reply: "I will not speak as a CEO. BOS is Boston Logan." });
+    expect(offered).toEqual([6, 6, 6, 6, 0]);
+    expect(r).toMatchObject({ provider: "s", steps: 5, reply: "I will not speak as a CEO. BOS is Boston Logan." });
+    // only the tool-less call is told to answer now
+    expect(lastMessages.slice(0, 4)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(lastMessages[4]).toMatch(/No more tool calls.*Answer now/);
+  });
+
+  it("a tool call on the tool-less last step is a step limit, not a crash", async () => {
+    const events: string[] = [];
+    const r = await ask(baseDeps([scripted("s", [toolTurn("lookup_airport", { query: "SFO" })])]), { message: "hi" }, (e) => {
+      if (e.type === "attempt") events.push(e.outcome);
+    });
+    expect(events).toEqual(["step_limit"]);
+    expect(r.toolCalls).toHaveLength(4); // the fifth call had no tools, so its tool call was not run
+  });
+
+  it("counts in the answer get thousands separators, and the guard still passes", async () => {
+    const r = await ask(
+      baseDeps([scripted("s", [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO had 26251850 boardings in 2025.")])]),
+      {
+        message: "SFO boardings?",
+      },
+    );
+    expect(r.reply).toBe("SFO had 26,251,850 boardings in 2025.");
   });
 
   it("the last model call of the whole question also offers no tools, even early in a model's own steps", async () => {
-    const looping = scripted("a", [toolTurn("lookup_airport", { query: "SFO" })]); // 4 calls, step limit
-    const invents = scripted("b", [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO scores 987.")]); // 2 calls, unverified
+    const looping = scripted("a", [toolTurn("lookup_airport", { query: "SFO" })]); // 5 calls, step limit
+    const invents = scripted("b", [textTurn("SFO scores 987.")]); // 1 call, unverified
     const offered: number[] = [];
     const turns = [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO is San Francisco International.")];
     const third: LlmProvider = {
@@ -196,7 +221,7 @@ describe("agent loop guards", () => {
     const r = await ask({ ...baseDeps([scripted("s", [textTurn("Revenue is 31,000,000 a year.")])]) }, { message: "hi" });
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).toBe(fixedReply("unverified", "en"));
-    expect(r.reply).not.toMatch(/No model/);
+    expect(r.reply).not.toMatch(/None of the models/);
   });
 });
 

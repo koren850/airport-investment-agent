@@ -2,7 +2,7 @@
 export { ask, type AskDeps, type AskResult, type ChatTurn } from "./agent/agent.js";
 export { trimHistory } from "./agent/history.js";
 export { airportTools } from "./tools/airportTools.js";
-export { makeProviders } from "./llm/makeProviders.js";
+export { LIVE_CHAIN, makeProviders } from "./llm/makeProviders.js";
 export { buildSystemPrompt } from "../../prompts/system.js";
 export { detectLang, fixedReply, type Lang } from "./lang.js";
 export { formatEvent } from "./format.js";

@@ -14,6 +14,7 @@ describe("calculate", () => {
     expect(await calc(7, "multiply", 5)).toBe(35);
     expect(await calc(7, "divide", 5)).toBe(1.4);
     expect(await calc(20, "percent_of", 50)).toBe(10);
+    expect(await calc(437_108, "share", 1_724_149)).toBe(25.35); // Bangor in the top two of New England: a percent, not 7.5 billion
     expect(await calc(50, "percent_change", 75)).toBe(50);
     expect(await calc(21_021_153, "add_percent", 20)).toBe(25_225_384);
     expect(await calc(200, "add_percent", -20)).toBe(160);

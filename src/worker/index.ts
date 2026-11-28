@@ -1,4 +1,4 @@
-import { airportTools, ask, type AskResult, makeProviders, type AgentEvent } from "../core/index.js";
+import { airportTools, ask, type AskResult, LIVE_CHAIN, makeProviders, type AgentEvent } from "../core/index.js";
 import type { LlmProvider } from "../core/llm/provider.js";
 import { identify, isAdmin, type makeAccessVerifier } from "./access.js";
 import { readAudit, writeAudit } from "./audit.js";
@@ -36,11 +36,11 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
     const gate = await gateChat(req, env, who.email);
     if (!gate.ok) return gate.res;
 
-    // The chain is fixed here on purpose: the live site always tries model a, then b, so a stray MODEL_CHAIN variable (even "mock") cannot change what visitors get.
+    // The chain is fixed here on purpose: the live site always tries model a, then c, then b (LIVE_CHAIN), so a stray MODEL_CHAIN variable (even "mock") cannot change what visitors get.
     // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
     let providers: LlmProvider[];
     try {
-      providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" });
+      providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: LIVE_CHAIN });
     } catch (err) {
       console.error("providers not available", err instanceof Error ? err.message : "error");
       return json({ error: "keys_not_configured", message: "The model keys are not configured." }, 503);

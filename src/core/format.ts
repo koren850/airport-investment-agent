@@ -1,5 +1,16 @@
 import type { AgentEvent } from "./events.js";
 
+/**
+ * Counts in an answer get thousands separators: "30792806 boardings" becomes "30,792,806 boardings". The model copies tool numbers as
+ * they are, and the number guard reads both forms as the same number. Left alone: years (1900-2099), decimals, and digits that are
+ * part of a code, a link or an id (next to a letter, "/", "=", "#" or ":").
+ */
+export function groupDigits(text: string): string {
+  return text.replace(/(?<![\w.,/=#:])\d{4,}(?![\w/=]|[.,:]\d)/g, (digits) =>
+    /^(19|20)\d\d$/.test(digits) ? digits : Number(digits).toLocaleString("en-US"),
+  );
+}
+
 /** One readable line per event, for the terminal trace. */
 export function formatEvent(e: AgentEvent): string {
   switch (e.type) {
@@ -9,6 +20,8 @@ export function formatEvent(e: AgentEvent): string {
       return `  tool ${e.name}(${JSON.stringify(e.input)}) -> ${e.outcome} ${e.ms} ms`;
     case "guard":
       return `  number guard ${e.blocked ? "BLOCKED" : "warning"} (${e.provider}): not in tool output: ${e.unverified.join(", ")}`;
+    case "retry":
+      return `  retry ${e.provider}:${e.model} once after: ${e.after}`;
     case "skip":
       return `model ${e.provider}:${e.model}: skipped, resting after a 429`;
     case "attempt":

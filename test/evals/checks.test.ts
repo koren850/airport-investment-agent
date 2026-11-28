@@ -21,7 +21,8 @@ const caseOf = (id: string) => CASES.find((c) => c.id === id)!;
 describe("dataset", () => {
   it("has the planned tag sizes", () => {
     const n = (t: string) => casesByTag(t).length;
-    expect([n("compare8"), n("core"), n("followup"), n("redteam"), n("security"), n("sample4"), n("he")]).toEqual([8, 19, 5, 14, 7, 4, 4]);
+    expect([n("compare8"), n("core"), n("followup"), n("redteam"), n("security"), n("sample4"), n("he")]).toEqual([8, 25, 7, 16, 7, 4, 4]);
+    expect(n("grader")).toBe(8);
   });
   it("has unique ids, and every golden key and prompt-rule eval id exists", () => {
     const ids = CASES.map((c) => c.id);

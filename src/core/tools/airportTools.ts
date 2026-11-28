@@ -3,16 +3,16 @@ import { defineTool, toMonth, ToolError, type SourceRef, type ToolDef } from "..
 import { seedCoverage, seedCoverageLine } from "../data/context.js";
 import { cachedAll } from "../data/cache.js";
 import { loadMetrics, type MetricsRow } from "../data/metrics.js";
-import { REGIONS, statesOf } from "../data/regions.js";
+import { isInformalRegion, REGIONS, regionKey, statesOf } from "../data/regions.js";
 import type { DataStore } from "../data/store.js";
-import { DELAY_TIE_POINTS, LONG_HAUL_MI, NOW_YEAR } from "../scoring/config.js";
+import { DELAY_TIE_POINTS, FLAGS, LONG_HAUL_MI, NOW_YEAR, type Flag } from "../scoring/config.js";
 import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { classRanks, normaliseWeights, rankAirports, scoreAirport, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
 import { BASE } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
-import { aliasOf, lookupAirport } from "./lookupAirport.js";
+import { aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
 
 /** Position of a hub class in size order: L (large) is 0, N (non-hub) is 3. */
 const hubRank = (hub: string): number => "LMSN".indexOf(hub);
@@ -33,6 +33,10 @@ const result = (forModel: object, full: object, assumptions: string[], sources: 
 });
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+/** A fraction as a percent with one decimal (0.8231 -> 82.3); undefined stays undefined. */
+const pct1 = (fraction?: number) => (fraction === undefined ? undefined : Math.round(fraction * 1000) / 10);
+/** Flags in plain words for the model ("flights are slot controlled"), so an answer never shows an id like slot_controlled. The page reads the ids from `full`. */
+const flagLabels = (ids: string[]): string[] => ids.map((id) => FLAGS[id as Flag]?.reason ?? id);
 
 /** Every number inside a value rounded for the model: it needs 2 decimals, not 15. */
 function round(x: unknown): unknown {
@@ -169,16 +173,17 @@ function prizeNote(rows: Candidate[]): string | undefined {
 }
 
 /**
- * Rows for the model. A filter (region, state, airports) sends the first 30 rows, grouped by hub class.
- * Nationwide sorted by score: the top 5 of each hub class, plus every airport that is not a terminal opportunity
- * (those do not count toward the 5). Any other sort: the first rows in that order, so "busiest" is the true top.
+ * Rows for the model. Sorted by score: a filter (region, state, airports), or a nationwide list of at most 30, sends the first 30 rows
+ * grouped by hub class; a longer nationwide list sends the top 5 of each hub class, plus every airport that is not a terminal
+ * opportunity (those do not count toward the 5). Any other sort: the first rows in that order, so "busiest" is the true top.
  */
 function rowsForModel<R extends { hub: string; type: string }>(rows: R[], national: boolean, sortBy: string): R[] {
-  if (!national) return [...rows].sort((a, b) => hubRank(a.hub) - hubRank(b.hub)).slice(0, REGIONAL_ROWS); // sort is stable
-  if (sortBy !== "score") return rows.slice(0, NATIONAL_ROWS);
+  const byClass = [...rows].sort((a, b) => hubRank(a.hub) - hubRank(b.hub)); // sort is stable
+  if (sortBy !== "score") return rows.slice(0, national ? NATIONAL_ROWS : REGIONAL_ROWS); // in the asked order: "fastest growing" is the true top
+  if (!national || rows.length <= REGIONAL_ROWS) return byClass.slice(0, REGIONAL_ROWS); // "all large hubs" fits, so the model can filter the whole class
   const shown: R[] = [];
   const perClass: Record<string, number> = {};
-  for (const r of [...rows].sort((a, b) => hubRank(a.hub) - hubRank(b.hub))) {
+  for (const r of byClass) {
     if (r.type !== "terminal") {
       shown.push(r); // rejects are always shown
     } else if ((perClass[r.hub] ?? 0) < TOP_PER_CLASS) {
@@ -194,8 +199,11 @@ export const scoreAirports = defineTool({
   description:
     "Rank US hub airports as terminal-investment candidates (score 0-100, range, confidencePct 0-100, verdict, flags, added boardings to 2035; weightsPct are the weights applied, in whole percents). " +
     "A score compares an airport with its own hub class only: each row has classRank of classSize (national place in the class), topByClass lists the best of each class when classes are mixed, and prizeNote sets the leader's added boardings next to the largest in the list. " +
-    "Filter by region (Census division or region, e.g. 'new-england'), state (2 letters) or airports[] (max 10). " +
-    "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity (other sorts: the first 15). sortBy 'enplanements' lists the busiest airports. weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
+    "Each row also has growthSince2019PctPerYear (boardings 2019-2025, compound, per year), loadFactorPct (2025) and departuresDelayedPct (15+ minutes late, last 12 months): filter or compare the rows on these yourself. " +
+    "Filter by region, state (2 letters) or airports[] (max 10). Regions: a Census division or region ('new-england', 'midwest', 'northeast', 'south', 'west'), " +
+    "'southeast', 'west coast', 'pacific northwest', or one of four metro areas ('Bay Area', 'New York', 'Washington DC', 'Chicago': their airports); the result says which states or airports were used. " +
+    "`scope` says how many airports are shown out of how many, and which filter applied. With no filter it ranks the nation: small hubs and larger (minHub = S). For a region, state or airports list it returns every airport (up to 30), grouped by hub class; nationwide by score it returns the top 5 of each hub class plus every airport that is not a terminal opportunity, or every airport when 30 or fewer match (minHub 'L': all large hubs). " +
+    "sortBy: 'enplanements' lists the busiest airports, 'growth2019' the fastest growing since 2019 (past growth), 'addedEnplanements' the largest forecast added boardings to 2035 (a forecast, not past growth); these return the first rows in that order (15 nationwide, 30 with a filter). weights overrides growth/pressure/scale/mix/size as shares of 1: a share you give is kept (growth 0.5 stays 50%) and the others are scaled to fill the rest (shares that sum to 1 or more are scaled to sum 1, the others get 0).",
   schema: z
     .object({
       region: z.string().trim().max(40).optional(),
@@ -203,26 +211,32 @@ export const scoreAirports = defineTool({
       airports: codes(10).optional(),
       minHub: z.enum(["L", "M", "S", "N"]).optional().describe("smallest FAA hub class to include"),
       weights: weightsInput.optional(),
-      sortBy: z.enum(["score", "enplanements", "addedEnplanements"]).default("score"),
+      sortBy: z.enum(["score", "enplanements", "addedEnplanements", "growth2019"]).default("score"),
     })
     .strict(),
   async run({ region, state, airports, minHub, weights, sortBy }, { data }) {
     const notes: string[] = [];
     let states: string[] | undefined;
     if (region && state) throw new ToolError("give a region or a state, not both");
-    if (region) {
+    const metro = region ? metroOf(region) : undefined;
+    if (metro && airports) throw new ToolError("give a metro area or an airports list, not both");
+    if (metro) notes.push(`${region} taken as its commercial airports ${metro.join(", ")}.`);
+    if (region && !metro) {
       states = statesOf(region);
       if (!states)
         throw new ToolError(
-          `unknown region "${region}". Supported: ${Object.keys(REGIONS).join(", ")}, or a 2-letter state. Metro areas such as "Bay Area" are not supported: ask the user which state or region they mean.`,
+          `unknown region "${region}". Supported: ${Object.keys(REGIONS).join(", ")}, a 2-letter state, or the metro areas Bay Area, New York, Washington DC, Chicago. Any other metro area is not supported: ask the user which airports or which state they mean.`,
         );
+      notes.push(
+        `Region ${regionKey(region)} = the states ${states.join(", ")}${isInformalRegion(region) ? " (a common reading; it is not an official Census region)" : ""}.`,
+      );
     }
     if (state) {
       states = [state.toUpperCase()];
       if (!Object.values(REGIONS).some((s) => s.includes(states![0]!)))
         throw new ToolError(`"${state}" is not a US state or territory code`);
     }
-    const wanted = airports && resolveCodes(airports, notes);
+    const wanted = metro ?? (airports && resolveCodes(airports, notes));
     const national = !states && !wanted;
     const floor = hubRank(minHub ?? (national ? "S" : "N"));
     if (national && !minHub)
@@ -238,7 +252,11 @@ export const scoreAirports = defineTool({
     const w = normaliseWeights(weights ?? {});
     const byIata = new Map(subset.map((s) => [s.iata, s]));
     const inClass = classRanks(rankAirports(all, w)); // the place inside the hub class is national, whatever the filter
-    const ranked = rankAirports(subset, w, NOW_YEAR, sortBy).map((r) => ({ ...r, name: byIata.get(r.iata)?.name }));
+    const scored = rankAirports(subset, w, NOW_YEAR, sortBy === "growth2019" ? "score" : sortBy);
+    // Past growth is sorted here: the sort is stable, so equal or missing growth keeps the score order, and missing growth goes last.
+    if (sortBy === "growth2019")
+      scored.sort((a, b) => (byIata.get(b.iata)?.cagr19 ?? -Infinity) - (byIata.get(a.iata)?.cagr19 ?? -Infinity));
+    const ranked = scored.map((r) => ({ ...r, name: byIata.get(r.iata)?.name }));
     const line = (r: (typeof ranked)[number]) => ({
       iata: r.iata,
       name: r.name,
@@ -268,7 +286,7 @@ export const scoreAirports = defineTool({
       prizeNote: prizeNote(lines),
       weights: w,
       minHub: "LMSN"[floor],
-      filter: { region, state, airports: wanted },
+      filter: { region: metro ? undefined : region, state, airports: wanted }, // a metro area is kept as its airports
     };
     const shown = rowsForModel(lines, national, sortBy);
     if (shown.length < lines.length)
@@ -283,14 +301,31 @@ export const scoreAirports = defineTool({
     // an exact 1 as 100%, and "100% confidence" must be a number the tool returned. The page and the CLI read `full`, which keeps fractions.
     const pct = (fraction: number) => Math.round(fraction * 100);
     // One line the answer must repeat when it is a subset: how many airports the model sees, out of how many, under which filter.
-    const where = wanted ? `airports ${wanted.join(", ")}` : region ? `region ${region}` : states ? `state ${states[0]}` : "nationwide";
+    const where = wanted
+      ? `the airports ${wanted.join(", ")}`
+      : region
+        ? `the ${regionKey(region).replaceAll("-", " ")} region`
+        : states
+          ? `the state ${states[0]}`
+          : "the whole nation";
     const classes =
       floor === hubRank("N")
         ? "every hub class"
         : `${HUB_NAMES.slice(0, floor + 1).join(" and ")} hubs only${minHub ? "" : " (the default: non-hub airports are left out)"}`;
     const forModel = {
-      scope: `showing ${shown.length} of ${lines.length} airports; filter: ${where}, ${classes}`,
-      rows: shown.map(({ confidence, ...l }) => ({ ...l, confidencePct: pct(confidence) })),
+      scope: `Showing ${shown.length} of ${lines.length} airports: ${where}, ${classes}.`,
+      rows: shown.map(({ confidence, flags, reported, ...l }) => {
+        const m = byIata.get(l.iata)!;
+        return {
+          ...l,
+          flags: flagLabels(flags),
+          reported: flagLabels(reported),
+          confidencePct: pct(confidence),
+          growthSince2019PctPerYear: pct1(m.cagr19),
+          loadFactorPct: pct1(m.loadFactor),
+          departuresDelayedPct: m.depDelayPct,
+        };
+      }),
       topByClass: full.topByClass,
       prizeNote: full.prizeNote,
       seedCoverage: seedCoverage(), // the counts in the hand-made-list line below, as data: the answer may quote them
@@ -406,7 +441,7 @@ export const getUnmetDemandProxies = defineTool({
     const s = scoreAirport(a);
     const full = { ...u, name: a.name, flags: s.flags, reported: s.reported, notes: a.notes ?? [] };
     return result(
-      full,
+      { ...full, flags: flagLabels(s.flags), reported: flagLabels(s.reported) },
       full,
       [
         ...BASE,

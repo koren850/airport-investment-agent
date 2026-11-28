@@ -19,7 +19,9 @@ const REPLIES = {
     outOfScope:
       "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
     error: "Something went wrong on my side. Please try again in a minute.",
-    noModel: "No model is available right now. Please try again in a minute.",
+    noModel:
+      "None of the models answered ({tried}), so I have no explanation to give. I cover US airports: the expansion ranking by region or state, delays and congestion, long-haul share and unmet-demand signals. The basic facts of an airport do not need a model: name it by its 3-letter code (for example SFO) and I show them.",
+    noModelData: "Looked up without a model:",
     unverified:
       "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
     stepLimit: "I could not finish this analysis within the step limit. Please narrow the question (fewer airports or one metric).",
@@ -29,13 +31,18 @@ const REPLIES = {
     outOfScope:
       "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
     error: "משהו השתבש אצלי. נסו שוב בעוד דקה.",
-    noModel: "אין כרגע מודל זמין. נסו שוב בעוד דקה.",
+    noModel:
+      "אף מודל לא ענה ({tried}), ולכן אין לי הסבר לתת. אני עונה על שדות תעופה בארה״ב: דירוג להרחבה לפי אזור או מדינה, עיכובים ועומס, שיעור הטיסות הארוכות וסימנים לביקוש שלא נענה. נתוני הבסיס של שדה תעופה לא דורשים מודל: כתבו את הקוד שלו בן 3 האותיות (למשל SFO) ואציג אותם.",
+    noModelData: "נשלף בלי מודל:",
     unverified: "לא הצלחתי לאמת את המספרים בתשובה שלי, ולכן אני לא מציג אותה. נסו לשאול על שדות תעופה מסוימים כדי שאוכל לשלוף את הנתונים.",
     stepLimit: "לא הצלחתי לסיים את הניתוח במספר הצעדים המותר. נסו לצמצם את השאלה (פחות שדות תעופה או מדד אחד).",
   },
 } as const;
 
 export const fixedReply = (kind: keyof (typeof REPLIES)["en"], lang: Lang): string => REPLIES[lang][kind];
+
+/** The reply when no model answered: which models were tried and how each ended ("gemini-3.8-flash: rate limit"), and what still works. */
+export const noModelReply = (lang: Lang, tried: string[]): string => fixedReply("noModel", lang).replace("{tried}", tried.join("; "));
 
 /** The first paragraph as plain text, at most `max` characters, cut at a sentence end when possible. For reading aloud or a one-line preview. */
 export function spokenSummary(answer: string, max = 280): string {

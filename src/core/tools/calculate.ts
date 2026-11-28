@@ -10,7 +10,8 @@ const OPS = {
   subtract: (a: number, b: number) => a - b,
   multiply: (a: number, b: number) => a * b,
   divide: (a: number, b: number) => a / b,
-  percent_of: (a: number, b: number) => (a / 100) * b, // a percent of b
+  share: (a: number, b: number) => (a / b) * 100, // a as a percent of b: the part first, the whole second
+  percent_of: (a: number, b: number) => (a / 100) * b, // a percent of b: the percent first, the amount second
   percent_change: (a: number, b: number) => ((b - a) / a) * 100, // from a to b, in percent
   add_percent: (a: number, b: number) => a * (1 + b / 100), // a plus b percent ("20% more than a"); a negative b is "less"
 };
@@ -23,7 +24,12 @@ const MAX_RESULT = 1e15; // above this a double no longer holds every whole numb
 export const calculate = defineTool({
   name: "calculate",
   description:
-    "Arithmetic on two numbers: add, subtract, multiply, divide, percent_of (a percent of b), percent_change (from a to b, in percent), add_percent (a plus b percent: '20% more than a' is add_percent with b = 20, '20% less' is b = -20). " +
+    "Arithmetic on two numbers. op is one of: add (a + b); subtract (a - b); multiply (a x b); divide (a / b); " +
+    "share = what percent a is of b, the answer is a percent ('what share of 400 is 100' is a = 100, b = 400 -> 25); " +
+    "percent_of = a percent of the amount b, the answer is an amount ('25% of 400' is a = 25, b = 400 -> 100); never use percent_of for a share; " +
+    "percent_change = the change from a to b, in percent; " +
+    "add_percent = a plus b percent ('20% more than a' is b = 20, '20% less' is b = -20). " +
+    "For the share of one airport in a total of several, first add the others up, then call share with that total as b. " +
     "a and b must be numbers from the user's question or from an earlier tool result in this turn: look the numbers up first, then calculate in the next step.",
   schema: z.object({ a: z.number(), op: z.enum(Object.keys(OPS) as [Op, ...Op[]]), b: z.number() }).strict(),
   async run({ a, op, b }, { known }) {

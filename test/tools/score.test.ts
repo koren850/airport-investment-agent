@@ -68,12 +68,51 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   it("scope says how many airports are shown, out of how many, under which filter", async () => {
     const scope = async (input: object) => ((await run(scoreAirports, input)) as unknown as { scope: string }).scope;
     expect(await scope({})).toMatch(
-      /^showing \d+ of \d+ airports; filter: nationwide, large and medium and small hubs only \(the default: non-hub airports are left out\)$/,
+      /^Showing \d+ of \d+ airports: the whole nation, large and medium and small hubs only \(the default: non-hub airports are left out\)\.$/,
     );
+    const medium = (await run(scoreAirports, { minHub: "M" })) as unknown as { scope: string; rowsShown: number; rowsTotal: number };
+    expect(medium.scope).toBe(`Showing ${medium.rowsShown} of ${medium.rowsTotal} airports: the whole nation, large and medium hubs only.`);
+    expect(medium.rowsShown).toBeLessThan(medium.rowsTotal); // a subset: the answer must not call it "all"
+    expect(await scope({ region: "new-england" })).toBe("Showing 16 of 16 airports: the new england region, every hub class.");
+  });
+
+  it("a nationwide list of 30 or fewer is shown whole: 'all large hubs' can be filtered by the model", async () => {
     const large = (await run(scoreAirports, { minHub: "L" })) as unknown as { scope: string; rowsShown: number; rowsTotal: number };
-    expect(large.scope).toBe(`showing ${large.rowsShown} of ${large.rowsTotal} airports; filter: nationwide, large hubs only`);
-    expect(large.rowsShown).toBeLessThan(large.rowsTotal); // "all large hubs" is not what the model sees
-    expect(await scope({ region: "new-england" })).toMatch(/filter: region new-england, every hub class$/);
+    expect(large.scope).toBe("Showing 30 of 30 airports: the whole nation, large hubs only.");
+  });
+
+  it("the model's rows carry past growth, load factor and departure delays, and flags in plain words", async () => {
+    const o = (await run(scoreAirports, { airports: ["SFO", "JFK"] })) as unknown as {
+      rows: { iata: string; flags: string[]; growthSince2019PctPerYear: number; loadFactorPct: number; departuresDelayedPct: number }[];
+      full: { rows: { iata: string; flags: string[] }[] };
+    };
+    const sfo = o.rows.find((r) => r.iata === "SFO")!;
+    expect(sfo).toMatchObject({ growthSince2019PctPerYear: -0.9, loadFactorPct: 82.3, departuresDelayedPct: 26.21 });
+    const jfk = o.rows.find((r) => r.iata === "JFK")!;
+    expect(jfk.flags).toContain("flights are slot controlled");
+    expect(JSON.stringify(o.rows)).not.toMatch(/slot_controlled|airside_delay/); // ids stay out of the model's copy
+    expect(o.full.rows.find((r) => r.iata === "JFK")!.flags).toContain("slot_controlled"); // the page still gets the ids
+  });
+
+  it("sortBy growth2019 lists the fastest growing since 2019 first, in that order", async () => {
+    const o = (await run(scoreAirports, { region: "midwest", sortBy: "growth2019" })) as unknown as {
+      rows: { iata: string; growthSince2019PctPerYear: number }[];
+    };
+    const growth = o.rows.map((r) => r.growthSince2019PctPerYear);
+    expect(growth).toEqual([...growth].sort((a, b) => b - a));
+    expect(o.rows[0]!.iata).toBe("SLN");
+  });
+
+  it("informal regions and metro areas say which states or airports they stand for", async () => {
+    const notes = async (region: string) =>
+      ((await run(scoreAirports, { region })) as unknown as { assumptions: string[] }).assumptions.join("\n");
+    expect(await notes("Southeast")).toContain("Region southeast = the states AL, FL, GA, KY, MS, NC, SC, TN, VA, WV (a common reading");
+    expect(await notes("West Coast")).toContain("Region west-coast = the states CA, OR, WA");
+    expect(await notes("pacific northwest")).toContain("the states ID, OR, WA");
+    expect(await notes("the Midwest")).toMatch(/Region midwest = the states IL, IN, MI, OH, WI, IA, KS, MN, MO, NE, ND, SD\.$/m);
+    const bay = (await run(scoreAirports, { region: "Bay Area" })) as unknown as { rows: { iata: string }[]; assumptions: string[] };
+    expect(bay.rows.map((r) => r.iata).sort()).toEqual(["OAK", "SFO", "SJC"]);
+    expect(bay.assumptions.join("\n")).toContain("Bay Area taken as its commercial airports SFO, OAK, SJC.");
   });
 
   it("a weight asked for is kept as given and the others fill the rest; weightsPct has all five applied shares", async () => {
@@ -256,7 +295,9 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("an unknown place gets an error that lists what is supported", async () => {
-    await expect(run(scoreAirports, { region: "Bay Area" })).rejects.toThrow(/new-england.*pacific|pacific.*new-england/s);
+    await expect(run(scoreAirports, { region: "Tri-State area" })).rejects.toThrow(
+      /new-england.*pacific.*Bay Area, New York, Washington DC, Chicago/s,
+    );
   });
 
   it('"LA" is taken as LAX and the answer says so', async () => {

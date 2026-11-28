@@ -103,8 +103,68 @@ describe("fallback: every model resting", () => {
     const { r, events, attempts } = await run([a, b], { now: () => clock.t });
     expect(attempts).toHaveLength(0);
     expect(events.filter((e) => e.type === "skip")).toHaveLength(2);
-    expect(r.reply).toContain("No model is available");
+    expect(r.reply).toContain("None of the models answered (A: resting after a rate limit; B: resting after a rate limit)");
+    expect(r.reply).not.toMatch(/try again/i);
     expect(a.calls).toBe(1);
+  });
+});
+
+describe("fallback: no model answered", () => {
+  it("says which models were tried and how each ended, and shows the airport the question names", async () => {
+    const chain = [fake("A", [rateLimit()]), fake("B", [new LlmError("auth", "401", 401)])];
+    const { r } = await run(chain, {}, "How busy is SFO compared with THE rest?");
+    expect(r.stoppedBy).toBe("data_mode");
+    expect(r.reply).toContain("(A: rate limit; B: auth)");
+    expect(r.reply).toContain("Looked up without a model:\n- SFO: San Francisco International Airport");
+    expect(r.reply).toContain("26,251,850");
+    expect(r.toolResults.map((t) => t.input)).toEqual([{ query: "SFO" }]); // "THE" is not an airport code: no name search
+  });
+
+  it("with no airport code in the question it says what it can answer, in the language of the question", async () => {
+    const en = await run([fake("A", [rateLimit()])], {}, "hello");
+    expect(en.r.reply).toMatch(/^None of the models answered \(A: rate limit\).*3-letter code/);
+    expect(en.r.toolResults).toEqual([]);
+    clearResting();
+    const he = await run([fake("A", [rateLimit()])], {}, "מה שלומך היום");
+    expect(he.r.reply).toMatch(/^אף מודל לא ענה \(A: rate limit\)/);
+  });
+});
+
+describe("fallback: one retry on a 5xx or a timeout", () => {
+  const server = () => new LlmError("server", "503", 503);
+
+  it("a 5xx is retried once on the same model, and the retry is in the trace", async () => {
+    const a = fake("A", [server(), text("A after a retry")]);
+    const b = fake("B", [text("from B")]);
+    const { r, events, attempts } = await run([a, b]);
+    expect(r.reply).toBe("A after a retry");
+    expect([a.calls, b.calls]).toEqual([2, 0]);
+    expect(events.filter((e) => e.type === "retry")).toMatchObject([{ provider: "A", after: "server" }]);
+    expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);
+  });
+
+  it("a model's own timeout is retried once too", async () => {
+    const a = fake("A", [new LlmError("timeout", "no answer in 20000 ms"), text("A after a retry")]);
+    expect((await run([a, fake("B", [text("from B")])])).r.reply).toBe("A after a retry");
+  });
+
+  it("a second 5xx moves on to the next model: one retry per attempt, not per call", async () => {
+    const a = fake("A", [server(), toolTurn, server(), text("never")]);
+    const b = fake("B", [text("from B")]);
+    const { r, attempts } = await run([a, b]);
+    expect(r.reply).toBe("from B");
+    expect([a.calls, b.calls]).toEqual([3, 1]);
+    expect(attempts).toMatchObject([
+      { provider: "A", outcome: "server" },
+      { provider: "B", outcome: "ok" },
+    ]);
+  });
+
+  it("a 429 or a 4xx is not retried", async () => {
+    const a = fake("A", [rateLimit(), text("never")]);
+    const c = fake("C", [new LlmError("client", "400", 400), text("never")]);
+    await run([a, c, fake("B", [text("from B")])]);
+    expect([a.calls, c.calls]).toEqual([1, 1]);
   });
 });
 
@@ -166,11 +226,11 @@ describe("fallback: limits", () => {
     expect(r.stoppedBy).toBe("data_mode"); // the time is gone, so B is not tried
   });
 
-  it("at most 8 model calls per question, over all models", async () => {
+  it("at most 8 model calls per question, over all models, retries included", async () => {
     const loop = (n: string) => fake(n, [toolTurn, toolTurn, toolTurn, new LlmError("server", "500", 500)]);
     const chain = [loop("A"), loop("B"), loop("C")];
     const { r } = await run(chain);
-    expect(chain.map((p) => p.calls)).toEqual([4, 4, 0]);
+    expect(chain.map((p) => p.calls)).toEqual([5, 3, 0]); // A: 3 tool turns, a 500 and its retry; B: what is left of the 8
     expect(r.stoppedBy).toBe("data_mode");
   });
 });

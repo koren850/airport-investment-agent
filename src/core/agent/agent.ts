@@ -3,8 +3,9 @@ import { buildSystemPrompt } from "../../../prompts/system.js";
 import { COOLDOWN_MS, MAX_MODEL_CALLS, MAX_STEPS, MAX_TOOL_CALLS_PER_TURN, REQUEST_TIMEOUT_MS } from "../../limits.js";
 import type { DataStore } from "../data/store.js";
 import type { AgentEvent } from "../events.js";
-import { LlmError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
-import { detectLang, fixedReply, type Lang } from "../lang.js";
+import { LlmError, type LlmProvider, type Message, type ModelTurn, type ToolCall, type ToolSpec, type Usage } from "../llm/provider.js";
+import { groupDigits } from "../format.js";
+import { detectLang, fixedReply, noModelReply, type Lang } from "../lang.js";
 import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
@@ -12,7 +13,7 @@ import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "./numberGuar
 import { toSpec, ToolError, type ToolDef } from "./tools.js";
 
 // The agent loop: user message -> model -> (tool calls -> results)* -> answer.
-// If a model fails, the same turn restarts on the next model of the chain.
+// A 5xx or a timeout gets one retry on the same model; any other failure, or a second one, restarts the turn on the next model of the chain.
 
 export interface AskDeps {
   providers: LlmProvider[]; // the chain, best first
@@ -70,6 +71,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   const attempts: string[] = [];
 
   const failures = new Set<string>(); // why models failed, to pick the honest reply when no data was fetched
+  const tried: string[] = []; // one plain line per model that did not answer ("gemini-3.8-flash: rate limit"), for the no-model reply
 
   // A model resting after a 429 is skipped; when all of them rest, the loop skips them all and the fixed reply follows.
   for (const provider of deps.providers) {
@@ -78,6 +80,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     const id = `${provider.name}:${provider.model}`; // rests and traces are per model: a and c are both "gemini" but never share a cooldown
     if (isResting(id, now())) {
       onEvent({ type: "skip", provider: provider.name, model: provider.model });
+      tried.push(`${provider.model}: resting after a rate limit`);
       continue;
     }
     attempts.push(id);
@@ -114,6 +117,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
         throw err;
       } // a bug in our code: the trace still shows it
       failures.add(err.kind);
+      tried.push(`${provider.model}: ${err.kind.replace("_", " ")}`);
       if (err.kind === "rate_limit") rest(id, now(), COOLDOWN_MS);
       report(err.kind, err.message);
     }
@@ -121,10 +125,15 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 
   // Every model failed: show the data the tools already returned, never an unverified text.
   // With no data to show, say what really happened: numbers I could not verify, a loop I had to stop, or no model at all.
-  const noData = failures.has("unverified") ? "unverified" : failures.has("step_limit") ? "stepLimit" : "noModel";
-  const reply = run.allToolResults.length
-    ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`
-    : fixedReply(noData, lang);
+  let reply: string;
+  if (run.allToolResults.length) reply = `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`;
+  else if (failures.has("unverified")) reply = fixedReply("unverified", lang);
+  else if (failures.has("step_limit")) reply = fixedReply("stepLimit", lang);
+  else {
+    reply = noModelReply(lang, tried);
+    await lookupNamedAirports(input.message, run);
+    if (run.allToolResults.length) reply += `\n${fixedReply("noModelData", lang)}\n${dataSummary(run.allToolResults)}`;
+  }
   return {
     reply,
     provider: "none",
@@ -152,6 +161,27 @@ interface Run {
   onEvent: (e: AgentEvent) => void;
 }
 
+/** With no model at all, the code still looks up the airports the question names by code (at most 3): facts without an explanation. */
+async function lookupNamedAirports(message: string, run: Run): Promise<void> {
+  const lookup = run.tools.get("lookup_airport");
+  if (!lookup) return;
+  for (const query of [...new Set(message.match(/\b[A-Z]{3}\b/g) ?? [])].slice(0, 3)) {
+    try {
+      const result = (await lookup.run({ query }, { data: run.data })) as { matches?: { iata: string }[] };
+      if (result.matches?.[0]?.iata === query) run.allToolResults.push({ name: lookup.name, input: { query }, result }); // an exact code only: "THE" must not find an airport by name
+    } catch {
+      // not an airport, or the database failed: nothing to add
+    }
+  }
+}
+
+// Sent with the last call of an attempt, which gets no tools. Without it a model may still try to call one (seen live), and the attempt is lost.
+const LAST_STEP: Message = {
+  role: "system",
+  content:
+    "No more tool calls are possible in this turn. Answer now, in text, from the tool results above. If something is still missing, say what is missing.",
+};
+
 /** What one attempt may quote: a number or link from another model's tool results does not count. */
 interface Evidence {
   known: string[]; // every value whose numbers the answer may use: the question and tool results (never the model's own tool arguments)
@@ -162,20 +192,36 @@ interface Evidence {
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */
 async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSpec[], run: Run, evidence: Evidence) {
   let badTurns = 0; // model turns in this attempt with at least one invalid tool call
+  let retried = false; // a 5xx or a timeout is often gone a second later: the same model is asked once more, once per attempt
   for (let steps = 1; steps <= MAX_STEPS && run.modelCalls < MAX_MODEL_CALLS; steps++) {
     if (run.now() >= run.deadline) throw new LlmError("timeout", "the question ran out of time");
     const t0 = run.now();
     run.modelCalls++; // counted before the call: a failed call also uses quota
     // The last call we can afford (of this model, or of the whole question) gets no tools: the model can only write text, so it answers from what it has.
     const last = steps === MAX_STEPS || run.modelCalls === MAX_MODEL_CALLS;
-    const turn = await withDeadline(provider.complete({ messages, tools: last ? [] : specs }), run.deadline - run.now());
+    const call = () =>
+      withDeadline(
+        provider.complete(last ? { messages: [...messages, LAST_STEP], tools: [] } : { messages, tools: specs }),
+        run.deadline - run.now(),
+      );
+    let turn: ModelTurn;
+    try {
+      turn = await call();
+    } catch (err) {
+      const transient = err instanceof LlmError && (err.kind === "server" || err.kind === "timeout");
+      if (!transient || retried || run.modelCalls >= MAX_MODEL_CALLS || run.now() >= run.deadline) throw err;
+      retried = true;
+      run.modelCalls++; // the retry is a model call like any other: it counts against the cap
+      run.onEvent({ type: "retry", provider: provider.name, model: provider.model, after: err.kind });
+      turn = await call();
+    }
     run.usage.inputTokens += turn.usage.inputTokens;
     run.usage.outputTokens += turn.usage.outputTokens;
     run.onEvent({ type: "step", provider: provider.name, finish: turn.finish, usage: turn.usage, ms: run.now() - t0 });
 
     if (turn.finish === "length") throw new LlmError("truncated", "the answer hit the token cap");
     if (!turn.toolCalls.length) {
-      const reply = turn.text.trim();
+      const reply = groupDigits(turn.text.trim());
       if (!reply) throw new LlmError("empty", "the model sent no text");
       guard(reply, provider.name, run, evidence);
       return { reply, steps, finish: turn.finish };

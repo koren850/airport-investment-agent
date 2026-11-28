@@ -11,7 +11,7 @@ export const AUDIT_QUESTION_CHARS = 1_000; // question text stored in the audit 
 export const AUDIT_ROWS = 200; // rows the admin page reads
 export const AUDIT_COUNT_DAYS = 7; // the per-person counts cover this many days
 
-export const MAX_STEPS = 4; // model calls per model attempt (a tool round trip is one step); the last one is sent without tools, so it must be text
+export const MAX_STEPS = 5; // model calls per model attempt (a tool round trip is one step); the last one is sent without tools, so it must be text. 5 = look up, add, share, one spare, answer
 export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts together
 export const MAX_TOOL_CALLS_PER_TURN = 6; // tool calls the model may make in one reply; the rest get an error result
 export const MODEL_TIMEOUT_MS = 20_000; // one model call

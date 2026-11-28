@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeProviders } from "../../src/core/llm/makeProviders.js";
+import { LIVE_CHAIN, makeProviders } from "../../src/core/llm/makeProviders.js";
 
 describe("makeProviders", () => {
   const keys = { GEMINI_API_KEY: "g", GROQ_API_KEY: "q" };
@@ -12,6 +12,15 @@ describe("makeProviders", () => {
     const [a, b] = makeProviders({ ...keys, MODEL_CHAIN: "a,b" });
     expect([a!.name, a!.model]).toEqual(["gemini", "gemini-3.8-flash"]);
     expect([b!.name, b!.model]).toEqual(["groq", "qwen/qwen3.8-27b"]);
+  });
+
+  it("the live chain is a, c, b: two Gemini models with ids of their own (so cooldowns of their own), then Groq", () => {
+    const chain = makeProviders({ ...keys, MODEL_CHAIN: LIVE_CHAIN });
+    expect(chain.map((p) => `${p.name}:${p.model}`)).toEqual([
+      "gemini:gemini-3.8-flash",
+      "gemini:gemini-3.5-flash-lite",
+      "groq:qwen/qwen3.8-27b",
+    ]);
   });
 
   it("c is Gemini 3.5 Flash-Lite on the same endpoint and key as a", () => {

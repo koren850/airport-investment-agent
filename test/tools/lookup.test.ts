@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { aliasOf, lookupAirport } from "../../src/core/tools/lookupAirport.js";
-import { statesOf } from "../../src/core/data/regions.js";
+import { aliasOf, lookupAirport, metroOf } from "../../src/core/tools/lookupAirport.js";
+import { stateCode, statesOf } from "../../src/core/data/regions.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
@@ -40,6 +40,22 @@ describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
     for (const q of ["%", "%%", "_", "_%_"]) await expect(lookup(q), q).rejects.toThrow(/no US commercial airport/);
   });
 
+  it('"city state" finds the city in that state: Portland Maine is PWM, Portland OR is PDX', async () => {
+    expect(codes(await lookup("Portland Maine"))).toEqual(["PWM"]);
+    expect(codes(await lookup("Portland, ME"))).toEqual(["PWM"]);
+    expect(codes(await lookup("Portland OR"))[0]).toBe("PDX");
+    expect(codes(await lookup("Seattle"))[0]).toBe("SEA");
+  });
+
+  it("four metro areas return all their airports and say so", async () => {
+    const bay = await lookup("the Bay Area");
+    expect(codes(bay).sort()).toEqual(["OAK", "SFO", "SJC"]);
+    expect(bay.assumed).toBe("the Bay Area taken as its commercial airports SFO, OAK, SJC");
+    expect(codes(await lookup("New York")).sort()).toEqual(["EWR", "JFK", "LGA"]);
+    expect(codes(await lookup("Washington, D.C.")).sort()).toEqual(["BWI", "DCA", "IAD"]);
+    expect(codes(await lookup("Chicago")).sort()).toEqual(["MDW", "ORD"]);
+  });
+
   it("% and _ inside a query are plain characters", async () => {
     await expect(lookup("San%Francisco")).rejects.toThrow(/no US commercial airport/);
   });
@@ -50,7 +66,10 @@ describe("alias and region lookups ignore prototype keys", () => {
     for (const k of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
       expect(aliasOf(k)).toBeUndefined();
       expect(statesOf(k)).toBeUndefined();
+      expect(stateCode(k)).toBeUndefined();
+      expect(metroOf(k)).toBeUndefined();
     }
+    expect(stateCode("New Hampshire")).toBe("NH");
     expect(aliasOf("LA")).toBe("LAX");
     expect(statesOf("New England")).toContain("MA");
   });
