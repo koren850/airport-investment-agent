@@ -47,7 +47,8 @@ const EN = {
   stop: "Stop",
   askBtn: "Ask",
   speechLang: "speech language",
-  footNote: "Public data only. Access is restricted and questions are logged. Voice audio goes to Chrome's speech service.",
+  footNote:
+    "Public data only. Access is restricted, and your questions and the answers are logged with your signed-in email. Voice audio goes to Chrome's speech service.",
   footLink: "How it was tested",
   stopReading: "Stop reading",
   terminal: "Same answer from the terminal:",
@@ -284,7 +285,8 @@ const HE: Labels = {
   stop: "עצירה",
   askBtn: "שאל",
   speechLang: "שפת דיבור",
-  footNote: "נתונים ציבוריים בלבד. הגישה מוגבלת והשאלות נרשמות. שמע הקול נשלח לשירות הדיבור של Chrome.",
+  footNote:
+    "נתונים ציבוריים בלבד. הגישה מוגבלת, והשאלות והתשובות נרשמות יחד עם כתובת האימייל שאיתה נכנסת. שמע הקול נשלח לשירות הדיבור של Chrome.",
   footLink: "איך נבדק",
   stopReading: "עצור הקראה",
   terminal: "אותה תשובה משורת הפקודה:",

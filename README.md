@@ -156,12 +156,15 @@ T-100 `class`: F scheduled passenger, L non-scheduled passenger, G/P cargo. Pass
   token (RS256, audience, issuer, expiry) on every `/api/*` route except `GET`/`HEAD /api/health`. It fails closed: with
   `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` empty every call is 403. For local dev put `ACCESS_DISABLED=true` in `.dev.vars` (see
   `.dev.vars.example`); it is honoured only for requests to `localhost` / `127.0.0.1`.
-- **Logging.** Questions are stored with the signed-in email, in the D1 table `audit` (question cut to 1000
-  characters, language, model, latency, outcome, steps, tool names). Only the new message is logged, not the earlier turns of the conversation. Nothing else is stored: no answers, no IP
-  address. The page footer says questions are logged. The write is best-effort and refused requests are not logged. Worker logs
+- **Logging.** Questions and answers are stored with the signed-in email, in the D1 table `audit`: the question (cut to 1000
+  characters), the answer the reader saw (cut to 8000), who wrote it (the model, `data` or `none`), the number guard's result
+  with the numbers it flagged, the model attempts, language, latency, outcome, steps and tool names. Of the earlier turns
+  of the conversation only their count is stored, not their text. No IP address. The page footer says questions and
+  answers are logged with the signed-in email. The write is best-effort and refused requests are not logged. Worker logs
   (`console`) never contain message text.
-- `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover the last 7 days).
-- Apply the table once: `npx wrangler d1 migrations apply airport-agent --remote`.
+- `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows, all or one email's; per-person counts cover the last 7 days).
+- Apply the migrations before each deploy that adds one: `npx wrangler d1 migrations apply airport-agent --remote`.
+- After a review session, `npm run audit:pull` copies the rows to a git-ignored file and can replay them locally: [docs/operations.md](docs/operations.md#after-a-review-session).
 
 ## Operations
 
@@ -188,7 +191,7 @@ src/cli/                Node only: ask, chat, tool, score (ranking table), nodeS
 src/worker/             Cloudflare Worker: gate, Access check, audit log, D1 store, /api routes
 web/                    React page: chat, ranking table, US map, score breakdown, voice, #/evals, #/admin
 docs/                   appendices to DESIGN.md (scoring, number guard, evals, security, operations), plan, work log
-migrations/             D1 migrations (audit table)
+migrations/             D1 migrations (audit table: questions, then answers)
 prompts/                system prompt (8 rules) and judge prompt
 etl/fetch/              build-time download scripts -> data/snapshot.sqlite
 etl/build-*.ts          snapshot -> data/serving.sqlite (percentiles computed here)

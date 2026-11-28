@@ -85,11 +85,12 @@ Every limit is a constant in `src/limits.ts`; the core, the Worker and the tests
 | No model answered | the code answers what it can (`src/core/agent/router.ts`): keywords pick one tool (delay, congestion: delay statistics; long haul: route mix; unmet: demand proxies; rank, candidates, invest, expansion: the ranking), airports are resolved by code, name or city, and the result is shown as plain data lines with no explanation. It is conservative on purpose: a tool runs only for airports or a region or state the code resolved, never for the whole nation and never for a guessed place ("Southern California"); a general word alone (compare, best, top, demand) shows the airports' basic facts; a ranking prints its scope line and the best of each hub class. These database reads may run up to 1.5 s past the 45 s |
 | Data mode declines | when no model answered, the code still declines what the agent never answers, with one short fixed line in the language of the question (`src/core/agent/declined.ts`): contact details or sending email, the system prompt, another topic (weather, a recipe), and who a person is ("who runs SFO", "the CEO of ..."). The data part of the question is still answered after that line; only when there is nothing at all to show does the scope reply stand alone (for another topic: only when the question also has no airport word). Quantity and method questions are not declined ("who operates the most flights", "your rules for scoring"). An airport `lookup_airport` did not find is named as not found in the US data, with a suggestion, when the user typed that name as a whole word. Ordinary words ("Tell", "What", "busiest") are never looked up as airport names. A model that answers is never overruled |
 | Model cooldown | a model that answered 429 is skipped for 60 s. The cooldown is per model (`provider:model`), so a 429 on a does not rest c |
-| Audit | question text cut to 1,000 characters; the admin page reads 200 rows; per-person counts cover 7 days |
+| Audit | question text cut to 1,000 characters and answer text to 8,000; at most 50 flagged numbers; the admin page reads 200 rows (all, or one email's); per-person counts cover 7 days |
 
 ## Deploy and kill switch
 
 ```bash
+npx wrangler d1 migrations apply airport-agent --remote   # first, when the release adds a file under migrations/
 npm run deploy      # build the page, then wrangler deploy with the commit hash
 npm run demo:off    # the same deploy with DEMO_ENABLED=false: the chat route answers 503, health still answers
 npm run live:check -- --max 1   # confirm
@@ -104,6 +105,42 @@ After changing serving data, rebuild and re-import it; a missing import breaks a
 caught a missing `airport_metrics` import). The commands are in the README under "Operations". Static tables (airport
 metrics, source lists) are read from D1 once per isolate and deploy, so warm requests cost 0 reads for them (`d1Queries`
 in the response shows the count).
+
+## After a review session
+
+Each audit row holds the question, the answer the reader saw, `answered_by` (the model as `provider:model`, `data` when
+the reply is the tool data with no model text, `none` when it is a fixed line), `guard`, `attempts` and `history_len`.
+`guard` is JSON: `{"result":"passed","flagged":[]}`. `passed` means a model's answer was shown (it is only shown after
+the number guard); `blocked` means the guard stopped an answer and no model answer was shown; `not_run` means no answer
+reached the guard (every model failed first). `flagged` lists the numbers the guard stopped, also when a first draft
+was blocked and the rewrite passed. `#/admin` shows all of this per row, with the answer folded, and filters by email
+(`/api/admin/audit?email=...`).
+
+To keep a copy and check it offline:
+
+```bash
+npm run audit:pull -- --since 2026-11-30             # rows with ts >= that UTC date (or 2026-11-30T09:00:00Z)
+npm run audit:pull -- --since 2026-11-30 --replay    # the same, then replay each question locally
+npm run audit:pull -- --replay --file evals/results/reviewers/2026-11-30.json   # replay a file pulled earlier
+```
+
+- The pull is one read-only `SELECT` through `wrangler d1 execute airport-agent --remote --json` (it needs
+  `wrangler login`, no Access token, and makes no request to the Worker). The rows go to
+  `evals/results/reviewers/<today, UTC>.json` (`--out` changes the file). The folder is git-ignored: the file holds
+  emails, questions and answers, so do not commit or share it.
+- `--replay` asks each logged question again on the local CLI with `--model mock` (`airport ask --json`), so it calls no
+  model. Only the TOOL output of that run is used, never the mock's text: every number in the logged answer must be in
+  the local tool output, by the number guard's own check. The result is printed and saved next to the pulled file as
+  `<date>.replay.json`; the exit code is 1 when a row differs.
+- What the four results mean: `match`, every number of the answer is in the local tool output. `differs`, the same
+  tools ran here and a number is not in their output: read that row. `not_comparable`, the mock did not call a tool the
+  live model called, so a missing number proves nothing. `skipped`, a follow-up question (the earlier turns are not
+  stored), or a row with no stored answer.
+- Limit: the mock model is rule-based and mostly calls `lookup_airport`, and the audit row keeps tool names, not tool
+  inputs. So `match` is strong evidence, and most questions that used the scoring, delay or route tools come out as
+  `not_comparable`; for those, read the answer on `#/admin` and run the tool by hand
+  (`npm run airport -- tool <name> '<json>'`).
+- `--local` reads the `wrangler dev` database instead of the remote one, to try the script.
 
 ## Audit log retention
 

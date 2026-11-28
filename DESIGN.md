@@ -394,7 +394,8 @@ no customer data. Every control is listed in [docs/security.md](docs/security.md
   (arithmetic on numbers already in the question or the tool results). Nothing writes or fetches.
 - **What the model can say.** Injected text is data, not instructions (rule R7); the number guard drops an answer with
   an unsupported figure; model text is shown as plain text, under a CSP with no inline script.
-- **What is stored (disclosed).** Each question with the signed-in email. No answers, no IP address, no earlier turns.
+- **What is stored (disclosed).** Each question and the answer shown for it, with the signed-in email, and how the
+  answer was produced (model, guard result, attempts). No IP address, and no text of earlier turns (only their count).
 - **Where data goes.** Questions and tool results go to Google (Groq is used only by the offline evals); Chrome's voice input sends audio to Google.
 
 **Not built, on purpose:** Turnstile and a daily per-user cap. Rate limits do not stop rotation of accounts; the kill

@@ -8,6 +8,8 @@ export const HISTORY_TURN_CHARS = 1_500; // one history turn; longer turns are c
 export const HISTORY_CHARS = 12_000; // all kept history together
 
 export const AUDIT_QUESTION_CHARS = 1_000; // question text stored in the audit log
+export const AUDIT_ANSWER_CHARS = 8_000; // answer text stored in the audit log; a longer answer is cut
+export const AUDIT_GUARD_NUMBERS = 50; // flagged numbers kept in the audit row's guard field
 export const AUDIT_ROWS = 200; // rows the admin page reads
 export const AUDIT_COUNT_DAYS = 7; // the per-person counts cover this many days
 

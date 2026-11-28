@@ -20,12 +20,17 @@ the system; all data is public.
 | Output safety | Model text is shown as plain text. No raw HTML, no CORS headers, `nosniff`, `no-store` |
 | Secrets | Model keys are Worker secrets. `.env` and `.dev.vars` are git-ignored. `gitleaks` is run by hand before a merge to main (it is not in CI) |
 
-**Audit log (disclosed).** Each question is stored with the signed-in email, language, model, latency, outcome, step
-count and tool names, in its own table of the D1 database. Only the new message is stored: no answers, no IP address, no
-earlier turns. The page footer says questions are logged. The write is best-effort (`waitUntil`), and requests refused
-by the gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by
-one admin email only (`#/admin`). Audit rows have no automatic retention yet; purge by hand (`ts` is an ISO string).
-Next step: a scheduled 30-day purge.
+**Audit log (disclosed).** Each question and its answer are stored with the signed-in email, in their own table of the
+D1 database. A row holds the question (cut to 1,000 characters), the answer text the reader saw (cut to 8,000), who
+wrote it (`answered_by`: the model, `data` when the reply is the tool data, `none` when it is a fixed line), the number
+guard's result with the numbers it flagged, the model attempts (model, time, tokens, outcome), language, latency,
+outcome, step count, tool names, and how many earlier turns came with the question. Not stored: the text of earlier
+turns, tool inputs and outputs, the IP address. The page footer says questions and answers are logged with the
+signed-in email. The write is best-effort (`waitUntil`): it never delays or fails an answer, and requests refused by the
+gate (rate limit, size, bad input) are not logged. Worker logs never contain message text. The log is readable by one
+admin email only (`#/admin`); the admin can also copy it to a git-ignored local file (`npm run audit:pull`,
+[operations.md](operations.md#after-a-review-session)). Audit rows have no automatic retention yet; purge by hand
+(`ts` is an ISO string). Next step: a scheduled 30-day purge.
 
 ```bash
 npx wrangler d1 execute airport-agent --remote --command "DELETE FROM audit WHERE ts < strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')"
@@ -63,6 +68,6 @@ a request that skips the edge still gets a 403. `/api/health` is deliberately op
 Routes: `POST /api/ask`, `GET /api/me`, `GET /api/admin/audit` (admin only), `GET /api/health`. `/api/ask` can stream status lines before the answer; they are written by code from the tool name and the tool result (the airport codes the database returned, a row count), never from the model's text or tool input.
 
 Local development: `ACCESS_DISABLED=true` in `.dev.vars` skips the Access check, and is honoured only for requests to
-`localhost` / `127.0.0.1`. The audit table is applied once with `npx wrangler d1 migrations apply airport-agent
---remote`. `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover
+`localhost` / `127.0.0.1`. The audit table's migrations are applied with `npx wrangler d1 migrations apply airport-agent
+--remote`, before the deploy that needs them. `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover
 the last 7 days).

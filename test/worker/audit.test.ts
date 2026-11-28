@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../../src/limits.js";
+import { AUDIT_ANSWER_CHARS, AUDIT_GUARD_NUMBERS, AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../../src/limits.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { handle } from "../../src/worker/index.js";
 import { makeAccessVerifier } from "../../src/worker/access.js";
+import { answeredBy, guardSummary, readAudit, writeAudit } from "../../src/worker/audit.js";
+import type { AgentEvent } from "../../src/core/index.js";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 
 // A D1 fake that records every statement and bound values.
 function makeEnv(over: Record<string, string> = {}) {
@@ -42,6 +45,23 @@ const ask = (message: string) =>
     body: JSON.stringify({ message }),
   });
 const deps = { providers: () => [new MockProvider()] };
+/** A full audit row for writeAudit; `over` changes the fields a test is about. */
+const row = (over: Partial<Parameters<typeof writeAudit>[1]> = {}) => ({
+  email: "e",
+  question: "q",
+  lang: "en",
+  model: "m",
+  latency_ms: 1,
+  outcome: "ok",
+  steps: 1,
+  tools: "",
+  answer: "a",
+  answered_by: "m:m",
+  guard: "{}",
+  attempts: "[]",
+  history_len: 0,
+  ...over,
+});
 
 describe("audit log", () => {
   it("writes one row per /api/ask through waitUntil, with the reviewer's email", async () => {
@@ -59,6 +79,129 @@ describe("audit log", () => {
     expect(latency).toBeTypeOf("number");
     expect(steps).toBeTypeOf("number");
     expect(tools).toBeTypeOf("string");
+  });
+
+  it("the row also holds the answer the reader got, who wrote it, the guard result, the attempts and the history length", async () => {
+    const { env, writes } = makeEnv();
+    const { ctx, done } = ctxOf();
+    const req = new Request("https://localhost/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        message: "hello there",
+        history: [
+          { role: "user", content: "hi" },
+          { role: "assistant", content: "hello" },
+        ],
+      }),
+    });
+    const body = (await (await handle(req, env, ctx, deps)).json()) as { reply: string; attempts: unknown[] };
+    await done();
+    expect(writes[0]).toHaveLength(14);
+    const [answer, by, guard, attempts, historyLen] = writes[0]!.slice(9);
+    expect(answer).toBe(body.reply);
+    expect(by).toBe("mock:mock");
+    expect(JSON.parse(guard as string)).toEqual({ result: "passed", flagged: [] });
+    expect(JSON.parse(attempts as string)).toEqual(body.attempts);
+    expect(body.attempts).toHaveLength(1);
+    expect(historyLen).toBe(2);
+  });
+
+  it("a failed ask is still logged, with the fixed line the reader saw and answered_by none", async () => {
+    const { env, writes } = makeEnv();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { ctx, done } = ctxOf();
+    const broken = {
+      providers: () => {
+        const p = new MockProvider();
+        p.complete = async () => {
+          throw new TypeError("a bug");
+        };
+        return [p];
+      },
+    };
+    const body = (await (await handle(ask("hello"), env, ctx, broken)).json()) as { reply: string };
+    await done();
+    err.mockRestore();
+    const [answer, by, guard] = writes[0]!.slice(9);
+    expect(answer).toBe(body.reply);
+    expect(by).toBe("none");
+    expect(JSON.parse(guard as string).result).toBe("not_run");
+  });
+
+  it("stores at most 8000 characters of the answer, cut by code points", async () => {
+    const { env, writes } = makeEnv();
+    await writeAudit(env.DB, row({ answer: "😀".repeat(AUDIT_ANSWER_CHARS + 5) }));
+    await writeAudit(env.DB, row({ answer: "short" }));
+    expect(Array.from(writes[0]![9] as string)).toHaveLength(AUDIT_ANSWER_CHARS);
+    expect(() => encodeURIComponent(writes[0]![9] as string)).not.toThrow(); // throws on a lone surrogate
+    expect(writes[1]![9]).toBe("short");
+  });
+
+  it("answered_by: the model of the attempt that ended ok, data for a data-mode reply, none for a fixed line", () => {
+    const attempts = [
+      { model: "gemini:a", outcome: "unverified" },
+      { model: "gemini:c", outcome: "ok" },
+    ];
+    expect(answeredBy({ model: "gemini", attempts, toolResults: [] })).toBe("gemini:c");
+    expect(answeredBy({ model: "none", attempts: [attempts[0]!], toolResults: [{}] })).toBe("data");
+    expect(answeredBy({ model: "none", attempts: [], toolResults: [] })).toBe("none");
+  });
+
+  it("guard: passed, blocked with the flagged numbers, or not_run", () => {
+    const blocked = (unverified: string[]): AgentEvent => ({ type: "guard", provider: "gemini", unverified, blocked: true });
+    expect(JSON.parse(guardSummary([], true))).toEqual({ result: "passed", flagged: [] });
+    expect(JSON.parse(guardSummary([], false))).toEqual({ result: "not_run", flagged: [] });
+    expect(JSON.parse(guardSummary([blocked(["43%", "5.6M"]), blocked(["43%"])], false))).toEqual({
+      result: "blocked",
+      flagged: ["43%", "5.6M"],
+    });
+    // a draft was blocked, the rewrite passed: the numbers of the draft stay on record
+    expect(JSON.parse(guardSummary([blocked(["43%"])], true))).toEqual({ result: "passed", flagged: ["43%"] });
+    const many = Array.from({ length: AUDIT_GUARD_NUMBERS + 20 }, (_, i) => `${i}.5`);
+    expect(JSON.parse(guardSummary([blocked(many)], false)).flagged).toHaveLength(AUDIT_GUARD_NUMBERS);
+  });
+
+  it("before migration 0002 is applied the question row is still written, without the answer columns", async () => {
+    const writes: { sql: string; params: unknown[] }[] = [];
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const db = {
+      prepare: (sql: string) => ({
+        bind: (...params: unknown[]) => ({
+          run: async () => {
+            if (sql.includes("answered_by")) throw new Error("table audit has no column named answer");
+            writes.push({ sql, params });
+          },
+        }),
+      }),
+    } as unknown as D1Database;
+    await writeAudit(db, row({ question: "still here" }));
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.params).toHaveLength(9);
+    expect(writes[0]!.params[2]).toBe("still here");
+    expect(err).toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("the two migrations and the Worker's SQL agree: a row written by writeAudit is read back by readAudit (real SQLite)", async () => {
+    const sqlite = new DatabaseSync(":memory:");
+    sqlite.exec(readFileSync("migrations/0001_audit.sql", "utf8"));
+    sqlite.exec("INSERT INTO audit (ts, email, question) VALUES ('2026-01-01T00:00:00.000Z', 'old@example.com', 'an old row')");
+    sqlite.exec(readFileSync("migrations/0002_audit_answers.sql", "utf8"));
+    const stmt = (sql: string, params: (string | number)[] = []) => ({
+      bind: (...p: (string | number)[]) => stmt(sql, p),
+      run: async () => void sqlite.prepare(sql).run(...params),
+      all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
+    });
+    const db = { prepare: (sql: string) => stmt(sql) } as unknown as D1Database;
+    await writeAudit(db, row({ email: "new@example.com", answer: "BOS: 21%", guard: '{"result":"passed","flagged":[]}', history_len: 3 }));
+    const all = await readAudit(db);
+    expect(all.rows).toHaveLength(2);
+    expect(all.rows[0]).toMatchObject({ email: "new@example.com", answer: "BOS: 21%", answered_by: "m:m", attempts: "[]", history_len: 3 });
+    expect(all.rows[1]).toMatchObject({ email: "old@example.com", answer: null, answered_by: null, guard: null, history_len: null });
+    const one = await readAudit(db, "old@example.com");
+    expect(one.rows.map((r) => r.question)).toEqual(["an old row"]);
+    expect(one.counts.map((c) => c.email)).toEqual(["new@example.com"]); // the counts are not filtered (the old row is older than 7 days)
   });
 
   it("the write is non-blocking: the answer does not wait for it, and a failing write does not break the answer", async () => {
@@ -82,33 +225,13 @@ describe("audit log", () => {
     await handle(ask("q".repeat(AUDIT_QUESTION_CHARS)), env, ctx, deps);
     await done();
     expect((writes[0]![2] as string).length).toBe(AUDIT_QUESTION_CHARS);
-    const { writeAudit } = await import("../../src/worker/audit.js");
-    await writeAudit(env.DB, {
-      email: "e",
-      question: "z".repeat(5_000),
-      lang: "en",
-      model: "m",
-      latency_ms: 1,
-      outcome: "ok",
-      steps: 1,
-      tools: "",
-    });
+    await writeAudit(env.DB, row({ question: "z".repeat(5_000) }));
     expect((writes[1]![2] as string).length).toBe(AUDIT_QUESTION_CHARS);
   });
 
   it("cuts the question by code points: never a lone half of an emoji", async () => {
     const { env, writes } = makeEnv();
-    const { writeAudit } = await import("../../src/worker/audit.js");
-    await writeAudit(env.DB, {
-      email: "e",
-      question: "😀".repeat(AUDIT_QUESTION_CHARS + 5),
-      lang: "en",
-      model: "m",
-      latency_ms: 1,
-      outcome: "ok",
-      steps: 1,
-      tools: "",
-    });
+    await writeAudit(env.DB, row({ question: "😀".repeat(AUDIT_QUESTION_CHARS + 5) }));
     expect(Array.from(writes[0]![2] as string)).toHaveLength(AUDIT_QUESTION_CHARS);
     expect(() => encodeURIComponent(writes[0]![2] as string)).not.toThrow(); // throws on a lone surrogate
   });
@@ -122,10 +245,13 @@ describe("audit log", () => {
     expect(writes).toHaveLength(0);
   });
 
-  it("the migration creates the audit table with the agreed columns", () => {
+  it("the migrations create the audit table with the agreed columns", () => {
     const sql = readFileSync("migrations/0001_audit.sql", "utf8");
     for (const c of ["id", "ts", "email", "question", "lang", "model", "latency_ms", "outcome", "steps", "tools"])
       expect(sql).toMatch(new RegExp(`\\b${c}\\b`));
+    const answers = readFileSync("migrations/0002_audit_answers.sql", "utf8");
+    for (const c of ["answer", "answered_by", "guard", "attempts", "history_len"])
+      expect(answers).toMatch(new RegExp(`ADD COLUMN ${c}\\b`));
   });
 });
 
@@ -180,6 +306,20 @@ describe("/api/me and /api/admin/audit", () => {
     expect(reads[1]!.sql).toContain("WHERE ts >=");
     expect(Date.now() - since).toBeGreaterThan(7 * 86_400_000 - 5_000);
     expect(Date.now() - since).toBeLessThan(7 * 86_400_000 + 5_000);
+  });
+
+  it("admin audit ?email= gives that person's rows only; the counts stay for everyone", async () => {
+    const { env, verifier, as, reads } = await setup();
+    const res = await handle(await as("admin@example.com", "/api/admin/audit?email=%20Reviewer@Example.com"), env, ctxOf().ctx, {
+      verifier,
+    });
+    expect(res.status).toBe(200);
+    expect(reads[0]!.sql).toContain("WHERE email = ?");
+    expect(reads[0]!.params).toEqual(["reviewer@example.com", AUDIT_ROWS]);
+    expect(reads[1]!.sql).not.toContain("email = ?");
+    // a reviewer cannot use the filter either
+    expect((await handle(await as("other@example.org", "/api/admin/audit?email=a@b.c"), env, ctxOf().ctx, { verifier })).status).toBe(403);
+    expect(reads).toHaveLength(2);
   });
 
   it("with the local switch even ADMIN_EMAIL does not make the dev identity an admin", async () => {

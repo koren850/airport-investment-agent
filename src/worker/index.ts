@@ -11,7 +11,7 @@ import {
 } from "../core/index.js";
 import type { LlmProvider } from "../core/llm/provider.js";
 import { identify, isAdmin, type makeAccessVerifier } from "./access.js";
-import { readAudit, writeAudit } from "./audit.js";
+import { answeredBy, guardSummary, readAudit, writeAudit, type AuditRow } from "./audit.js";
 import { d1Store } from "./d1Store.js";
 import { gateChat, json, ndjson, wantsStream } from "./gate.js";
 import { buildSafeResponse } from "./response.js";
@@ -55,7 +55,9 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
 
   if (pathname === "/api/admin/audit" && req.method === "GET") {
     if (!isAdmin(who, env)) return json({ error: "forbidden", message: "Admin only." }, 403);
-    return json(await readAudit(env.DB));
+    // ?email=someone@example.com: that person's rows only. Access gives emails in lower case, and so does the audit row.
+    const email = new URL(req.url).searchParams.get("email")?.trim().toLowerCase();
+    return json(await readAudit(env.DB, email || undefined));
   }
 
   if (pathname === "/api/ask") {
@@ -74,7 +76,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
 
     const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
     const started = Date.now();
-    const audit = (row: { lang: string; model: string; outcome: string; steps: number; tools: string }) =>
+    const audit = (row: Omit<AuditRow, "ts" | "email" | "question" | "latency_ms">) =>
       ctx.waitUntil(
         writeAudit(env.DB, { email: who.email, question: gate.message, latency_ms: Date.now() - started, ...row }).catch((e) =>
           console.error("audit write failed", e instanceof Error ? e.message : "error"),
@@ -102,6 +104,11 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
         outcome: result ? (result.stoppedBy ?? result.finish) : "error",
         steps: body.steps,
         tools: result?.toolCalls.map((t) => t.name).join(",") ?? "",
+        answer: body.reply, // the text the reader sees, after the number guard
+        answered_by: answeredBy(body),
+        guard: guardSummary(events, body.model !== "none"),
+        attempts: JSON.stringify(body.attempts),
+        history_len: gate.history.length,
       });
       return { ...body, d1Queries: store.queries }; // d1Queries: reads this request cost
     };

@@ -31,7 +31,7 @@ const providers = () =>
 
 try {
   if (command === "ask" && args[0]) {
-    await askCommand({ providers: providers(), tools, data }, args.join(" "), values.trace ?? false);
+    await askCommand({ providers: providers(), tools, data }, args.join(" "), values.trace ?? false, values.json ?? false);
   } else if (command === "chat") {
     const rl = createInterface({ input: process.stdin, output: process.stderr, prompt: "> " });
     await chatCommand({ providers: providers(), tools, data }, rl, values.trace ?? false, {
