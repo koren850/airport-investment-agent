@@ -9,6 +9,7 @@ interface __BaseEnv_Env {
 	ACCESS_TEAM_DOMAIN: string;
 	ACCESS_AUD: string;
 	ADMIN_EMAIL: string;
+	ACCESS_DISABLED?: string; // "true" in .dev.vars only: skips the Access check for localhost requests
 	GEMINI_API_KEY: string;
 	GROQ_API_KEY: string;
 }

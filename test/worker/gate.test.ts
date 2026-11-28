@@ -8,6 +8,7 @@ function makeEnv(over: { demo?: string; allow?: boolean } = {}) {
   const calls = { limiter: 0 };
   const env = {
     DEMO_ENABLED: over.demo ?? "true",
+    ACCESS_DISABLED: "true", // the worker tests use https://localhost with the local dev identity
     COMMIT: "test",
     CHAT_LIMITER: { limit: async () => (calls.limiter++, { success: over.allow ?? true }) },
     DB: { prepare: () => ({ first: async () => ({ dataThrough: "2025-12" }) }) },
@@ -118,6 +119,16 @@ describe("gate hardening", () => {
     expect(limiterKey("::ffff:203.0.113.9")).toBe("203.0.113.9");
   });
 
+  it("the limiter key is the verified email when there is one (no client address needed), else the address", async () => {
+    const seen: string[] = [];
+    const { env } = makeEnv();
+    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }) };
+    const noIp = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "hi" }) });
+    expect(await status(await gateChat(noIp, env, "reviewer@bank.example"))).toBe(200);
+    await gateChat(withHeaders({}), env);
+    expect(seen).toEqual(["user:reviewer@bank.example", "1.2.3.4"]);
+  });
+
   it("the limiter is called with the /64 key", async () => {
     const seen: string[] = [];
     const { env } = makeEnv();
@@ -147,6 +158,28 @@ describe("history", () => {
   });
 });
 
+describe("history, code points and empty turns", () => {
+  it("cuts on a code-point boundary: an emoji is never split", () => {
+    const out = trimHistory([{ role: "user", content: "😀".repeat(HISTORY_TURN_CHARS + 10) }]);
+    const text = out[0]!.content;
+    expect(Array.from(text)).toHaveLength(HISTORY_TURN_CHARS);
+    expect(() => encodeURIComponent(text)).not.toThrow(); // throws on a lone surrogate
+  });
+
+  it("drops empty and blank turns", () => {
+    expect(trimHistory([{ role: "user", content: "" }, { role: "assistant", content: "  \n" }, { role: "user", content: "q" }, { role: "assistant", content: "a" }])).toHaveLength(2);
+  });
+
+  it("a worst-case history (8 turns of 4-byte emoji, plus a 1,000-emoji message) still fits the body cap", () => {
+    const turns = Array.from({ length: HISTORY_TURNS }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", content: "😀".repeat(HISTORY_TURN_CHARS) }));
+    const body = JSON.stringify({ message: "😀".repeat(MAX_MESSAGE_CHARS), history: turns });
+    expect(new TextEncoder().encode(body).length).toBeLessThan(MAX_BODY_BYTES);
+    // and the same in Hebrew
+    const he = JSON.stringify({ message: "ש".repeat(MAX_MESSAGE_CHARS), history: turns.map((t) => ({ ...t, content: "ש".repeat(HISTORY_TURN_CHARS) })) });
+    expect(new TextEncoder().encode(he).length).toBeLessThan(MAX_BODY_BYTES);
+  });
+});
+
 describe("worker responses", () => {
   it("HEAD /api/health is 200 with no body", async () => {
     const res = await worker.fetch(new Request("https://x/api/health", { method: "HEAD" }), makeEnv().env, ctx);
@@ -158,7 +191,7 @@ describe("worker responses", () => {
     const { env } = makeEnv();
     (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async () => { throw new Error("secret detail"); } };
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await worker.fetch(post(JSON.stringify({ message: "hi" })), env, ctx);
+    const res = await worker.fetch(new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ message: "hi" }) }), env, ctx);
     expect(res.status).toBe(500);
     expect(await res.text()).toBe(JSON.stringify({ error: "internal" }));
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");

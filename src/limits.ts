@@ -1,13 +1,15 @@
 // Every limit in one file. Tests and the Worker import these constants; nobody types the number twice.
 
 export const MAX_MESSAGE_CHARS = 1_000; // one user message
-export const MAX_BODY_BYTES = 32 * 1024; // request body
+// Request body. Worst case: (12,000 history + 1,000 message) code points x 4 bytes (emoji) = 52 KB, so 64 KB. Hebrew is 2 bytes a character, about 26 KB.
+export const MAX_BODY_BYTES = 64 * 1024;
 export const HISTORY_TURNS = 8; // history kept by the server (and sent by the page)
-export const HISTORY_TURN_CHARS = 3_000; // one history turn; longer turns are cut, not rejected
-export const HISTORY_CHARS = 6_000; // all kept history together
+export const HISTORY_TURN_CHARS = 1_500; // one history turn; longer turns are cut, not rejected
+export const HISTORY_CHARS = 12_000; // all kept history together
 
 export const AUDIT_QUESTION_CHARS = 1_000; // question text stored in the audit log
 export const AUDIT_ROWS = 200; // rows the admin page reads
+export const AUDIT_COUNT_DAYS = 7; // the per-person counts cover this many days
 
 export const MAX_STEPS = 4; // model calls per model attempt (a tool round trip is one step)
 export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts together

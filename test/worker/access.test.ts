@@ -93,6 +93,52 @@ describe("access verifier", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("concurrent requests on a cold isolate share one certs fetch", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fetchFn = vi.fn(async (_u: string) => { await gate; return Response.json({ keys: [key1.jwk] }); });
+    const v = makeAccessVerifier({ fetch: fetchFn, now: () => NOW });
+    const tokens = await Promise.all(Array.from({ length: 5 }, () => sign(key1, good())));
+    const all = Promise.all(tokens.map((t) => v.verify(t, cfg)));
+    await Promise.resolve();
+    release();
+    const out = await all;
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(out.every((x) => x?.kind === "user")).toBe(true);
+  });
+
+  it("a failed fetch backs off 3 s only (not 30), and a success is stamped only when it finishes", async () => {
+    let fail = true;
+    const fetchFn = vi.fn(async (_u: string) => (fail ? new Response("no", { status: 503 }) : Response.json({ keys: [key1.jwk] })));
+    let t = NOW;
+    const v = makeAccessVerifier({ fetch: fetchFn, now: () => t });
+    const tok = await sign(key1, good());
+    expect(await v.verify(tok, cfg)).toBeNull();
+    expect(await v.verify(tok, cfg)).toBeNull(); // inside the 3 s backoff: no new fetch
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    fail = false;
+    t += 3_500;
+    expect(await v.verify(tok, cfg)).not.toBeNull(); // retried after 3 s, not after 30
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("each successful refresh replaces the team's key set (a retired key stops working)", async () => {
+    let published = [key1.jwk, key2.jwk];
+    const { v, advance } = verifier(() => published);
+    expect(await v.verify(await sign(key2, good()), cfg)).not.toBeNull();
+    published = [key1.jwk];
+    advance(60_000);
+    expect(await v.verify(await sign({ ...key1, kid: "unknown" }, good()), cfg)).toBeNull(); // triggers the refresh
+    expect(await v.verify(await sign(key2, good()), cfg)).toBeNull();
+    expect(await v.verify(await sign(key1, good()), cfg)).not.toBeNull();
+  });
+
+  it("a non-number nbf is rejected", async () => {
+    const { v } = verifier(() => [key1.jwk]);
+    expect(await v.verify(await sign(key1, good({ nbf: "0" })), cfg)).toBeNull();
+    expect(await v.verify(await sign(key1, good({ nbf: null })), cfg)).toBeNull();
+  });
+
   it("a failing certs fetch means not verified, not a crash", async () => {
     const v = makeAccessVerifier({ fetch: async () => new Response("no", { status: 500 }), now: () => NOW });
     expect(await v.verify(await sign(key1, good()), cfg)).toBeNull();
@@ -107,17 +153,24 @@ describe("identify and the worker", () => {
     ...over,
   }) as unknown as Env;
 
-  it("with ACCESS_AUD empty the check is off, and warns once", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const e = env({ ACCESS_AUD: "" });
-    expect(await identify(new Request("https://x/api/ask"), e)).toMatchObject({ email: "dev@local", kind: "dev" });
-    await identify(new Request("https://x/api/ask"), e);
-    expect(warn.mock.calls.filter((c) => String(c[0]).includes("ACCESS_AUD")).length).toBeLessThanOrEqual(1);
-    warn.mockRestore();
+  it("fails closed: an empty ACCESS_AUD or team domain is no identity at all", async () => {
+    expect(await identify(new Request("https://x/api/ask"), env({ ACCESS_AUD: "" }))).toBeNull();
+    expect(await identify(new Request("https://localhost/api/ask"), env({ ACCESS_AUD: "" }))).toBeNull();
+    expect(await identify(new Request("https://x/api/ask"), env({ ACCESS_TEAM_DOMAIN: "" }))).toBeNull();
+    const res = await worker.fetch(new Request("https://x/api/me"), env({ ACCESS_AUD: "" }), ctx);
+    expect(res.status).toBe(403);
   });
 
-  it("half configured (AUD but no team domain) fails closed", async () => {
-    expect(await identify(new Request("https://x/api/ask"), env({ ACCESS_TEAM_DOMAIN: "" }))).toBeNull();
+  it("ACCESS_DISABLED=true skips the check only for localhost / 127.0.0.1, and warns once", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const e = env({ ACCESS_AUD: "", ACCESS_DISABLED: "true" });
+    expect(await identify(new Request("https://localhost/api/ask"), e)).toMatchObject({ email: "dev@local", kind: "dev" });
+    expect(await identify(new Request("http://127.0.0.1:8787/api/ask"), e)).toMatchObject({ kind: "dev" });
+    expect(await identify(new Request("https://airport-agent.example.workers.dev/api/ask"), e)).toBeNull();
+    expect(await identify(new Request("https://localhost.evil.example/api/ask"), e)).toBeNull();
+    expect(await identify(new Request("https://localhost/api/ask"), env({ ACCESS_AUD: "", ACCESS_DISABLED: "yes" }))).toBeNull();
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes("ACCESS_DISABLED")).length).toBeLessThanOrEqual(1);
+    warn.mockRestore();
   });
 
   it("every /api route except /api/health is 403 JSON without an identity", async () => {
@@ -128,6 +181,11 @@ describe("identify and the worker", () => {
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     }
     expect((await worker.fetch(new Request("https://x/api/health"), env(), ctx)).status).toBe(200);
+  });
+
+  it("a path outside /api/ is 404 without any identity check", async () => {
+    const res = await worker.fetch(new Request("https://x/secret"), env(), ctx);
+    expect(res.status).toBe(404);
   });
 
   it("isAdmin only for the configured email and only for real users", () => {

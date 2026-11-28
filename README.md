@@ -65,13 +65,14 @@ T-100 `class`: F scheduled passenger, L non-scheduled passenger, G/P cargo. Pass
 ## Security and privacy
 
 - The site is private behind Cloudflare Access (email one-time PIN). The Worker also verifies the `Cf-Access-Jwt-Assertion`
-  token (RS256, audience, issuer, expiry) on every `/api/*` route except `GET /api/health`. With `ACCESS_AUD` empty the check is
-  off (local dev only).
+  token (RS256, audience, issuer, expiry) on every `/api/*` route except `GET`/`HEAD /api/health`. It fails closed: with
+  `ACCESS_AUD` or `ACCESS_TEAM_DOMAIN` empty every call is 403. For local dev put `ACCESS_DISABLED=true` in `.dev.vars` (see
+  `.dev.vars.example`); it is honoured only for requests to `localhost` / `127.0.0.1`.
 - **Logging.** Questions are stored with the reviewer's email for this demo review, in the D1 table `audit` (question cut to 1000
-  characters, language, model, latency, outcome, steps, tool names). Nothing else is stored: no answers, no history, no IP
+  characters, language, model, latency, outcome, steps, tool names). Only the new message is logged, not the earlier turns of the conversation. Nothing else is stored: no answers, no IP
   address. The page footer says so: "Access is restricted. Questions are logged for this demo review." Worker logs
   (`console`) never contain message text.
-- `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only.
+- `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only (last 200 rows; per-person counts cover the last 7 days).
 - Apply the table once: `npx wrangler d1 migrations apply airport-agent --remote`.
 
 ## Folder map

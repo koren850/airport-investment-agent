@@ -1,2 +1,5 @@
 GEMINI_API_KEY=
 GROQ_API_KEY=
+
+# Local dev only: skip the Cloudflare Access check for requests to localhost. Never set this in wrangler.jsonc.
+ACCESS_DISABLED=true

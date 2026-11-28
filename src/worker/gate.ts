@@ -16,10 +16,14 @@ const Body = z.object({
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]), // the body cap bounds the size; trimHistory cuts
 });
 
-/** The last few turns, each cut to its cap, the oldest dropped until the text fits the budget; never starts with an assistant turn. */
+/** Characters are counted as code points, so a cut never splits an emoji (a lone surrogate would be invalid text for the model API). */
+const cut = (s: string, n: number) => { const cp = Array.from(s); return cp.length <= n ? s : cp.slice(0, n).join(""); };
+const size = (s: string) => Array.from(s).length;
+
+/** Empty turns dropped, the last few kept, each cut to its cap, the oldest dropped until the text fits the budget; never starts with an assistant turn. */
 export function trimHistory(history: ChatTurn[]): ChatTurn[] {
-  const kept = history.slice(-HISTORY_TURNS).map((t) => ({ role: t.role, content: t.content.slice(0, HISTORY_TURN_CHARS) }));
-  while (kept.reduce((n, t) => n + t.content.length, 0) > HISTORY_CHARS) kept.shift();
+  const kept = history.filter((t) => t.content.trim() !== "").slice(-HISTORY_TURNS).map((t) => ({ role: t.role, content: cut(t.content, HISTORY_TURN_CHARS) }));
+  while (kept.reduce((n, t) => n + size(t.content), 0) > HISTORY_CHARS) kept.shift();
   while (kept[0]?.role === "assistant") kept.shift();
   return kept;
 }
@@ -32,7 +36,7 @@ export function limiterKey(ip: string): string {
   if (mapped) return mapped[1]!;
   const [head = "", tail] = v.split("::");
   const front = head ? head.split(":") : [];
-  const back = tail === undefined ? [] : tail ? tail.split(":") : [];
+  const back = tail ? tail.split(":") : [];
   const groups = tail === undefined ? front : [...front, ...Array<string>(Math.max(0, 8 - front.length - back.length)).fill("0"), ...back];
   return `${groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":")}::/64`;
 }
@@ -66,15 +70,16 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
 }
 
 /** The checks for POST /api/ask, in this order. The rate limit comes BEFORE the body is read, so a flood costs almost nothing. */
-export async function gateChat(req: Request, env: Env): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
+export async function gateChat(req: Request, env: Env, email?: string): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
   if (env.DEMO_ENABLED !== "true") return fail("demo_off", "The demo is switched off.", 503);
   if (req.method !== "POST") return fail("method_not_allowed", "Use POST.", 405);
   if (req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return fail("bad_content_type", "Send JSON.", 415);
   if (!sameOrigin(req)) return fail("forbidden_origin", "Cross-origin requests are not allowed.", 403);
+  // The limit is per verified person; the client address is the fallback when no identity was given.
   const ip = req.headers.get("cf-connecting-ip");
-  if (!ip) return fail("bad_request", "Missing client address.", 400);
+  if (!email && !ip) return fail("bad_request", "Missing client address.", 400);
 
-  const { success } = await env.CHAT_LIMITER.limit({ key: limiterKey(ip) });
+  const { success } = await env.CHAT_LIMITER.limit({ key: email ? `user:${email}` : limiterKey(ip!) });
   if (!success) return fail("rate_limited", "Too many questions. Please wait a minute.", 429);
 
   if (Number(req.headers.get("content-length")) > MAX_BODY_BYTES) return fail("too_large", "Request body is too large.", 413);

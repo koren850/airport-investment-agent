@@ -16,7 +16,7 @@ function makeEnv(over: Record<string, string> = {}) {
     run: async () => (writes.push(params), { success: true }),
   });
   const env = {
-    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "owner@example.com", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "", // access off: identity is dev@local
+    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "owner@example.com", ACCESS_TEAM_DOMAIN: "", ACCESS_AUD: "", ACCESS_DISABLED: "true", // local dev switch: identity is dev@local (requests go to https://localhost)
     CHAT_LIMITER: { limit: async () => ({ success: true }) },
     DB: { prepare: (sql: string) => stmt(sql) },
     ...over,
@@ -24,7 +24,7 @@ function makeEnv(over: Record<string, string> = {}) {
   return { env, writes, reads };
 }
 const ctxOf = () => { const p: Promise<unknown>[] = []; return { ctx: { waitUntil: (x: Promise<unknown>) => void p.push(x) }, done: () => Promise.all(p) }; };
-const ask = (message: string) => new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ message }) });
+const ask = (message: string) => new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: JSON.stringify({ message }) });
 const deps = { providers: () => [new MockProvider()] };
 
 describe("audit log", () => {
@@ -70,7 +70,7 @@ describe("audit log", () => {
   it("does not log a rejected request", async () => {
     const { env, writes } = makeEnv();
     const { ctx, done } = ctxOf();
-    const bad = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: "{}" });
+    const bad = new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "1.2.3.4" }, body: "{}" });
     expect((await handle(bad, env, ctx, deps)).status).toBe(400);
     await done();
     expect(writes).toHaveLength(0);
@@ -117,10 +117,15 @@ describe("/api/me and /api/admin/audit", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ rows: [{ id: 1, email: "a@b.c" }], counts: [{ email: "a@b.c", n: 2, last: "t" }] });
     expect(reads[0]!.params).toEqual([AUDIT_ROWS]);
+    // the counts cover the last 7 days only
+    const since = Date.parse(reads[1]!.params[0] as string);
+    expect(reads[1]!.sql).toContain("WHERE ts >=");
+    expect(Date.now() - since).toBeGreaterThan(7 * 86_400_000 - 5_000);
+    expect(Date.now() - since).toBeLessThan(7 * 86_400_000 + 5_000);
   });
 
-  it("with Access off even ADMIN_EMAIL does not make the dev identity an admin", async () => {
+  it("with the local switch even ADMIN_EMAIL does not make the dev identity an admin", async () => {
     const { env } = makeEnv({ ADMIN_EMAIL: "dev@local" });
-    expect((await handle(new Request("https://x/api/admin/audit"), env, ctxOf().ctx)).status).toBe(403);
+    expect((await handle(new Request("https://localhost/api/admin/audit"), env, ctxOf().ctx)).status).toBe(403);
   });
 });

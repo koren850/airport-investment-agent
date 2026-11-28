@@ -1,0 +1,2 @@
+# The Cloudflare Access application audience (AUD) tag is a public identifier: it is inside every Access JWT the browser holds. Not a secret.
+wrangler.jsonc:generic-api-key:20

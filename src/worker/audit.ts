@@ -1,4 +1,4 @@
-import { AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../limits.js";
+import { AUDIT_COUNT_DAYS, AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../limits.js";
 
 // The audit log of reviewer questions (D1 table `audit`, migrations/0001_audit.sql).
 export interface AuditRow { ts: string; email: string; question: string; lang: string; model: string; latency_ms: number; outcome: string; steps: number; tools: string }
@@ -12,6 +12,6 @@ export async function writeAudit(db: D1Database, row: Omit<AuditRow, "ts"> & { t
 
 export async function readAudit(db: D1Database) {
   const rows = (await db.prepare("SELECT id, ts, email, question, lang, model, latency_ms, outcome, steps, tools FROM audit ORDER BY id DESC LIMIT ?").bind(AUDIT_ROWS).all()).results;
-  const counts = (await db.prepare("SELECT email, COUNT(*) AS n, MAX(ts) AS last FROM audit GROUP BY email ORDER BY n DESC").all()).results;
+  const counts = (await db.prepare("SELECT email, COUNT(*) AS n, MAX(ts) AS last FROM audit WHERE ts >= ? GROUP BY email ORDER BY n DESC").bind(new Date(Date.now() - AUDIT_COUNT_DAYS * 86_400_000).toISOString()).all()).results;
   return { rows, counts };
 }

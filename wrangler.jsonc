@@ -2,6 +2,7 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "airport-agent",
 	"main": "src/worker/index.ts",
+	"preview_urls": false, // workers.dev stays (behind Access); per-version preview URLs are off
 	"compatibility_date": "2026-11-01",
 	"assets": {
 		"directory": "web/dist",
@@ -14,7 +15,7 @@
 		"DEMO_ENABLED": "true",
 		"COMMIT": "dev",
 		// Cloudflare Access (Zero Trust): team domain like "myteam.cloudflareaccess.com" and the Application Audience (AUD) tag.
-		// While ACCESS_AUD is "" the Worker does NOT check the Access token (local dev). Fill both before the site goes private.
+		// Both must be set: with either empty every /api/* call is 403. Local dev uses ACCESS_DISABLED="true" in .dev.vars instead.
 		"ACCESS_TEAM_DOMAIN": "restless-feather-8ff5.cloudflareaccess.com",
 		"ACCESS_AUD": "01115b4ee01fc2f22ee2e0ca3c6951b3bcb0654fdac04c30360b179c2b4fbe17",
 		"ADMIN_EMAIL": "owner@example.com"

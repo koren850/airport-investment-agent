@@ -11,14 +11,15 @@ export interface Deps { providers?: (env: Env) => LlmProvider[]; verifier?: Retu
 
 async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
+  if (!pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
 
   // Health has no gate and calls no model or database: it answers even when the switch is off. Nothing in it is secret.
   if (pathname === "/api/health" && req.method === "HEAD") return new Response(null, { status: 200, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
   if (pathname === "/api/health" && req.method === "GET") return json({ ok: true, demo: env.DEMO_ENABLED === "true" });
 
   // Every other API route needs a verified Cloudflare Access identity.
-  const who = pathname.startsWith("/api/") ? await identify(req, env, deps.verifier) : null;
-  if (!who) return pathname.startsWith("/api/") ? json({ error: "forbidden", message: "Access is restricted." }, 403) : json({ error: "not_found" }, 404);
+  const who = await identify(req, env, deps.verifier);
+  if (!who) return json({ error: "forbidden", message: "Access is restricted." }, 403);
 
   if (pathname === "/api/me" && req.method === "GET") return json({ email: who.email, admin: isAdmin(who, env) });
 
@@ -28,7 +29,7 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
   }
 
   if (pathname === "/api/ask") {
-    const gate = await gateChat(req, env);
+    const gate = await gateChat(req, env, who.email);
     if (!gate.ok) return gate.res;
 
     // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
