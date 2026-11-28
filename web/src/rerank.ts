@@ -48,4 +48,4 @@ export function weightNote(k: WeightKey, fromServer: Weights, production: Weight
 
 /** Fewer ranked rows than this and the summary tiles and sliders say nothing worth showing. */
 export const MIN_ROWS_FOR_SUMMARY = 3;
-export const hasSummary = (rows: Row[]) => rows.filter((r) => r.score !== null).length >= MIN_ROWS_FOR_SUMMARY;
+export const hasSummary = (rows: RankedRow[]) => rows.filter((r) => r.score !== null).length >= MIN_ROWS_FOR_SUMMARY;

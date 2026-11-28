@@ -5,7 +5,7 @@ import { askError, charCount, clampChars } from "../../web/src/ask.js";
 import { dirFor, labelsFor } from "../../web/src/labels.js";
 import { createLock } from "../../web/src/lock.js";
 import { hasSummary, weightNote } from "../../web/src/rerank.js";
-import type { Row } from "../../web/src/types.js";
+import type { RankedRow } from "../../web/src/types.js";
 import { FULL_BOX, locate, MAP_HEIGHT, MAP_WIDTH, zoomBox } from "../../web/src/usProjection.js";
 
 const at = (lat: number, lon: number) => locate(lat, lon)!;
@@ -76,7 +76,7 @@ describe("weight note", () => {
 });
 
 describe("summary tiles", () => {
-  const row = (score: number | null) => ({ iata: "X", hub: "S", score, range: null, confidence: 1, verdict: "", flags: [] }) as Row;
+  const row = (score: number | null) => ({ iata: "X", hub: "S", score, range: null, confidence: 1, verdict: "", flags: [] }) as RankedRow;
   it("need at least 3 ranked rows", () => {
     expect(hasSummary([row(50), row(40)])).toBe(false);
     expect(hasSummary([row(50), row(40), row(null)])).toBe(false);
