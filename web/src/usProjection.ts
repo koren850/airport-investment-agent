@@ -7,8 +7,18 @@ export const MAP_HEIGHT = 600;
 const rad = Math.PI / 180;
 
 export type Region = keyof typeof BOUNDS;
-interface Box { x: number; y: number; w: number; h: number }
-interface Conic { parallel1: number; parallel2: number; lon0: number; lat0: number }
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+interface Conic {
+  parallel1: number;
+  parallel2: number;
+  lon0: number;
+  lat0: number;
+}
 
 // Conic projection of each region: standard parallels, central meridian and latitude.
 const CONIC: Record<Region, Conic> = {
@@ -47,16 +57,31 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 export const REGIONS = (Object.keys(CONIC) as Region[]).map((name) => {
   const project = albers(CONIC[name]);
   const rings = OUTLINE[name].map(parseRing).map((r) => r.map(([lon, lat]) => project(lon, lat)));
-  const xs = rings.flat().map((p) => p[0]), ys = rings.flat().map((p) => p[1]);
+  const xs = rings.flat().map((p) => p[0]),
+    ys = rings.flat().map((p) => p[1]);
   const { k, ox, oy } = fitToBox({ x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }, BOX[name]);
   const box = BOX[name];
   // a point that falls just outside the outline's extent (a far island) still stays inside the region's box
   const place = (p: Point): Point => [clamp(ox + k * p[0], box.x, box.x + box.w), clamp(oy + k * p[1], box.y, box.y + box.h)];
-  const d = rings.map((r) => "M" + r.map((p) => place(p).map((v) => v.toFixed(1)).join(",")).join("L") + "Z").join("");
+  const d = rings
+    .map(
+      (r) =>
+        "M" +
+        r
+          .map((p) =>
+            place(p)
+              .map((v) => v.toFixed(1))
+              .join(","),
+          )
+          .join("L") +
+        "Z",
+    )
+    .join("");
   return { name, project, place, d };
 });
 
-const inside = (b: (typeof BOUNDS)[Region], lat: number, lon: number) => lat >= b.latMin && lat <= b.latMax && lon >= b.lonMin && lon <= b.lonMax;
+const inside = (b: (typeof BOUNDS)[Region], lat: number, lon: number) =>
+  lat >= b.latMin && lat <= b.latMax && lon >= b.lonMin && lon <= b.lonMax;
 
 /** Page coordinates of a point, or undefined outside the three regions (Puerto Rico, Guam). */
 export function locate(lat: number, lon: number): Point | undefined {
@@ -65,17 +90,29 @@ export function locate(lat: number, lon: number): Point | undefined {
   return r && r.place(r.project(lon, lat));
 }
 
-export interface ViewBox { x: number; y: number; w: number; h: number }
+export interface ViewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 export const FULL_BOX: ViewBox = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
 
 /**
  * The part of the page to show: the bounding box of the points plus padding, with the page's aspect ratio, never smaller than `minWidth` (one airport must not fill the screen) and moved inside the page.
  * Returns the whole page when there is no point or the box would cover more than `maxShare` of the width (zooming would gain nothing).
  */
-export function zoomBox(points: Point[], { pad = 0.2, minWidth = 220, maxShare = 0.75 }: { pad?: number; minWidth?: number; maxShare?: number } = {}): ViewBox {
+export function zoomBox(
+  points: Point[],
+  { pad = 0.2, minWidth = 220, maxShare = 0.75 }: { pad?: number; minWidth?: number; maxShare?: number } = {},
+): ViewBox {
   if (!points.length) return FULL_BOX;
-  const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const x0 = Math.min(...xs),
+    x1 = Math.max(...xs),
+    y0 = Math.min(...ys),
+    y1 = Math.max(...ys);
   const ratio = MAP_HEIGHT / MAP_WIDTH;
   // width that holds the box plus padding on both sides, in both directions
   const w = Math.max(minWidth, (x1 - x0) * (1 + 2 * pad), ((y1 - y0) * (1 + 2 * pad)) / ratio);

@@ -5,7 +5,8 @@ import { eventCaveat, type EventCaveat } from "./congestion.js";
 
 // Unmet demand (E3). It cannot be observed, so this returns labelled proxies and a range, never one number.
 
-const OTP_FROM = 202510, OTP_TO = 202609; // the 12-month on-time window (yyyymm)
+const OTP_FROM = 202510,
+  OTP_TO = 202609; // the 12-month on-time window (yyyymm)
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
@@ -19,10 +20,31 @@ const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 1
 export interface UnmetDemand {
   airport: string;
   hub: string;
-  peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number; growthPct?: number; classMedianGrowthPct?: number };
-  fullness: { loadFactorPct?: number; classMedianLoadFactorPct?: number; fullThresholdPct: number; monthsAtFull?: number; monthsChecked: number };
+  peerGap: {
+    upperBoundEnplanements?: number;
+    enpl2025?: number;
+    enpl2019?: number;
+    ratio?: number;
+    classMedianRatio?: number;
+    growthPct?: number;
+    classMedianGrowthPct?: number;
+  };
+  fullness: {
+    loadFactorPct?: number;
+    classMedianLoadFactorPct?: number;
+    fullThresholdPct: number;
+    monthsAtFull?: number;
+    monthsChecked: number;
+  };
   supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
-  delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[]; temporaryEvent?: EventCaveat };
+  delay: {
+    arrDelayPct?: number;
+    classMedianArrDelayPct?: number;
+    nasPerArr?: number;
+    classMedianNas?: number;
+    arrDelayByMonth: { month: string; pct: number }[];
+    temporaryEvent?: EventCaveat;
+  };
   range: string;
 }
 
@@ -42,28 +64,54 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
 
   // P2: load factor, and in how many of the last 12 months planes were 85% full (all classes, monthly table)
   const months = await data.all<{ load_factor: number }>(
-    "SELECT load_factor FROM t100_airport_month WHERE airport = ? ORDER BY month DESC LIMIT 12", [airport]);
+    "SELECT load_factor FROM t100_airport_month WHERE airport = ? ORDER BY month DESC LIMIT 12",
+    [airport],
+  );
   // P4: arrivals delayed by month
   const byMonth = await data.all<{ year: number; month: number; pct: number }>(
     `SELECT year, month, ROUND(100.0 * del15 / (flights - cancelled), 1) pct FROM otp_airport_month
-     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ${OTP_FROM} AND ${OTP_TO} ORDER BY year, month`, [airport]);
+     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN ${OTP_FROM} AND ${OTP_TO} ORDER BY year, month`,
+    [airport],
+  );
   const temporaryEvent = await eventCaveat(data, airport, OTP_FROM, OTP_TO);
 
   return {
-    airport, hub: a.hub,
-    peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio),
+    airport,
+    hub: a.hub,
+    peerGap: {
+      upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap),
+      enpl2025: a.enpl,
+      enpl2019: a.e2019,
+      ratio: r3(ratio(a)),
+      classMedianRatio: r3(classRatio),
       // the same two ratios as percent growth since 2019: a model given only 1.016 writes "1.6%" itself, and the number guard rightly blocks it
-      growthPct: growthPct(r3(ratio(a))), classMedianGrowthPct: growthPct(r3(classRatio)) }, // from the rounded ratios shown, so the two always agree
-    fullness: { loadFactorPct: r1(pct(a.loadFactor)), classMedianLoadFactorPct: r1(pct(med((r) => r.loadFactor))), fullThresholdPct: FULL_PCT, monthsAtFull: months.filter((m) => m.load_factor >= FULL_PCT).length, monthsChecked: months.length },
+      growthPct: growthPct(r3(ratio(a))),
+      classMedianGrowthPct: growthPct(r3(classRatio)),
+    }, // from the rounded ratios shown, so the two always agree
+    fullness: {
+      loadFactorPct: r1(pct(a.loadFactor)),
+      classMedianLoadFactorPct: r1(pct(med((r) => r.loadFactor))),
+      fullThresholdPct: FULL_PCT,
+      monthsAtFull: months.filter((m) => m.load_factor >= FULL_PCT).length,
+      monthsChecked: months.length,
+    },
     supply: {
-      departuresVs2019: r3(change(a.dep25, a.dep19)), seatsVs2019: r3(change(a.seats25, a.seats19)),
-      classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))), classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),
+      departuresVs2019: r3(change(a.dep25, a.dep19)),
+      seatsVs2019: r3(change(a.seats25, a.seats19)),
+      classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))),
+      classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),
     },
     delay: {
-      arrDelayPct: r1(pct(a.arrDelayPct)), classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayPct))), nasPerArr: r1(a.nasPerArr), classMedianNas: r1(med((r) => r.nasPerArr)),
+      arrDelayPct: r1(pct(a.arrDelayPct)),
+      classMedianArrDelayPct: r1(pct(med((r) => r.arrDelayPct))),
+      nasPerArr: r1(a.nasPerArr),
+      classMedianNas: r1(med((r) => r.nasPerArr)),
       arrDelayByMonth: byMonth.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, pct: m.pct })),
       ...(temporaryEvent && { temporaryEvent }),
     },
-    range: gap === undefined ? "cannot be estimated" : `between 0 and ${Math.round(gap).toLocaleString("en-US")} enplanements (upper bound; includes weak demand, not only capacity)`,
+    range:
+      gap === undefined
+        ? "cannot be estimated"
+        : `between 0 and ${Math.round(gap).toLocaleString("en-US")} enplanements (upper bound; includes weak demand, not only capacity)`,
   };
 }

@@ -39,21 +39,47 @@ export function createRecognizer(Api: RecognitionCtor | undefined, on: Recognize
       r.lang = lang;
       r.interimResults = true;
       // Each handler first checks that `r` is still the current one: an aborted recognition may still fire events later.
-      r.onresult = (e) => { if (current === r) on.text(Array.from(e.results, (res) => res[0]?.transcript ?? "").join(" ").trim()); };
-      r.onerror = (e) => { if (current === r) on.error(ERRORS[e.error] ?? "Speech input failed. Type the question instead."); };
-      r.onend = () => { if (current === r) { current = null; on.listening(false); } };
+      r.onresult = (e) => {
+        if (current === r)
+          on.text(
+            Array.from(e.results, (res) => res[0]?.transcript ?? "")
+              .join(" ")
+              .trim(),
+          );
+      };
+      r.onerror = (e) => {
+        if (current === r) on.error(ERRORS[e.error] ?? "Speech input failed. Type the question instead.");
+      };
+      r.onend = () => {
+        if (current === r) {
+          current = null;
+          on.listening(false);
+        }
+      };
       on.listening(true);
-      try { r.start(); } catch { current = null; on.listening(false); on.error("Speech input could not start. Try again."); }
+      try {
+        r.start();
+      } catch {
+        current = null;
+        on.listening(false);
+        on.error("Speech input could not start. Try again.");
+      }
     },
     /** Stop listening; the words heard so far still arrive as a last result. */
-    stop() { current?.stop(); },
+    stop() {
+      current?.stop();
+    },
     /** Stop and throw away anything still on its way: after the question is sent, a late result must not refill the box. */
     abort() {
       const r = current;
       if (!r) return;
       current = null;
       r.onresult = null;
-      try { r.abort(); } catch { /* already ended */ }
+      try {
+        r.abort();
+      } catch {
+        /* already ended */
+      }
       on.listening(false);
     },
   };

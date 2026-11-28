@@ -7,14 +7,18 @@ import { gateChat, json } from "./gate.js";
 import { buildSafeResponse } from "./response.js";
 
 /** Tests replace the model chain; production uses the real one. */
-export interface Deps { providers?: (env: Env) => LlmProvider[]; verifier?: ReturnType<typeof makeAccessVerifier> }
+export interface Deps {
+  providers?: (env: Env) => LlmProvider[];
+  verifier?: ReturnType<typeof makeAccessVerifier>;
+}
 
 async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
   if (!pathname.startsWith("/api/")) return json({ error: "not_found" }, 404);
 
   // Health has no gate and calls no model or database: it answers even when the switch is off. Nothing in it is secret.
-  if (pathname === "/api/health" && req.method === "HEAD") return new Response(null, { status: 200, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+  if (pathname === "/api/health" && req.method === "HEAD")
+    return new Response(null, { status: 200, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } });
   if (pathname === "/api/health" && req.method === "GET") return json({ ok: true, demo: env.DEMO_ENABLED === "true" });
 
   // Every other API route needs a verified Cloudflare Access identity.
@@ -35,21 +39,39 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
     // The chain is fixed here on purpose: the live site always tries model a, then b, so a stray MODEL_CHAIN variable (even "mock") cannot change what visitors get.
     // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
     let providers: LlmProvider[];
-    try { providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }
-    catch (err) { console.error("providers not available", err instanceof Error ? err.message : "error"); return json({ error: "keys_not_configured", message: "The model keys are not configured." }, 503); }
+    try {
+      providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" });
+    } catch (err) {
+      console.error("providers not available", err instanceof Error ? err.message : "error");
+      return json({ error: "keys_not_configured", message: "The model keys are not configured." }, 503);
+    }
 
     const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
     const started = Date.now();
     const audit = (row: { lang: string; model: string; outcome: string; steps: number; tools: string }) =>
-      ctx.waitUntil(writeAudit(env.DB, { email: who.email, question: gate.message, latency_ms: Date.now() - started, ...row }).catch((e) => console.error("audit write failed", e instanceof Error ? e.message : "error")));
+      ctx.waitUntil(
+        writeAudit(env.DB, { email: who.email, question: gate.message, latency_ms: Date.now() - started, ...row }).catch((e) =>
+          console.error("audit write failed", e instanceof Error ? e.message : "error"),
+        ),
+      );
 
     let result: AskResult | undefined;
     const store = d1Store(env.DB, env.COMMIT);
-    const run = async () => (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
+    const run = async () =>
+      (result = await ask({ providers, tools: airportTools(), data: store }, { message: gate.message, history: gate.history }, (e) =>
+        events.push(e),
+      ));
     // The client gets model, outcome, ms and tokens only; the provider's error detail stays here.
     const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
-    for (const e of events) if (e.type === "attempt" && e.detail) console.warn("model attempt", `${e.provider}:${e.model}`, e.outcome, e.detail);
-    audit({ lang: body.lang, model: body.model, outcome: result ? (result.stoppedBy ?? result.finish) : "error", steps: body.steps, tools: result?.toolCalls.map((t) => t.name).join(",") ?? "" });
+    for (const e of events)
+      if (e.type === "attempt" && e.detail) console.warn("model attempt", `${e.provider}:${e.model}`, e.outcome, e.detail);
+    audit({
+      lang: body.lang,
+      model: body.model,
+      outcome: result ? (result.stoppedBy ?? result.finish) : "error",
+      steps: body.steps,
+      tools: result?.toolCalls.map((t) => t.name).join(",") ?? "",
+    });
     return json({ ...body, d1Queries: store.queries }); // d1Queries: reads this request cost
   }
 
@@ -58,8 +80,9 @@ async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUn
 
 /** One top-level catch: whatever goes wrong, the client gets the same short JSON, and the cause stays in the server log. */
 export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
-  try { return await route(req, env, ctx, deps); }
-  catch (e) {
+  try {
+    return await route(req, env, ctx, deps);
+  } catch (e) {
     console.error("unhandled", e instanceof Error ? `${e.name}: ${e.message}` : "error");
     return json({ error: "internal" }, 500);
   }

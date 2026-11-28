@@ -9,7 +9,8 @@ import { locate, MAP_HEIGHT, MAP_WIDTH } from "../../web/src/usProjection.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const tool = airportTools().find((t) => t.name === "score_airports")!;
-const national = async (minHub: string) => ((await tool.run(tool.schema.parse({ minHub }) as never, { data })) as { full: { rows: RankedRow[] } }).full.rows;
+const national = async (minHub: string) =>
+  ((await tool.run(tool.schema.parse({ minHub }) as never, { data })) as { full: { rows: RankedRow[] } }).full.rows;
 
 describe("US map", () => {
   it("every hub airport has coordinates and a colour group", async () => {
@@ -23,10 +24,29 @@ describe("US map", () => {
   });
   it("only the territories are left off the map, and every dot lies on the page", async () => {
     const rows = await national("N");
-    expect(offMap(rows, locate).sort()).toEqual(["BQN", "CPX", "GUM", "PPG", "PSE", "RVR", "SIG", "SJU", "SPN", "STT", "STX", "TNI", "VQS"]);
+    expect(offMap(rows, locate).sort()).toEqual([
+      "BQN",
+      "CPX",
+      "GUM",
+      "PPG",
+      "PSE",
+      "RVR",
+      "SIG",
+      "SJU",
+      "SPN",
+      "STT",
+      "STX",
+      "TNI",
+      "VQS",
+    ]);
     for (const r of rows) {
       const at = locate(r.lat!, r.lon!);
-      if (at) { expect(at[0]).toBeGreaterThanOrEqual(0); expect(at[0]).toBeLessThanOrEqual(MAP_WIDTH); expect(at[1]).toBeGreaterThanOrEqual(0); expect(at[1]).toBeLessThanOrEqual(MAP_HEIGHT); }
+      if (at) {
+        expect(at[0]).toBeGreaterThanOrEqual(0);
+        expect(at[0]).toBeLessThanOrEqual(MAP_WIDTH);
+        expect(at[1]).toBeGreaterThanOrEqual(0);
+        expect(at[1]).toBeLessThanOrEqual(MAP_HEIGHT);
+      }
     }
   });
   it("groups follow the verdict rule", () => {

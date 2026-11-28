@@ -53,11 +53,16 @@ export function sanitizeError(text: string): string {
     .replace(/(?<![\w/.-])(?=[A-Za-z0-9_]*\d)(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9_]{32,}(?![\w/.-])/g, "***"); // a long mixed token, not a name with - / .
 }
 
-export type FailKind = "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified" | "step_limit";
+export type FailKind =
+  "timeout" | "rate_limit" | "server" | "auth" | "client" | "empty" | "bad_json" | "truncated" | "unverified" | "step_limit";
 
 /** A model call that failed in a way the fallback chain understands. */
 export class LlmError extends Error {
-  constructor(readonly kind: FailKind, detail: string, readonly status?: number) {
+  constructor(
+    readonly kind: FailKind,
+    detail: string,
+    readonly status?: number,
+  ) {
     super(`${kind}: ${sanitizeError(detail)}`);
   }
 }

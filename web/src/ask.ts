@@ -5,7 +5,8 @@ import type { Turn } from "./types.js";
 export const cliLine = (q: string) => `npm run airport -- ask '${q.replaceAll("'", "'\\''")}' --trace`;
 
 /** What the page sends as history: the last few turns, each cut to the cap the server enforces too (on code points, so an emoji is never split). */
-export const clientHistory = (turns: Turn[]): Turn[] => turns.slice(-HISTORY_TURNS).map((t) => ({ ...t, content: Array.from(t.content).slice(0, HISTORY_TURN_CHARS).join("") }));
+export const clientHistory = (turns: Turn[]): Turn[] =>
+  turns.slice(-HISTORY_TURNS).map((t) => ({ ...t, content: Array.from(t.content).slice(0, HISTORY_TURN_CHARS).join("") }));
 
 /** Where the counter appears: the last stretch before the limit. */
 export const COUNTER_FROM = Math.floor(MAX_MESSAGE_CHARS * 0.8);
@@ -33,7 +34,8 @@ export function requestError(e: unknown): string {
 }
 
 /** Enter sends; Shift+Enter makes a new line. While an input method is composing (Hebrew or CJK candidates) Enter confirms the candidate: Safari reports that only as keyCode 229. */
-export const isSendKey = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) => e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
+export const isSendKey = (e: { key: string; shiftKey: boolean; isComposing?: boolean; keyCode?: number }) =>
+  e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
 
 /** A signal that aborts with a TimeoutError after `ms`. Browsers without AbortSignal.timeout (Safari before 16) get the same from a timer; call clear() when the request is over so that timer does not linger. */
 export function timeoutSignal(ms: number, native = typeof AbortSignal.timeout === "function"): { signal: AbortSignal; clear: () => void } {

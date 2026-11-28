@@ -19,11 +19,15 @@ describe("zoomBox", () => {
     expect(box.w).toBeLessThan(MAP_WIDTH / 2);
     expect(box.w / box.h).toBeCloseTo(MAP_WIDTH / MAP_HEIGHT, 5);
     for (const [x, y] of newEngland) {
-      expect(x).toBeGreaterThanOrEqual(box.x); expect(x).toBeLessThanOrEqual(box.x + box.w);
-      expect(y).toBeGreaterThanOrEqual(box.y); expect(y).toBeLessThanOrEqual(box.y + box.h);
+      expect(x).toBeGreaterThanOrEqual(box.x);
+      expect(x).toBeLessThanOrEqual(box.x + box.w);
+      expect(y).toBeGreaterThanOrEqual(box.y);
+      expect(y).toBeLessThanOrEqual(box.y + box.h);
     }
-    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.w).toBeLessThanOrEqual(MAP_WIDTH);
-    expect(box.y).toBeGreaterThanOrEqual(0); expect(box.y + box.h).toBeLessThanOrEqual(MAP_HEIGHT);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.w).toBeLessThanOrEqual(MAP_WIDTH);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.h).toBeLessThanOrEqual(MAP_HEIGHT);
   });
   it("one airport does not fill the screen", () => expect(zoomBox([at(42.36, -71.01)]).w).toBeGreaterThanOrEqual(220));
   it("a spread-out answer, or no points, shows the whole map", () => {
@@ -31,8 +35,12 @@ describe("zoomBox", () => {
     expect(zoomBox([])).toBe(FULL_BOX);
   });
   it("a point at the page edge stays inside the page", () => {
-    const box = zoomBox([[2, 3], [10, 20]]);
-    expect(box.x).toBe(0); expect(box.y).toBe(0);
+    const box = zoomBox([
+      [2, 3],
+      [10, 20],
+    ]);
+    expect(box.x).toBe(0);
+    expect(box.y).toBe(0);
   });
 });
 
@@ -47,7 +55,8 @@ describe("submit lock", () => {
 
 describe("labels", () => {
   it("has the same keys in both languages, all filled", () => {
-    const en = labelsFor("en"), he = labelsFor("he");
+    const en = labelsFor("en"),
+      he = labelsFor("he");
     expect(Object.keys(he)).toEqual(Object.keys(en));
     for (const v of Object.values(he)) expect(v.length).toBeGreaterThan(0);
     expect(he.assumptions).not.toBe(en.assumptions);
@@ -57,7 +66,9 @@ describe("labels", () => {
 
 describe("message length", () => {
   it("a 400 for an over-long message gets the friendly text; other errors keep the server's", () => {
-    expect(askError(400, "x".repeat(MAX_MESSAGE_CHARS + 1), "message must be 1-1000")).toBe(`Message is too long (max ${MAX_MESSAGE_CHARS} characters)`);
+    expect(askError(400, "x".repeat(MAX_MESSAGE_CHARS + 1), "message must be 1-1000")).toBe(
+      `Message is too long (max ${MAX_MESSAGE_CHARS} characters)`,
+    );
     expect(askError(400, "short", "Body must be JSON.")).toBe("Body must be JSON.");
     expect(askError(500, "short")).toBe("Request failed (500)");
   });
@@ -100,7 +111,9 @@ describe("send key", () => {
 
 describe("request errors", () => {
   it("a timeout and an offline network get plain words; our own errors keep theirs", () => {
-    expect(requestError(new DOMException("signal timed out", "TimeoutError"))).toBe(`No answer after ${CLIENT_TIMEOUT_MS / 1000} seconds. Try again.`);
+    expect(requestError(new DOMException("signal timed out", "TimeoutError"))).toBe(
+      `No answer after ${CLIENT_TIMEOUT_MS / 1000} seconds. Try again.`,
+    );
     expect(requestError(new TypeError("Failed to fetch"))).toMatch(/Could not reach the server/);
     expect(requestError(new Error("Message is too long (max 1000 characters)"))).toBe("Message is too long (max 1000 characters)");
     expect(requestError("boom")).toBe("Something went wrong");
@@ -110,7 +123,13 @@ describe("request errors", () => {
 
 describe("view from the hash", () => {
   it("only #/evals and #/admin leave the ask page", () => {
-    expect([viewOf(""), viewOf("#/"), viewOf("#question"), viewOf("#/evals"), viewOf("#/admin?x=1")]).toEqual(["ask", "ask", "ask", "evals", "admin"]);
+    expect([viewOf(""), viewOf("#/"), viewOf("#question"), viewOf("#/evals"), viewOf("#/admin?x=1")]).toEqual([
+      "ask",
+      "ask",
+      "ask",
+      "evals",
+      "admin",
+    ]);
   });
 });
 
@@ -125,7 +144,9 @@ describe("timeout signal without AbortSignal.timeout", () => {
       expect(t.signal.aborted).toBe(true);
       expect((t.signal.reason as Error).name).toBe("TimeoutError");
       expect(requestError(t.signal.reason)).toMatch(/^No answer after/);
-    } finally { vi.useRealTimers(); }
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("clear() stops the timer: a finished request is never aborted later", () => {
     vi.useFakeTimers();
@@ -135,7 +156,9 @@ describe("timeout signal without AbortSignal.timeout", () => {
       vi.advanceTimersByTime(5000);
       expect(t.signal.aborted).toBe(false);
       expect(vi.getTimerCount()).toBe(0);
-    } finally { vi.useRealTimers(); }
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("uses the native signal when there is one", () => expect(timeoutSignal(60_000).signal.aborted).toBe(false));
 });

@@ -12,6 +12,14 @@ export function withFault(providers: LlmProvider[], fault: string | undefined): 
   const kind = KINDS[status];
   if (!target || !kind) return providers;
   return providers.map((p) =>
-    p.name !== target && `${p.name}:${p.model}` !== target ? p : { name: p.name, model: p.model, complete: async () => { throw new LlmError(kind, `injected fault ${status}`, Number(status)); } },
+    p.name !== target && `${p.name}:${p.model}` !== target
+      ? p
+      : {
+          name: p.name,
+          model: p.model,
+          complete: async () => {
+            throw new LlmError(kind, `injected fault ${status}`, Number(status));
+          },
+        },
   );
 }

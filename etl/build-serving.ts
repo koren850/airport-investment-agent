@@ -25,7 +25,10 @@ export const THRESHOLDS = [2000, 2500, 3000] as const;
 // BTS-coded tables (T-100, OTP) use only PBI -> DJT: T-100 "BVU" is Beluga, Alaska, not Boulder City.
 // The FAA pairs are derived, not typed from memory: a hub code (CY2025, class L/M/S/N) that is not an
 // airport.iata but equals exactly one airport.local_code. Two manual pairs are added by hand (PBI and GSN).
-const MANUAL_FAA: [string, string][] = [["PBI", "DJT"], ["GSN", "SPN"]];
+const MANUAL_FAA: [string, string][] = [
+  ["PBI", "DJT"],
+  ["GSN", "SPN"],
+];
 const MANUAL_BTS: [string, string][] = [["PBI", "DJT"]];
 
 if (!existsSync(SNAP)) {
@@ -45,7 +48,7 @@ try {
 
 const one = <T = Record<string, unknown>>(sql: string): T => db.prepare(sql).get() as T;
 const all = <T = Record<string, unknown>>(sql: string): T[] => db.prepare(sql).all() as T[];
-const count = (t: string) => (one<{ n: number }>(`SELECT COUNT(*) n FROM main.${t}`)).n;
+const count = (t: string) => one<{ n: number }>(`SELECT COUNT(*) n FROM main.${t}`).n;
 
 db.exec("BEGIN");
 
@@ -114,10 +117,11 @@ CREATE INDEX airport_local ON airport(local_code);
 const setCoords = db.prepare("UPDATE airport SET lat = ?, lon = ? WHERE iata = ? AND lat IS NULL");
 for (const [iata, c] of Object.entries(HUB_COORDS)) setCoords.run(c.lat, c.lon, iata);
 
-
 // ---- 5. taf_year (hub, FY2019-2035). enpl_total = total + intl_us_flag + intl_foreign_flag ------------
 // scenario 0 (history to FY2024) and 1 (forecast from FY2025) never overlap, so the column is dropped.
-const overlap = one<{ n: number }>(`SELECT COUNT(*) n FROM (SELECT locid, fy FROM snap.taf_enplanements GROUP BY 1,2 HAVING COUNT(*) > 1)`).n;
+const overlap = one<{ n: number }>(
+  `SELECT COUNT(*) n FROM (SELECT locid, fy FROM snap.taf_enplanements GROUP BY 1,2 HAVING COUNT(*) > 1)`,
+).n;
 if (overlap) throw new Error(`taf_enplanements has ${overlap} (locid, fy) pairs in both scenarios`);
 db.exec(`
 CREATE TABLE taf_year (
@@ -235,32 +239,98 @@ CREATE TABLE table_meta (
   table_name TEXT PRIMARY KEY, description TEXT, source_prefix TEXT, source_url TEXT, data_through TEXT, definition TEXT);
 `);
 const through = (like: string, fn: "MAX" | "MIN" = "MAX") =>
-  (one<{ v: string }>(`SELECT ${fn}(data_through) v FROM main.source_meta WHERE source LIKE '${like}'`)).v;
-const urlOf = (like: string) => (one<{ v: string }>(`SELECT url v FROM main.source_meta WHERE source LIKE '${like}' ORDER BY source DESC LIMIT 1`)).v;
+  one<{ v: string }>(`SELECT ${fn}(data_through) v FROM main.source_meta WHERE source LIKE '${like}'`).v;
+const urlOf = (like: string) =>
+  one<{ v: string }>(`SELECT url v FROM main.source_meta WHERE source LIKE '${like}' ORDER BY source DESC LIMIT 1`).v;
 const meta: [string, string, string, string, string, string][] = [
-  ["airport", "Airports (OurAirports) + hub airports it lacks; runway count and longest open runway folded in; hub class and CY2025 boardings from FAA",
-    "ourairports_%,faa_enplanements_cy2025", urlOf("ourairports_airports"), through("ourairports_airports"),
-    "longest_runway_ft = max length of runways not closed. hub_class = FAA CY2025 L/M/S/N (null = not a hub). enpl_2025 = FAA CY2025 enplanements."],
-  ["airport_alias", "Code aliases applied while building (FAA ids and the PBI->DJT rename)", "ourairports_airports", urlOf("ourairports_airports"), through("ourairports_airports"),
-    "scope faa: FAA-coded tables (enplanements_cy, taf_year). scope bts: T-100 and OTP (only PBI->DJT; BVU in T-100 is Beluga, Alaska). lookup_airport checks aliases too."],
-  ["enplanements_cy", "FAA commercial-service enplanements, hub airports, CY2018-2025", "faa_enplanements_cy%", urlOf("faa_enplanements_cy2025"), through("faa_enplanements_cy%"),
-    "Calendar year. Boardings = enplanements (passengers boarding). On an alias collision the row with from_file = 1 is kept."],
-  ["taf_year", "FAA Terminal Area Forecast, hub airports, FY2019-2035", "taf_%", urlOf("taf_enplanements"), "FY2024 actual; forecast FY2025-FY2035 (TAF issued 2026-03)",
-    "Fiscal year (Oct-Sep), not calendar. enpl_total = total + intl_us_flag + intl_foreign_flag (domestic-only 'total' under-counts international airports). ops_commercial = itn_air_carrier + itn_air_taxi. is_forecast = 1 from FY2025. Added boardings = FY2035 - FY2025."],
-  ["t100_airport_month", "BTS T-100 monthly summary by origin airport, hub airports, from 2024-01", "bts_socrata_r495-tyji", urlOf("bts_socrata_r495-tyji"), through("bts_socrata_r495-tyji"),
-    "All classes incl. cargo; departing passengers. load_factor = passengers / seats, in percent."],
-  ["t100_distance_band", "BTS T-100 departures and passengers by distance band, hub origins, 2024 and 2025, all classes", "t100_%", urlOf("t100_GEE_2025"), through("t100_%_2025"),
-    "band = distance / 500 * 500 (miles). src GEE = domestic, FJE = international. class F = scheduled passenger. Thresholds that are multiples of 500 are exact."],
-  ["t100_route_year", "BTS T-100 class F routes, hub origins, 2025", "t100_%_2025", urlOf("t100_GEE_2025"), through("t100_%_2025"),
-    "Rows with 0 departures removed. Operating carrier, not brand."],
-  ["t100_carrier_year", "BTS T-100 class F departures and seats by carrier, hub origins, 2025", "t100_%_2025", urlOf("t100_GEE_2025"), through("t100_%_2025"),
-    "Operating carrier, not brand: SkyWest flies for United and Delta, so top-carrier share is understated at small airports."],
-  ["route_mix", "Long-haul share per hub origin at 2,000 / 2,500 / 3,000 miles, 2025", "t100_%_2025", urlOf("t100_GEE_2025"), through("t100_%_2025"),
-    "scope F = class F (scheduled passenger), domestic + international; scope all = every class incl. cargo. long = distance >= threshold. Default threshold 2,500 mi (Eurocontrol's 4,000 km); always show all three."],
-  ["otp_airport_month", "BTS on-time performance by airport, month and direction, hub airports", "otp_20%", urlOf("otp_2026_09"), "2026-09",
-    "Window Oct 2025 - Sep 2026. Delay = departure/arrival 15+ min late. Cause minutes (nas_min etc.) exist only for dir = 'arr'."],
-  ["delay_12m", "12-month delay aggregate per airport and direction (Oct 2025 - Sep 2026)", "otp_20%", urlOf("otp_2026_09"), "2026-09",
-    "del15_pct = del15 / (flights - cancelled). nas_min_per_flight = NAS minutes / scheduled arrivals (arr only). Window recorded in window_from / window_to."],
+  [
+    "airport",
+    "Airports (OurAirports) + hub airports it lacks; runway count and longest open runway folded in; hub class and CY2025 boardings from FAA",
+    "ourairports_%,faa_enplanements_cy2025",
+    urlOf("ourairports_airports"),
+    through("ourairports_airports"),
+    "longest_runway_ft = max length of runways not closed. hub_class = FAA CY2025 L/M/S/N (null = not a hub). enpl_2025 = FAA CY2025 enplanements.",
+  ],
+  [
+    "airport_alias",
+    "Code aliases applied while building (FAA ids and the PBI->DJT rename)",
+    "ourairports_airports",
+    urlOf("ourairports_airports"),
+    through("ourairports_airports"),
+    "scope faa: FAA-coded tables (enplanements_cy, taf_year). scope bts: T-100 and OTP (only PBI->DJT; BVU in T-100 is Beluga, Alaska). lookup_airport checks aliases too.",
+  ],
+  [
+    "enplanements_cy",
+    "FAA commercial-service enplanements, hub airports, CY2018-2025",
+    "faa_enplanements_cy%",
+    urlOf("faa_enplanements_cy2025"),
+    through("faa_enplanements_cy%"),
+    "Calendar year. Boardings = enplanements (passengers boarding). On an alias collision the row with from_file = 1 is kept.",
+  ],
+  [
+    "taf_year",
+    "FAA Terminal Area Forecast, hub airports, FY2019-2035",
+    "taf_%",
+    urlOf("taf_enplanements"),
+    "FY2024 actual; forecast FY2025-FY2035 (TAF issued 2026-03)",
+    "Fiscal year (Oct-Sep), not calendar. enpl_total = total + intl_us_flag + intl_foreign_flag (domestic-only 'total' under-counts international airports). ops_commercial = itn_air_carrier + itn_air_taxi. is_forecast = 1 from FY2025. Added boardings = FY2035 - FY2025.",
+  ],
+  [
+    "t100_airport_month",
+    "BTS T-100 monthly summary by origin airport, hub airports, from 2024-01",
+    "bts_socrata_r495-tyji",
+    urlOf("bts_socrata_r495-tyji"),
+    through("bts_socrata_r495-tyji"),
+    "All classes incl. cargo; departing passengers. load_factor = passengers / seats, in percent.",
+  ],
+  [
+    "t100_distance_band",
+    "BTS T-100 departures and passengers by distance band, hub origins, 2024 and 2025, all classes",
+    "t100_%",
+    urlOf("t100_GEE_2025"),
+    through("t100_%_2025"),
+    "band = distance / 500 * 500 (miles). src GEE = domestic, FJE = international. class F = scheduled passenger. Thresholds that are multiples of 500 are exact.",
+  ],
+  [
+    "t100_route_year",
+    "BTS T-100 class F routes, hub origins, 2025",
+    "t100_%_2025",
+    urlOf("t100_GEE_2025"),
+    through("t100_%_2025"),
+    "Rows with 0 departures removed. Operating carrier, not brand.",
+  ],
+  [
+    "t100_carrier_year",
+    "BTS T-100 class F departures and seats by carrier, hub origins, 2025",
+    "t100_%_2025",
+    urlOf("t100_GEE_2025"),
+    through("t100_%_2025"),
+    "Operating carrier, not brand: SkyWest flies for United and Delta, so top-carrier share is understated at small airports.",
+  ],
+  [
+    "route_mix",
+    "Long-haul share per hub origin at 2,000 / 2,500 / 3,000 miles, 2025",
+    "t100_%_2025",
+    urlOf("t100_GEE_2025"),
+    through("t100_%_2025"),
+    "scope F = class F (scheduled passenger), domestic + international; scope all = every class incl. cargo. long = distance >= threshold. Default threshold 2,500 mi (Eurocontrol's 4,000 km); always show all three.",
+  ],
+  [
+    "otp_airport_month",
+    "BTS on-time performance by airport, month and direction, hub airports",
+    "otp_20%",
+    urlOf("otp_2026_09"),
+    "2026-09",
+    "Window Oct 2025 - Sep 2026. Delay = departure/arrival 15+ min late. Cause minutes (nas_min etc.) exist only for dir = 'arr'.",
+  ],
+  [
+    "delay_12m",
+    "12-month delay aggregate per airport and direction (Oct 2025 - Sep 2026)",
+    "otp_20%",
+    urlOf("otp_2026_09"),
+    "2026-09",
+    "del15_pct = del15 / (flights - cancelled). nas_min_per_flight = NAS minutes / scheduled arrivals (arr only). Window recorded in window_from / window_to.",
+  ],
   ["source_meta", "One row per downloaded source file: URL, download time, data-through, sha256", "", "", "", ""],
 ];
 const im = db.prepare("INSERT INTO table_meta VALUES (?,?,?,?,?,?)");

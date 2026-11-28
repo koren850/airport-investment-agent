@@ -18,7 +18,12 @@ export interface LongHaulResult {
 
 const pct1 = (part: number, whole: number) => (whole ? Math.round((1000 * part) / whole) / 10 : 0);
 
-export async function longHaulShare(data: DataStore, airport: string, year = 2025, thresholdMi = LONG_HAUL_MI): Promise<LongHaulResult | undefined> {
+export async function longHaulShare(
+  data: DataStore,
+  airport: string,
+  year = 2025,
+  thresholdMi = LONG_HAUL_MI,
+): Promise<LongHaulResult | undefined> {
   // band = distance rounded down to 500 miles, so any threshold that is a multiple of 500 is exact
   const sql = (classes: string) => `SELECT SUM(departures) deps, SUM(CASE WHEN band >= ? THEN departures ELSE 0 END) long_deps,
     SUM(passengers) pax, SUM(CASE WHEN band >= ? THEN passengers ELSE 0 END) long_pax
@@ -29,16 +34,30 @@ export async function longHaulShare(data: DataStore, airport: string, year = 202
   if (!main.deps) return undefined;
   const cargo = await at(thresholdMi, "IN ('F', 'L', 'G', 'P')");
   const levels = [...new Set([...LONG_HAUL_SENSITIVITY, thresholdMi])].sort((a, b) => a - b);
-  const sensitivity = await Promise.all(levels.map(async (mi) => ({ thresholdMi: mi, sharePct: pct1((await at(mi)).long_deps ?? 0, main.deps!) })));
+  const sensitivity = await Promise.all(
+    levels.map(async (mi) => ({ thresholdMi: mi, sharePct: pct1((await at(mi)).long_deps ?? 0, main.deps!) })),
+  );
   // destinations exist for 2025 only (route table)
-  const topDestinations = year === 2025
-    ? (await data.all<{ dest: string; distance: number; deps: number }>(
-        `SELECT dest, distance, SUM(departures) deps FROM t100_route_year WHERE origin = ? AND year = 2025 AND class = 'F' AND distance >= ?
-         GROUP BY dest, distance ORDER BY deps DESC, dest LIMIT 5`, [airport, thresholdMi])).map((r) => ({ dest: r.dest, distanceMi: r.distance, departures: r.deps }))
-    : [];
+  const topDestinations =
+    year === 2025
+      ? (
+          await data.all<{ dest: string; distance: number; deps: number }>(
+            `SELECT dest, distance, SUM(departures) deps FROM t100_route_year WHERE origin = ? AND year = 2025 AND class = 'F' AND distance >= ?
+         GROUP BY dest, distance ORDER BY deps DESC, dest LIMIT 5`,
+            [airport, thresholdMi],
+          )
+        ).map((r) => ({ dest: r.dest, distanceMi: r.distance, departures: r.deps }))
+      : [];
   return {
-    airport, year, thresholdMi, departures: main.deps, longDepartures: main.long_deps ?? 0,
-    sharePct: pct1(main.long_deps ?? 0, main.deps), paxSharePct: pct1(main.long_pax ?? 0, main.pax ?? 0),
-    sensitivity, withCargoSharePct: pct1(cargo.long_deps ?? 0, cargo.deps ?? 0), topDestinations,
+    airport,
+    year,
+    thresholdMi,
+    departures: main.deps,
+    longDepartures: main.long_deps ?? 0,
+    sharePct: pct1(main.long_deps ?? 0, main.deps),
+    paxSharePct: pct1(main.long_pax ?? 0, main.pax ?? 0),
+    sensitivity,
+    withCargoSharePct: pct1(cargo.long_deps ?? 0, cargo.deps ?? 0),
+    topDestinations,
   };
 }

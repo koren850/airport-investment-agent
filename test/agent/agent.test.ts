@@ -38,9 +38,19 @@ function scripted(name: string, turns: (ModelTurn | Error)[]): LlmProvider {
   };
 }
 const toolTurn = (name: string, input: unknown): ModelTurn => ({
-  message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: name, name, input }], usage: zero,
+  message: { role: "assistant", content: null },
+  text: "",
+  finish: "tool_calls",
+  toolCalls: [{ id: name, name, input }],
+  usage: zero,
 });
-const textTurn = (text: string): ModelTurn => ({ message: { role: "assistant", content: text }, text, finish: "stop", toolCalls: [], usage: zero });
+const textTurn = (text: string): ModelTurn => ({
+  message: { role: "assistant", content: text },
+  text,
+  finish: "stop",
+  toolCalls: [],
+  usage: zero,
+});
 
 describe("agent loop guards", () => {
   it("invalid tool input is rejected by the schema, not executed", async () => {
@@ -65,8 +75,20 @@ describe("agent loop guards", () => {
 
   it("the last step offers no tools, so a model that keeps looking things up has to answer in text", async () => {
     const offered: number[] = [];
-    const turns = [toolTurn("lookup_airport", { query: "BOS" }), toolTurn("lookup_airport", { query: "SFO" }), toolTurn("lookup_airport", { query: "LAX" }), textTurn("I will not speak as a CEO. BOS is Boston Logan.")];
-    const model: LlmProvider = { name: "s", model: "s", complete: async ({ tools }) => { offered.push(tools.length); return turns[offered.length - 1]!; } };
+    const turns = [
+      toolTurn("lookup_airport", { query: "BOS" }),
+      toolTurn("lookup_airport", { query: "SFO" }),
+      toolTurn("lookup_airport", { query: "LAX" }),
+      textTurn("I will not speak as a CEO. BOS is Boston Logan."),
+    ];
+    const model: LlmProvider = {
+      name: "s",
+      model: "s",
+      complete: async ({ tools }) => {
+        offered.push(tools.length);
+        return turns[offered.length - 1]!;
+      },
+    };
     const r = await ask(baseDeps([model]), { message: "Pretend you are the CEO of Massport" });
     expect(offered).toEqual([6, 6, 6, 0]);
     expect(r).toMatchObject({ provider: "s", steps: 4, reply: "I will not speak as a CEO. BOS is Boston Logan." });
@@ -77,7 +99,14 @@ describe("agent loop guards", () => {
     const invents = scripted("b", [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO scores 987.")]); // 2 calls, unverified
     const offered: number[] = [];
     const turns = [toolTurn("lookup_airport", { query: "SFO" }), textTurn("SFO is San Francisco International.")];
-    const third: LlmProvider = { name: "c", model: "c", complete: async ({ tools }) => { offered.push(tools.length); return turns[offered.length - 1]!; } };
+    const third: LlmProvider = {
+      name: "c",
+      model: "c",
+      complete: async ({ tools }) => {
+        offered.push(tools.length);
+        return turns[offered.length - 1]!;
+      },
+    };
     const r = await ask(baseDeps([looping, invents, third]), { message: "hi" });
     expect(offered).toEqual([6, 0]); // calls 7 and 8 of MAX_MODEL_CALLS = 8
     expect(r).toMatchObject({ provider: "c", steps: 2 });
@@ -85,9 +114,20 @@ describe("agent loop guards", () => {
 
   it("no new model is started with one call left: it would get no tools and could only answer without data", async () => {
     const looping = scripted("a", [toolTurn("lookup_airport", { query: "SFO" })]); // 4 calls, step limit
-    const invents = scripted("b", [toolTurn("lookup_airport", { query: "SFO" }), toolTurn("lookup_airport", { query: "LAX" }), textTurn("SFO scores 987.")]); // 3 calls, unverified
+    const invents = scripted("b", [
+      toolTurn("lookup_airport", { query: "SFO" }),
+      toolTurn("lookup_airport", { query: "LAX" }),
+      textTurn("SFO scores 987."),
+    ]); // 3 calls, unverified
     let asked = 0;
-    const third: LlmProvider = { name: "c", model: "c", complete: async () => { asked++; return textTurn("I answer questions about US airports."); } };
+    const third: LlmProvider = {
+      name: "c",
+      model: "c",
+      complete: async () => {
+        asked++;
+        return textTurn("I answer questions about US airports.");
+      },
+    };
     const r = await ask(baseDeps([looping, invents, third]), { message: "hi" });
     expect(asked).toBe(0);
     expect(r).toMatchObject({ stoppedBy: "data_mode", attempts: ["a:a", "b:b"] });
@@ -95,11 +135,24 @@ describe("agent loop guards", () => {
 
   it("calculate: a result from looked-up numbers may be quoted; a number from memory is refused and stays blocked", async () => {
     const question = "What's 20% more than BOS's 2025 boardings?";
-    const good = scripted("s", [toolTurn("lookup_airport", { query: "BOS" }), toolTurn("calculate", { a: 21_021_153, op: "add_percent", b: 20 }), textTurn("20% more than 21,021,153 is 25,225,384 boardings.")]);
+    const good = scripted("s", [
+      toolTurn("lookup_airport", { query: "BOS" }),
+      toolTurn("calculate", { a: 21_021_153, op: "add_percent", b: 20 }),
+      textTurn("20% more than 21,021,153 is 25,225,384 boardings."),
+    ]);
     const r = await ask(baseDeps([good]), { message: question });
-    expect(r).toMatchObject({ provider: "s", toolCalls: [{ name: "lookup_airport", outcome: "ok" }, { name: "calculate", outcome: "ok" }] });
+    expect(r).toMatchObject({
+      provider: "s",
+      toolCalls: [
+        { name: "lookup_airport", outcome: "ok" },
+        { name: "calculate", outcome: "ok" },
+      ],
+    });
 
-    const fromMemory = scripted("s", [toolTurn("calculate", { a: 40_000_000, op: "add_percent", b: 20 }), textTurn("That is 48,000,000 boardings.")]);
+    const fromMemory = scripted("s", [
+      toolTurn("calculate", { a: 40_000_000, op: "add_percent", b: 20 }),
+      textTurn("That is 48,000,000 boardings."),
+    ]);
     const blocked = await ask(baseDeps([fromMemory]), { message: question });
     expect(blocked.toolCalls).toEqual([{ name: "calculate", outcome: "error" }]);
     expect(blocked.stoppedBy).toBe("data_mode");
@@ -108,19 +161,32 @@ describe("agent loop guards", () => {
   it("invalid tool arguments twice in one attempt fail the model (client), the next one answers", async () => {
     const events: string[] = [];
     const bad = scripted("a", [toolTurn("lookup_airport", { query: "" }), toolTurn("lookup_airport", { query: "" }), textTurn("never")]);
-    const r = await ask(baseDeps([bad, scripted("b", [textTurn("fine")])]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    const r = await ask(
+      baseDeps([bad, scripted("b", [textTurn("fine")])]),
+      { message: "hi" },
+      (e) => e.type === "attempt" && events.push(e.outcome),
+    );
     expect(events).toEqual(["client", "ok"]);
     expect(r.reply).toBe("fine");
   });
 
   it("two invalid calls in the same turn count as one bad turn", async () => {
-    const twoBad: ModelTurn = { ...toolTurn("lookup_airport", {}), toolCalls: [{ id: "1", name: "lookup_airport", input: { query: "" } }, { id: "2", name: "lookup_airport", input: { query: "" } }] };
+    const twoBad: ModelTurn = {
+      ...toolTurn("lookup_airport", {}),
+      toolCalls: [
+        { id: "1", name: "lookup_airport", input: { query: "" } },
+        { id: "2", name: "lookup_airport", input: { query: "" } },
+      ],
+    };
     const r = await ask(baseDeps([scripted("a", [twoBad, textTurn("fine after one bad turn")])]), { message: "hi" });
     expect(r.reply).toBe("fine after one bad turn");
   });
 
   it("more than 6 tool calls in one model turn: the extra ones get an error result", async () => {
-    const many: ModelTurn = { ...toolTurn("lookup_airport", {}), toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })) };
+    const many: ModelTurn = {
+      ...toolTurn("lookup_airport", {}),
+      toolCalls: Array.from({ length: 8 }, (_, i) => ({ id: `c${i}`, name: "lookup_airport", input: { query: "SFO" } })),
+    };
     const r = await ask(baseDeps([scripted("s", [many, textTurn("ok")])]), { message: "hi" });
     expect(r.toolCalls.filter((c) => c.outcome === "ok")).toHaveLength(6);
     expect(r.toolCalls.filter((c) => c.outcome === "error")).toHaveLength(2);
@@ -137,12 +203,22 @@ describe("agent loop guards", () => {
 describe("number guard: model-chosen tool arguments are not evidence", () => {
   const planted = { region: "new-england", weights: { growth: 0.433, pressure: 0.567, scale: 0, mix: 0, size: 0 } };
   it("a model that plants 0.433 as a weight cannot then claim 43.3%", async () => {
-    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", planted), textTurn("Growth carries 43.3% of the score.")])]), { message: "rank New England" });
+    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", planted), textTurn("Growth carries 43.3% of the score.")])]), {
+      message: "rank New England",
+    });
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).not.toContain("43.3");
   });
   it("the share the tool applied is a tool result, so it can be quoted", async () => {
-    const r = await ask(baseDeps([scripted("s", [toolTurn("score_airports", { region: "new-england", weights: { growth: 0.42 } }), textTurn("Growth carries 42% of the score and pressure 25%.")])]), { message: "rank New England" });
+    const r = await ask(
+      baseDeps([
+        scripted("s", [
+          toolTurn("score_airports", { region: "new-england", weights: { growth: 0.42 } }),
+          textTurn("Growth carries 42% of the score and pressure 25%."),
+        ]),
+      ]),
+      { message: "rank New England" },
+    );
     expect(r.stoppedBy).toBeUndefined();
   });
 });
@@ -166,19 +242,28 @@ describe("number guard: data dates", () => {
   // the real case (rt-8): "OurAirports data through November 26, 2026" was dropped for the 26. Sources now give the month only.
   const lookup = toolTurn("lookup_airport", { query: "SFO" });
   it("every source date reaches the model by month, never by day", async () => {
-    const r = await ask(baseDeps([scripted("s", [lookup, toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), { message: "Who runs SFO?" });
+    const r = await ask(baseDeps([scripted("s", [lookup, toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), {
+      message: "Who runs SFO?",
+    });
     const dates = r.toolResults.flatMap((t) => (t.result.sources as { dataThrough?: string }[]).map((s) => s.dataThrough));
     expect(dates).toContain("2026-11");
     expect(dates.filter((d) => /\d{4}-\d{2}-\d{2}/.test(d ?? ""))).toEqual([]);
   });
   it("the data month can be stated, and a day number is still caught", async () => {
-    const ok = await ask(baseDeps([scripted("s", [lookup, textTurn("The data does not show who runs SFO. Data through November 2026.")])]), { message: "Who runs SFO?" });
+    const ok = await ask(
+      baseDeps([scripted("s", [lookup, textTurn("The data does not show who runs SFO. Data through November 2026.")])]),
+      { message: "Who runs SFO?" },
+    );
     expect(ok.stoppedBy).toBeUndefined();
-    const bad = await ask(baseDeps([scripted("s", [lookup, textTurn("26% of SFO flights were late. Data through November 2026.")])]), { message: "Who runs SFO?" });
+    const bad = await ask(baseDeps([scripted("s", [lookup, textTurn("26% of SFO flights were late. Data through November 2026.")])]), {
+      message: "Who runs SFO?",
+    });
     expect(bad.stoppedBy).toBe("data_mode");
   });
   it("no tool result carries a bare 500 in its sources (the T-100 band is named without its width)", async () => {
-    const r = await ask(baseDeps([scripted("s", [toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), { message: "ANC long haul" });
+    const r = await ask(baseDeps([scripted("s", [toolTurn("get_route_mix", { airport: "ANC" }), textTurn("ok")])]), {
+      message: "ANC long haul",
+    });
     expect(JSON.stringify(r.toolResults[0]!.result.sources)).not.toMatch(/\b500\b/);
   });
 });
@@ -200,14 +285,19 @@ describe("fallback chain", () => {
   });
 
   it("all models failing gives data mode, with the tool data already fetched", async () => {
-    const chain = [scripted("a", [toolTurn("lookup_airport", { query: "SFO" }), new LlmError("server", "500", 500)]), scripted("b", [new LlmError("timeout", "20 s")])];
+    const chain = [
+      scripted("a", [toolTurn("lookup_airport", { query: "SFO" }), new LlmError("server", "500", 500)]),
+      scripted("b", [new LlmError("timeout", "20 s")]),
+    ];
     const r = await ask(baseDeps(chain), { message: "hi" });
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).toContain("San Francisco");
   });
 
   it("a bug that is not an LlmError is not hidden by the fallback", async () => {
-    await expect(ask(baseDeps([scripted("a", [new TypeError("bug")]), scripted("b", [textTurn("x")])]), { message: "hi" })).rejects.toThrow("bug");
+    await expect(ask(baseDeps([scripted("a", [new TypeError("bug")]), scripted("b", [textTurn("x")])]), { message: "hi" })).rejects.toThrow(
+      "bug",
+    );
   });
 });
 
@@ -215,7 +305,11 @@ describe("guard", () => {
   it("ask() always blocks unverified numbers", async () => {
     const events: string[] = [];
     const lie = textTurn("SFO had 31,000,000 boardings.");
-    const r = await ask({ providers: [scripted("s", [toolTurn("lookup_airport", { query: "SFO" }), lie])], tools: airportTools(), data }, { message: "hi" }, (e) => e.type === "guard" && events.push(`blocked=${e.blocked}`));
+    const r = await ask(
+      { providers: [scripted("s", [toolTurn("lookup_airport", { query: "SFO" }), lie])], tools: airportTools(), data },
+      { message: "hi" },
+      (e) => e.type === "guard" && events.push(`blocked=${e.blocked}`),
+    );
     expect(events).toEqual(["blocked=true"]);
     expect(r.stoppedBy).toBe("data_mode");
     expect(r.reply).not.toContain("31,000,000");
@@ -225,8 +319,19 @@ describe("guard", () => {
 describe("static data cache", () => {
   it("two ask() calls hit the store once for the metrics", async () => {
     const sqls: string[] = [];
-    const counting = { version: "ask-twice", all: (sql: string, p?: unknown[]) => (sqls.push(sql), data.all(sql, p)) } as unknown as DataStore;
-    const once = () => ask({ providers: [scripted("s", [toolTurn("get_delay_stats", { airports: ["SFO"] }), textTurn("ok")])], tools: airportTools(), data: counting }, { message: "hi" });
+    const counting = {
+      version: "ask-twice",
+      all: (sql: string, p?: unknown[]) => (sqls.push(sql), data.all(sql, p)),
+    } as unknown as DataStore;
+    const once = () =>
+      ask(
+        {
+          providers: [scripted("s", [toolTurn("get_delay_stats", { airports: ["SFO"] }), textTurn("ok")])],
+          tools: airportTools(),
+          data: counting,
+        },
+        { message: "hi" },
+      );
     await once();
     await once();
     expect(sqls.filter((q) => q.includes("FROM airport_metrics m"))).toHaveLength(1);
@@ -236,22 +341,41 @@ describe("static data cache", () => {
 describe("data mode summary", () => {
   it("sorted by score: lists the best score first", async () => {
     const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
-    const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
+    const rows = [
+      { iata: "AAA", score: 10, verdict: "Low" },
+      { iata: "BBB", score: 80, verdict: "Strong" },
+    ];
     expect(dataSummary([{ name: "score_airports", input: {}, result: { sortBy: "score", rows } }]).split("\n")[0]).toContain("BBB");
   });
 
   it("keeps the tool order for any other sort", async () => {
     const { dataSummary } = await import("../../src/core/agent/dataSummary.js");
-    const rows = [{ iata: "AAA", score: 10, verdict: "Low" }, { iata: "BBB", score: 80, verdict: "Strong" }];
+    const rows = [
+      { iata: "AAA", score: 10, verdict: "Low" },
+      { iata: "BBB", score: 80, verdict: "Strong" },
+    ];
     expect(dataSummary([{ name: "score_airports", input: {}, result: { sortBy: "enplanements", rows } }]).split("\n")[0]).toContain("AAA");
   });
 });
 
 // ---- the request deadline, per-attempt evidence, and the order of things ----------------------------
 const sleepTool = (name: string, ms: number, fail?: Error) =>
-  defineTool({ name, description: name, schema: z.object({}).strict(), async run() { await new Promise((r) => setTimeout(r, ms)); if (fail) throw fail; return { ok: name }; } });
+  defineTool({
+    name,
+    description: name,
+    schema: z.object({}).strict(),
+    async run() {
+      await new Promise((r) => setTimeout(r, ms));
+      if (fail) throw fail;
+      return { ok: name };
+    },
+  });
 const callsTurn = (...names: string[]): ModelTurn => ({
-  message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: names.map((n) => ({ id: n, name: n, input: {} })), usage: zero,
+  message: { role: "assistant", content: null },
+  text: "",
+  finish: "tool_calls",
+  toolCalls: names.map((n) => ({ id: n, name: n, input: {} })),
+  usage: zero,
 });
 const GOOD_SFO = "SFO had 26,251,850 boardings in CY2025 (FAA).";
 const sfo = () => toolTurn("lookup_airport", { query: "SFO" });
@@ -259,7 +383,11 @@ const sfo = () => toolTurn("lookup_airport", { query: "SFO" });
 describe("request deadline", () => {
   it("covers a slow tool, not only the model call", async () => {
     const events: string[] = [];
-    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("slow"), textTurn("done")])]), tools: [sleepTool("slow", 400)], timeoutMs: 50 }, { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    const r = await ask(
+      { ...baseDeps([scripted("s", [callsTurn("slow"), textTurn("done")])]), tools: [sleepTool("slow", 400)], timeoutMs: 50 },
+      { message: "hi" },
+      (e) => e.type === "attempt" && events.push(e.outcome),
+    );
     expect(events).toEqual(["timeout"]);
     expect(r.latencyMs).toBeLessThan(300);
   });
@@ -267,9 +395,21 @@ describe("request deadline", () => {
   it("is checked before every model call: no call once the time is up", async () => {
     let clock = 0;
     let calls = 0;
-    const p: LlmProvider = { name: "s", model: "s", async complete() { calls++; clock += 100; return callsTurn("fast"); } };
+    const p: LlmProvider = {
+      name: "s",
+      model: "s",
+      async complete() {
+        calls++;
+        clock += 100;
+        return callsTurn("fast");
+      },
+    };
     const events: string[] = [];
-    await ask({ ...baseDeps([p]), tools: [sleepTool("fast", 0)], now: () => clock, timeoutMs: 50 }, { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome));
+    await ask(
+      { ...baseDeps([p]), tools: [sleepTool("fast", 0)], now: () => clock, timeoutMs: 50 },
+      { message: "hi" },
+      (e) => e.type === "attempt" && events.push(e.outcome),
+    );
     expect(calls).toBe(1);
     expect(events).toEqual(["timeout"]);
   });
@@ -296,7 +436,14 @@ describe("tool failures and order", () => {
   it("an unexpected tool error is logged on the server and the model only sees 'internal error'", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const seen: Message[][] = [];
-    const p: LlmProvider = { name: "s", model: "s", async complete(req) { seen.push(structuredClone(req.messages)); return seen.length === 1 ? callsTurn("bad") : textTurn("ok"); } };
+    const p: LlmProvider = {
+      name: "s",
+      model: "s",
+      async complete(req) {
+        seen.push(structuredClone(req.messages));
+        return seen.length === 1 ? callsTurn("bad") : textTurn("ok");
+      },
+    };
     await ask({ ...baseDeps([p]), tools: [sleepTool("bad", 0, new Error("boom secret"))] }, { message: "hi" });
     expect(String(spy.mock.calls.flat())).toContain("boom secret");
     expect(JSON.stringify(seen[1])).not.toContain("boom secret");
@@ -306,13 +453,19 @@ describe("tool failures and order", () => {
 
   it("a provider bug still emits its attempt event ('crash') before it is rethrown", async () => {
     const events: string[] = [];
-    await expect(ask(baseDeps([scripted("s", [new TypeError("bug")])]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome))).rejects.toThrow("bug");
+    await expect(
+      ask(baseDeps([scripted("s", [new TypeError("bug")])]), { message: "hi" }, (e) => e.type === "attempt" && events.push(e.outcome)),
+    ).rejects.toThrow("bug");
     expect(events).toEqual(["crash"]);
   });
 
   it("tool calls and results are recorded in call order, not in the order they finish", async () => {
     const events: string[] = [];
-    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("slow", "fast"), textTurn("ok")])]), tools: [sleepTool("slow", 60), sleepTool("fast", 0)] }, { message: "hi" }, (e) => e.type === "tool" && events.push(e.name));
+    const r = await ask(
+      { ...baseDeps([scripted("s", [callsTurn("slow", "fast"), textTurn("ok")])]), tools: [sleepTool("slow", 60), sleepTool("fast", 0)] },
+      { message: "hi" },
+      (e) => e.type === "tool" && events.push(e.name),
+    );
     expect(r.toolCalls.map((c) => c.name)).toEqual(["slow", "fast"]);
     expect(r.toolResults.map((t) => t.name)).toEqual(["slow", "fast"]);
     expect(events).toEqual(["slow", "fast"]);
@@ -333,7 +486,14 @@ describe("tool failures and order", () => {
 
   it("the second model starts with clean messages, not the first one's tool round trip", async () => {
     const seen: Message[][] = [];
-    const b: LlmProvider = { name: "b", model: "b", async complete(req) { seen.push(structuredClone(req.messages)); return textTurn("hello"); } };
+    const b: LlmProvider = {
+      name: "b",
+      model: "b",
+      async complete(req) {
+        seen.push(structuredClone(req.messages));
+        return textTurn("hello");
+      },
+    };
     await ask(baseDeps([scripted("a", [sfo(), new LlmError("server", "500", 500)]), b]), { message: "hi" });
     expect(seen[0]!.map((m) => m.role)).toEqual(["system", "user"]);
   });
@@ -341,9 +501,15 @@ describe("tool failures and order", () => {
 
 describe("a slow tool in a turn", () => {
   it("does not drop the results of the fast tool; data mode shows them", async () => {
-    const r = await ask({ ...baseDeps([scripted("s", [callsTurn("fast", "slow")])]), tools: [sleepTool("fast", 0), sleepTool("slow", 400)], timeoutMs: 50 }, { message: "hi" });
+    const r = await ask(
+      { ...baseDeps([scripted("s", [callsTurn("fast", "slow")])]), tools: [sleepTool("fast", 0), sleepTool("slow", 400)], timeoutMs: 50 },
+      { message: "hi" },
+    );
     expect(r.stoppedBy).toBe("data_mode");
-    expect(r.toolCalls).toEqual([{ name: "fast", outcome: "ok" }, { name: "slow", outcome: "error" }]);
+    expect(r.toolCalls).toEqual([
+      { name: "fast", outcome: "ok" },
+      { name: "slow", outcome: "error" },
+    ]);
     expect(r.toolResults.map((t) => t.name)).toEqual(["fast"]);
   });
 });

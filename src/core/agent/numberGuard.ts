@@ -29,9 +29,17 @@ const DIGITS = /(?<![\w.])\.\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 
 // What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
 const SCALE = new Map([
-  ["k", 1e3], ["thousand", 1e3], ["אלף", 1e3],
-  ["m", 1e6], ["mn", 1e6], ["million", 1e6], ["מיליון", 1e6],
-  ["b", 1e9], ["bn", 1e9], ["billion", 1e9], ["מיליארד", 1e9],
+  ["k", 1e3],
+  ["thousand", 1e3],
+  ["אלף", 1e3],
+  ["m", 1e6],
+  ["mn", 1e6],
+  ["million", 1e6],
+  ["מיליון", 1e6],
+  ["b", 1e9],
+  ["bn", 1e9],
+  ["billion", 1e9],
+  ["מיליארד", 1e9],
 ]);
 const scaleOf = (suffix: string): number => SCALE.get(suffix.toLowerCase()) ?? 1;
 const PERCENT_WORDS = new Set(["percent", "pct", "אחוז", "\u066A"]);
@@ -66,7 +74,14 @@ function numbersIn(text: string): Found[] {
     // A code is a short capital prefix before 1-4 plain digits: A320, B6, T-100. A currency/period prefix, a comma or a decimal makes it a number:
     // "USD4,500,000", "USD312.50", "FY2031", "A1,234,567", "LAX-5,612,088" are checked.
     const prefix = CODE_PREFIX.exec(text.slice(0, m.index!))?.[1];
-    if (prefix && !/^(?:FY|CY|USD|EUR|GBP|ILS|NIS|JPY|CAD|AUD|CHF)$/.test(prefix) && /^\d{1,4}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
+    if (
+      prefix &&
+      !/^(?:FY|CY|USD|EUR|GBP|ILS|NIS|JPY|CAD|AUD|CHF)$/.test(prefix) &&
+      /^\d{1,4}$/.test(written) &&
+      suffix !== "%" &&
+      scaleOf(suffix) === 1
+    )
+      continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
     const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
     const unit = isEnding ? "" : suffix;
@@ -116,7 +131,8 @@ export function collectUrls(value: unknown, into = new Set<string>()): Set<strin
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
   for (const t of texts)
-    for (const n of numbersIn(normalise(t).replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
+    for (const n of numbersIn(normalise(t).replace(URL, " "))) {
+      // digits inside a link (a date in a path, "100-years") are not data
       found.add(Number(n.written.replace(/,/g, "")));
       found.add(n.value);
     }

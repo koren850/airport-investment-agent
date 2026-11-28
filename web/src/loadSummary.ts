@@ -6,5 +6,9 @@ export const MISSING = "No test results have been published yet. They appear her
 export async function loadSummary(fetchFn: typeof fetch = fetch): Promise<EvalSummary> {
   const r = await fetchFn("/evals/summary.json");
   if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) throw new Error(MISSING);
-  try { return (await r.json()) as EvalSummary; } catch { throw new Error("The test results file is not valid JSON."); }
+  try {
+    return (await r.json()) as EvalSummary;
+  } catch {
+    throw new Error("The test results file is not valid JSON.");
+  }
 }

@@ -11,7 +11,8 @@ import type { RankedRow } from "../../web/src/types.js";
 // The page re-ranks with the core scoring over the rows of the tool result. These tests run it on the real data.
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const tool = airportTools().find((t) => t.name === "score_airports")!;
-const run = async (input: unknown) => ((await tool.run(tool.schema.parse(input) as never, { data })) as { full: { rows: RankedRow[]; weights: typeof WEIGHTS }; rows: object[] });
+const run = async (input: unknown) =>
+  (await tool.run(tool.schema.parse(input) as never, { data })) as { full: { rows: RankedRow[]; weights: typeof WEIGHTS }; rows: object[] };
 
 describe("browser re-rank", () => {
   it("with the server weights it gives the server ranking, scores and verdicts", async () => {
@@ -57,7 +58,10 @@ describe("browser re-rank", () => {
 
   it("all-zero or size-only sliders fall back to the given weights, never NaN", async () => {
     const { full } = await run({ region: "new-england" });
-    for (const weights of [{ growth: 0, pressure: 0, scale: 0, mix: 0, size: 0 }, { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 }]) {
+    for (const weights of [
+      { growth: 0, pressure: 0, scale: 0, mix: 0, size: 0 },
+      { growth: 0, pressure: 0, scale: 0, mix: 0, size: 1 },
+    ]) {
       const out = rerank(full.rows, weights, "score", full.weights);
       expect(out.map((r) => [r.iata, r.score])).toEqual(full.rows.map((r) => [r.iata, r.score]));
       expect(out.every((r) => Number.isFinite(r.confidence))).toBe(true);
@@ -72,8 +76,13 @@ describe("browser re-rank", () => {
   });
 
   it("the CLI line carries the raw slider values and the question's scope", () => {
-    const line = cliLine({ growth: 0.4, pressure: 0.2, scale: 0.15, mix: 0.15, size: 0.1 }, { filter: { region: "new-england" }, minHub: "N", sortBy: "enplanements" });
-    expect(line).toBe("npm run airport -- score --region new-england --min-hub N --sort enplanements --weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1");
+    const line = cliLine(
+      { growth: 0.4, pressure: 0.2, scale: 0.15, mix: 0.15, size: 0.1 },
+      { filter: { region: "new-england" }, minHub: "N", sortBy: "enplanements" },
+    );
+    expect(line).toBe(
+      "npm run airport -- score --region new-england --min-hub N --sort enplanements --weights growth=0.4,pressure=0.2,scale=0.15,mix=0.15,size=0.1",
+    );
   });
 
   it("the CLI weights parser accepts pairs and refuses duplicates and unknown names", () => {

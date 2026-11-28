@@ -29,7 +29,12 @@ const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.lat, a.lon, a.hub
 FROM airport a`;
 
 // Names people use that the LIKE search would get wrong.
-const ALIASES = new Map([["la", "LAX"], ["l.a.", "LAX"], ["santa ana", "SNA"], ["anchorage", "ANC"]]);
+const ALIASES = new Map([
+  ["la", "LAX"],
+  ["l.a.", "LAX"],
+  ["santa ana", "SNA"],
+  ["anchorage", "ANC"],
+]);
 /** The airport an alias stands for, or undefined. */
 export const aliasOf = (text: string): string | undefined => ALIASES.get(text.toLowerCase());
 
@@ -42,7 +47,8 @@ async function findAirports(data: DataStore, query: string, limit = 5): Promise<
   const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [(code ?? q).toUpperCase()]);
   if (exact.length) return { matches: withRegion(exact), assumed: code ? `${q} taken as ${code}` : undefined };
   // Any other two-letter query is too vague to search by name.
-  if (/^[A-Za-z]{2}$/.test(q)) throw new ToolError(`two-letter query "${q}" is not recognised; use a 3-letter IATA code or an airport name`);
+  if (/^[A-Za-z]{2}$/.test(q))
+    throw new ToolError(`two-letter query "${q}" is not recognised; use a 3-letter IATA code or an airport name`);
   if (!q.replace(/[%_]/g, "").trim()) return { matches: [] }; // only wildcards would match every airport
   // Name or city, commercial airports first (by enplanements). The pattern is a parameter, never part of the SQL text.
   const like = `%${escapeLike(q)}%`;
@@ -56,7 +62,13 @@ async function findAirports(data: DataStore, query: string, limit = 5): Promise<
 const withRegion = (rows: AirportFacts[]) => rows.map((r) => ({ ...r, region: divisionOf(r.state) }));
 
 async function sourceMeta(data: DataStore, source: string) {
-  return (await cachedAll<{ source: string; url: string; data_through: string }>(data, "source_meta", "SELECT source, url, data_through FROM source_meta")).find((r) => r.source === source);
+  return (
+    await cachedAll<{ source: string; url: string; data_through: string }>(
+      data,
+      "source_meta",
+      "SELECT source, url, data_through FROM source_meta",
+    )
+  ).find((r) => r.source === source);
 }
 
 export const lookupAirport = defineTool({
@@ -70,7 +82,12 @@ export const lookupAirport = defineTool({
     if (!matches.length) throw new ToolError(`no US commercial airport matches "${query}"`);
     const enpl = await sourceMeta(data, "faa_enplanements_cy2025");
     const sources: SourceRef[] = [
-      { source: "FAA CY2025 Commercial Service Enplanements", url: enpl?.url, dataThrough: "2025-12", caveat: "boardings (enplanements), not total passengers" },
+      {
+        source: "FAA CY2025 Commercial Service Enplanements",
+        url: enpl?.url,
+        dataThrough: "2025-12",
+        caveat: "boardings (enplanements), not total passengers",
+      },
       { source: "OurAirports airports + runways", dataThrough: toMonth((await sourceMeta(data, "ourairports_airports"))?.data_through) },
     ];
     return { matches, assumed, assumptions: [...BASE, ...(assumed ? [assumed] : [])], sources };

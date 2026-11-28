@@ -1,7 +1,18 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BASE } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
-import { askError, charCount, clampChars, clientHistory, CLIENT_TIMEOUT_MS, cliLine, COUNTER_FROM, isSendKey, requestError, timeoutSignal } from "./ask";
+import {
+  askError,
+  charCount,
+  clampChars,
+  clientHistory,
+  CLIENT_TIMEOUT_MS,
+  cliLine,
+  COUNTER_FROM,
+  isSendKey,
+  requestError,
+  timeoutSignal,
+} from "./ask";
 import { CliChip } from "./CliChip";
 import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, SpeakerIcon, StopIcon } from "./icons";
 import { dirFor, labelsFor } from "./labels";
@@ -51,15 +62,25 @@ export function App({ active }: { active: boolean }) {
   const lock = useRef(createLock()); // set in the same tick as the click; `busy` is only new on the next render
   const voice = useSpeechOutput();
   const voiceNow = useRef(voice); // read when the answer arrives, or from a memoised answer card: by then this render's `voice` is old
-  useEffect(() => { voiceNow.current = voice; });
+  useEffect(() => {
+    voiceNow.current = voice;
+  });
   const spoken = useRef(false); // the question in the box came from the microphone
-  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => { spoken.current = true; setInput(clampChars(t)); });
+  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", (t) => {
+    spoken.current = true;
+    setInput(clampChars(t));
+  });
   const box = useRef<HTMLTextAreaElement>(null);
   const latest = useRef<HTMLElement>(null); // the newest exchange, or the one in progress
   const errorCard = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   // The server gets only the plain text of the last few turns, each cut to the cap the server enforces too, so follow-ups work and the body stays small.
-  const history = clientHistory(items.flatMap((i): Turn[] => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]));
+  const history = clientHistory(
+    items.flatMap((i): Turn[] => [
+      { role: "user", content: i.question },
+      { role: "assistant", content: i.answer.reply },
+    ]),
+  );
 
   async function send(message: string) {
     if (!message.trim() || !lock.current.acquire()) return;
@@ -72,14 +93,23 @@ export function App({ active }: { active: boolean }) {
     if (typed) setInput("");
     const limit = timeoutSignal(CLIENT_TIMEOUT_MS);
     try {
-      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }), signal: limit.signal });
+      const res = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message, history }),
+        signal: limit.signal,
+      });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
-      const body: Answer & { message?: string } = await res.json().catch((e: unknown) => { if (e instanceof Error && e.name === "TimeoutError") throw e; return null; });
+      const body: Answer & { message?: string } = await res.json().catch((e: unknown) => {
+        if (e instanceof Error && e.name === "TimeoutError") throw e;
+        return null;
+      });
       if (!res.ok) throw new Error(askError(res.status, message, body?.message));
       if (!body || typeof body.reply !== "string") throw new Error("Unexpected answer from the server. Reload the page and try again.");
       setItems([...items, { question: message, answer: body }]);
       // Read aloud only while the ask page is on screen: nothing should start talking behind the evals or admin page.
-      if (voiceNow.current.voiceMode && spoken.current && viewOf(location.hash) === "ask") voiceNow.current.speak(body.reply, body.lang, `answer-${items.length}`);
+      if (voiceNow.current.voiceMode && spoken.current && viewOf(location.hash) === "ask")
+        voiceNow.current.speak(body.reply, body.lang, `answer-${items.length}`);
       spoken.current = false;
     } catch (e) {
       setError(requestError(e));
@@ -127,7 +157,8 @@ export function App({ active }: { active: boolean }) {
 
   const toggleRead = useCallback((key: string, reply: string, lang: Answer["lang"]) => {
     const v = voiceNow.current;
-    if (v.playing === key) v.stop(); else v.speak(reply, lang, key);
+    if (v.playing === key) v.stop();
+    else v.speak(reply, lang, key);
   }, []);
 
   const count = charCount(input);
@@ -139,66 +170,164 @@ export function App({ active }: { active: boolean }) {
       <div className="conversation">
         {empty && <Welcome busy={busy} onAsk={send} />}
         {items.map((it, i) => (
-          <Exchange key={i} id={`answer-${i}`} question={it.question} answer={it.answer} canRead={voice.supported} reading={voice.playing === `answer-${i}`} onToggleRead={toggleRead}
-            anchor={open === undefined && i === items.length - 1 ? latest : undefined} />
+          <Exchange
+            key={i}
+            id={`answer-${i}`}
+            question={it.question}
+            answer={it.answer}
+            canRead={voice.supported}
+            reading={voice.playing === `answer-${i}`}
+            onToggleRead={toggleRead}
+            anchor={open === undefined && i === items.length - 1 ? latest : undefined}
+          />
         ))}
         {open !== undefined && (
           <article className="exchange" ref={latest}>
-            <div className="q-row"><h2 className="bubble-q" dir="auto">{open}</h2></div>
-            {pending !== undefined ? <Thinking /> : (
+            <div className="q-row">
+              <h2 className="bubble-q" dir="auto">
+                {open}
+              </h2>
+            </div>
+            {pending !== undefined ? (
+              <Thinking />
+            ) : (
               <div ref={errorCard} role="alert" className="callout callout-error error-card">
                 <AlertIcon />
                 <div>
                   <p className="error-title">The question could not be answered</p>
                   <p>{error}</p>
-                  <button type="button" className="btn" disabled={busy} onClick={() => send(open)}>Try again</button>
+                  <button type="button" className="btn" disabled={busy} onClick={() => send(open)}>
+                    Try again
+                  </button>
                 </div>
               </div>
             )}
           </article>
         )}
-        <footer className="page-foot">Public data only. Access is restricted and questions are logged (see the design doc, section 7). Voice audio goes to Chrome's speech service.</footer>
+        <footer className="page-foot">
+          Public data only. Access is restricted and questions are logged (see the design doc, section 7). Voice audio goes to Chrome's
+          speech service.
+        </footer>
       </div>
 
       <div className="composer-dock" ref={dock}>
-        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(input); }}>
+        <form
+          className="composer"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+        >
           {!empty && (
             <div className="suggest" role="group" aria-label="Example questions">
-              {EXAMPLES.map(({ q }) => <button key={q} type="button" className="chip" dir="auto" title={q} disabled={busy} onClick={() => send(q)}>{q}</button>)}
+              {EXAMPLES.map(({ q }) => (
+                <button key={q} type="button" className="chip" dir="auto" title={q} disabled={busy} onClick={() => send(q)}>
+                  {q}
+                </button>
+              ))}
             </div>
           )}
           <div className="composer-box">
             <textarea
-              ref={box} id="question" name="question" aria-label="Your question" rows={1} dir="auto" value={input} placeholder="Ask about US airports"
-              onChange={(e) => { spoken.current = false; setInput(clampChars(e.target.value)); }}
-              onKeyDown={(e) => { if (isSendKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) { e.preventDefault(); send(input); } }}
+              ref={box}
+              id="question"
+              name="question"
+              aria-label="Your question"
+              rows={1}
+              dir="auto"
+              value={input}
+              placeholder="Ask about US airports"
+              onChange={(e) => {
+                spoken.current = false;
+                setInput(clampChars(e.target.value));
+              }}
+              onKeyDown={(e) => {
+                if (isSendKey({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) {
+                  e.preventDefault();
+                  send(input);
+                }
+              }}
             />
             <div className="composer-actions">
               {mic.supported && (
                 <>
-                  <button type="button" className="btn btn-ghost icon-btn" onClick={() => setHebrew(!hebrew)} title="Speech language" aria-label={`${hebrew ? "עב" : "EN"}, speech language: ${hebrew ? "Hebrew" : "English"}`}>{hebrew ? "עב" : "EN"}</button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost icon-btn"
+                    onClick={() => setHebrew(!hebrew)}
+                    title="Speech language"
+                    aria-label={`${hebrew ? "עב" : "EN"}, speech language: ${hebrew ? "Hebrew" : "English"}`}
+                  >
+                    {hebrew ? "עב" : "EN"}
+                  </button>
                   {/* Hold to speak, with the pointer or with Space/Enter. Any way the hold can end (lift, leave, cancel, focus lost) stops listening. */}
                   <button
-                    type="button" className={`btn mic-btn${mic.listening ? " is-listening" : ""}`} aria-label="Hold to speak" title="Hold to speak"
-                    onPointerDown={mic.start} onPointerUp={mic.stop} onPointerLeave={mic.stop} onPointerCancel={mic.stop} onBlur={mic.stop}
-                    onKeyDown={(e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) mic.start(); }} onKeyUp={(e) => { if (e.key === " " || e.key === "Enter") mic.stop(); }}
+                    type="button"
+                    className={`btn mic-btn${mic.listening ? " is-listening" : ""}`}
+                    aria-label="Hold to speak"
+                    title="Hold to speak"
+                    onPointerDown={mic.start}
+                    onPointerUp={mic.stop}
+                    onPointerLeave={mic.stop}
+                    onPointerCancel={mic.stop}
+                    onBlur={mic.stop}
+                    onKeyDown={(e) => {
+                      if ((e.key === " " || e.key === "Enter") && !e.repeat) mic.start();
+                    }}
+                    onKeyUp={(e) => {
+                      if (e.key === " " || e.key === "Enter") mic.stop();
+                    }}
                   >
-                    <MicIcon /><span className="wide-only">{mic.listening ? "Listening..." : "Hold to speak"}</span>
+                    <MicIcon />
+                    <span className="wide-only">{mic.listening ? "Listening..." : "Hold to speak"}</span>
                   </button>
                 </>
               )}
-              <button className="btn btn-primary ask-btn" disabled={busy}><span className="wide-only">Ask</span><SendIcon /></button>
+              <button className="btn btn-primary ask-btn" disabled={busy}>
+                <span className="wide-only">Ask</span>
+                <SendIcon />
+              </button>
             </div>
           </div>
           <div className="composer-meta">
             {voice.supported && (
-              <label><input type="checkbox" id="voice-mode" name="voice-mode" checked={voice.voiceMode} onChange={(e) => voice.setVoiceMode(e.target.checked)} /> <span>Voice mode<span className="wide-only">: read the answer aloud after a spoken question</span></span></label>
+              <label>
+                <input
+                  type="checkbox"
+                  id="voice-mode"
+                  name="voice-mode"
+                  checked={voice.voiceMode}
+                  onChange={(e) => voice.setVoiceMode(e.target.checked)}
+                />{" "}
+                <span>
+                  Voice mode<span className="wide-only">: read the answer aloud after a spoken question</span>
+                </span>
+              </label>
             )}
-            {voice.supported && voice.speaking && <button type="button" className="btn btn-sm" onClick={voice.stop}><StopIcon />Stop</button>}
-            {count >= COUNTER_FROM && <span aria-live="polite" className={`counter${count >= MAX_MESSAGE_CHARS ? " at-limit" : ""}`}>{count} / {MAX_MESSAGE_CHARS}</span>}
-            <span className="hint" aria-hidden="true">Enter to send, Shift+Enter for a new line</span>
-            {voice.supported && voice.note && <span role="status" className="note-warn">{voice.note}</span>}
-            {mic.error && <span role="alert" className="note-error">{mic.error}</span>}
+            {voice.supported && voice.speaking && (
+              <button type="button" className="btn btn-sm" onClick={voice.stop}>
+                <StopIcon />
+                Stop
+              </button>
+            )}
+            {count >= COUNTER_FROM && (
+              <span aria-live="polite" className={`counter${count >= MAX_MESSAGE_CHARS ? " at-limit" : ""}`}>
+                {count} / {MAX_MESSAGE_CHARS}
+              </span>
+            )}
+            <span className="hint" aria-hidden="true">
+              Enter to send, Shift+Enter for a new line
+            </span>
+            {voice.supported && voice.note && (
+              <span role="status" className="note-warn">
+                {voice.note}
+              </span>
+            )}
+            {mic.error && (
+              <span role="alert" className="note-error">
+                {mic.error}
+              </span>
+            )}
           </div>
         </form>
       </div>
@@ -212,8 +341,8 @@ function Welcome({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void })
       <p className="eyebrow">US airport investment screening</p>
       <h2 id="welcome-title">Find the airports worth a closer look.</h2>
       <p className="welcome-lede">
-        Ask in English or Hebrew. The agent ranks US airports for terminal-expansion potential and answers questions on congestion, long-haul share and unmet demand.
-        Each answer comes with the ranking table, a map, its assumptions and its sources.
+        Ask in English or Hebrew. The agent ranks US airports for terminal-expansion potential and answers questions on congestion,
+        long-haul share and unmet demand. Each answer comes with the ranking table, a map, its assumptions and its sources.
       </p>
       <ul className="examples" aria-label="Example questions">
         {EXAMPLES.map(({ tag, q }) => (
@@ -226,8 +355,19 @@ function Welcome({ busy, onAsk }: { busy: boolean; onAsk: (q: string) => void })
         ))}
       </ul>
       <div className="trust">
-        <p className="trust-line"><ShieldIcon /><span><strong>Every number comes from public FAA/BTS data; scores are deterministic.</strong> The model words the answer; it does not compute the figures.</span></p>
-        <p className="trust-line"><DatabaseIcon /><span><strong>Sources:</strong> FAA enplanements and Terminal Area Forecast, BTS T-100 and on-time performance, OurAirports. {BASE[0]}</span></p>
+        <p className="trust-line">
+          <ShieldIcon />
+          <span>
+            <strong>Every number comes from public FAA/BTS data; scores are deterministic.</strong> The model words the answer; it does not
+            compute the figures.
+          </span>
+        </p>
+        <p className="trust-line">
+          <DatabaseIcon />
+          <span>
+            <strong>Sources:</strong> FAA enplanements and Terminal Area Forecast, BTS T-100 and on-time performance, OurAirports. {BASE[0]}
+          </span>
+        </p>
       </div>
     </section>
   );
@@ -243,12 +383,27 @@ function Thinking() {
   return (
     <section className="card thinking" role="status" aria-label="Analysing data">
       <div className="thinking-head">
-        <span className="agent-mark"><PlaneIcon /></span>
-        <span>Analysing data<span className="dots" aria-hidden="true"><i /><i /><i /></span></span>
-        <span className="meta-chip" aria-hidden="true">{seconds} s</span>
+        <span className="agent-mark">
+          <PlaneIcon />
+        </span>
+        <span>
+          Analysing data
+          <span className="dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+        </span>
+        <span className="meta-chip" aria-hidden="true">
+          {seconds} s
+        </span>
       </div>
-      <div className="skeleton skeleton-1" /><div className="skeleton skeleton-2" /><div className="skeleton skeleton-3" />
-      <p className="thinking-note">The agent queries the airport data, then writes the answer. The time limit is {REQUEST_TIMEOUT_MS / 1000} seconds.</p>
+      <div className="skeleton skeleton-1" />
+      <div className="skeleton skeleton-2" />
+      <div className="skeleton skeleton-3" />
+      <p className="thinking-note">
+        The agent queries the airport data, then writes the answer. The time limit is {REQUEST_TIMEOUT_MS / 1000} seconds.
+      </p>
     </section>
   );
 }
@@ -271,23 +426,36 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
   return (
     <article className="exchange" ref={anchor}>
       {/* The question is the heading of its exchange: a screen reader can jump from question to question. */}
-      <div className="q-row"><h2 className="bubble-q" dir="auto">{question}</h2></div>
+      <div className="q-row">
+        <h2 className="bubble-q" dir="auto">
+          {question}
+        </h2>
+      </div>
       <section className="card answer" aria-label={t.agent} dir={dir}>
         <div className="answer-head" dir={dir}>
-          <span className="agent-mark"><PlaneIcon /></span>
+          <span className="agent-mark">
+            <PlaneIcon />
+          </span>
           <span className="answer-who">{t.agent}</span>
           {canRead && (
             <button type="button" className="btn btn-sm" aria-pressed={reading} onClick={() => onToggleRead(key, a.reply, a.lang)}>
-              {reading ? <StopIcon /> : <SpeakerIcon />}{reading ? t.stopReading : t.readAloud}
+              {reading ? <StopIcon /> : <SpeakerIcon />}
+              {reading ? t.stopReading : t.readAloud}
             </button>
           )}
         </div>
-        <div className="md" dir={dir}><Markdown text={a.reply} lang={a.lang} /></div>
+        <div className="md" dir={dir}>
+          <Markdown text={a.reply} lang={a.lang} />
+        </div>
         {rows.length > 0 && <Ranking rows={rows} full={full} />}
         {a.assumptions.length > 0 && (
           <div className="callout" dir={dir}>
             <h3>{t.assumptions}</h3>
-            <ul dir="auto">{a.assumptions.map((s, i) => <li key={`${i}-${s}`}>{s}</li>)}</ul>
+            <ul dir="auto">
+              {a.assumptions.map((s, i) => (
+                <li key={`${i}-${s}`}>{s}</li>
+              ))}
+            </ul>
           </div>
         )}
         {a.sources.length > 0 && (
@@ -296,8 +464,18 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
             <ul className="sources">
               {a.sources.map((s, i) => (
                 <li key={`${i}-${s.url ?? s.source}`} dir="auto">
-                  {s.url?.startsWith("https://") ? <a href={s.url} target="_blank" rel="noreferrer">{s.source}</a> : s.source}
-                  {s.dataThrough && <>, {t.dataThrough} {s.dataThrough}</>}
+                  {s.url?.startsWith("https://") ? (
+                    <a href={s.url} target="_blank" rel="noreferrer">
+                      {s.source}
+                    </a>
+                  ) : (
+                    s.source
+                  )}
+                  {s.dataThrough && (
+                    <>
+                      , {t.dataThrough} {s.dataThrough}
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -310,18 +488,41 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
         <details className="trace" dir={dir}>
           <summary>
             <span>{t.details}</span>
-            <span className="meta-chip" dir="ltr"><b>{a.model}</b></span>
-            <span className="meta-chip" dir="ltr">{(a.latencyMs / 1000).toFixed(1)} s</span>
-            <span className="meta-chip">{tokens.toLocaleString("en-US")} {t.tokens}</span>
-            <span className="meta-chip">{a.steps} {t.steps}</span>
-            {a.attempts.length > 1 && <span className="badge badge-warn">{t.attempts}: {a.attempts.length}</span>}
+            <span className="meta-chip" dir="ltr">
+              <b>{a.model}</b>
+            </span>
+            <span className="meta-chip" dir="ltr">
+              {(a.latencyMs / 1000).toFixed(1)} s
+            </span>
+            <span className="meta-chip">
+              {tokens.toLocaleString("en-US")} {t.tokens}
+            </span>
+            <span className="meta-chip">
+              {a.steps} {t.steps}
+            </span>
+            {a.attempts.length > 1 && (
+              <span className="badge badge-warn">
+                {t.attempts}: {a.attempts.length}
+              </span>
+            )}
           </summary>
           <div className="trace-body">
             <div className="table-scroll">
               <table className="data-table" dir="ltr">
                 <caption dir={dir}>{t.attempts}</caption>
                 <tbody>
-                  {a.attempts.map((at, i) => <tr key={i}><td>{at.model}</td><td><span className={`badge ${at.outcome === "ok" ? "badge-ok" : "badge-warn"}`}>{at.outcome}</span></td><td className="num">{at.ms.toLocaleString("en-US")} ms</td><td className="num">{at.tokens.toLocaleString("en-US")} {t.tokens}</td></tr>)}
+                  {a.attempts.map((at, i) => (
+                    <tr key={i}>
+                      <td>{at.model}</td>
+                      <td>
+                        <span className={`badge ${at.outcome === "ok" ? "badge-ok" : "badge-warn"}`}>{at.outcome}</span>
+                      </td>
+                      <td className="num">{at.ms.toLocaleString("en-US")} ms</td>
+                      <td className="num">
+                        {at.tokens.toLocaleString("en-US")} {t.tokens}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -329,14 +530,28 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
               <div>
                 <h4 className="answer-label">{t.toolsCalled}</h4>
                 <ul className="sources" dir="ltr">
-                  {a.toolResults.map((tr, i) => <li key={i}><code>{tr.name}</code> <span className="mono">{JSON.stringify(tr.input)}</span></li>)}
+                  {a.toolResults.map((tr, i) => (
+                    <li key={i}>
+                      <code>{tr.name}</code> <span className="mono">{JSON.stringify(tr.input)}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
             )}
             <div>
               <h4 className="answer-label">{t.rawTrace}</h4>
               <pre dir="ltr" tabIndex={0}>
-                {JSON.stringify({ finish: a.finish, steps: a.steps, usage: a.usage, attempts: a.attempts, tools: a.toolResults.map((t) => ({ name: t.name, input: t.input })) }, null, 2)}
+                {JSON.stringify(
+                  {
+                    finish: a.finish,
+                    steps: a.steps,
+                    usage: a.usage,
+                    attempts: a.attempts,
+                    tools: a.toolResults.map((t) => ({ name: t.name, input: t.input })),
+                  },
+                  null,
+                  2,
+                )}
               </pre>
             </div>
           </div>

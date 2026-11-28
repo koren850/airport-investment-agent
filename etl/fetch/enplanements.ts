@@ -38,10 +38,19 @@ for (const [year, url] of [...links].sort((a, b) => a[0] - b[0])) {
   const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1, raw: true });
   const hi = rows.findIndex((r) => r.some((c) => String(c).trim().toLowerCase() === "locid"));
   if (hi < 0) throw new Error(`no header in ${path}`);
-  const h = rows[hi]!.map((c) => String(c ?? "").replace(/\s+/g, " ").trim().toLowerCase());
+  const h = rows[hi]!.map((c) =>
+    String(c ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase(),
+  );
   const col = (re: RegExp) => h.findIndex((x) => re.test(x));
   const yy = String(year).slice(2);
-  const cLoc = col(/^locid$/), cHub = col(/^hub/), cSt = col(/^st$/), cCity = col(/^city/), cName = col(/airport name/);
+  const cLoc = col(/^locid$/),
+    cHub = col(/^hub/),
+    cSt = col(/^st$/),
+    cCity = col(/^city/),
+    cName = col(/airport name/);
   const cCur = col(new RegExp(`cy ?(20)?${yy} enplanements`));
   const cPrev = col(new RegExp(`cy ?(20)?${String(year - 1).slice(2)} enplanements`));
   if (cLoc < 0 || cCur < 0) throw new Error(`columns not found in ${path}: ${h.join("|")}`);
@@ -58,7 +67,13 @@ for (const [year, url] of [...links].sort((a, b) => a[0] - b[0])) {
       if (cPrev >= 0 && Number.isFinite(Number(r[cPrev]))) prior.run(loc, year - 1, Math.round(Number(r[cPrev])), ...meta);
       n++;
     }
-    recordSource(db, { source: `faa_enplanements_cy${year}`, url, dataThrough: `${year}-12`, rows: n, note: "FAA ACAIS commercial service enplanements (CY, boardings)" });
+    recordSource(db, {
+      source: `faa_enplanements_cy${year}`,
+      url,
+      dataThrough: `${year}-12`,
+      rows: n,
+      note: "FAA ACAIS commercial service enplanements (CY, boardings)",
+    });
   });
   db.prepare("UPDATE source_meta SET sha256=? WHERE source=?").run(await sha256File(path), `faa_enplanements_cy${year}`);
   log(`CY${year}: ${n} airports`);

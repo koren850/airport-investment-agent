@@ -7,11 +7,27 @@ import { readCalibration, readResults, summariseAll, summariseModel } from "../.
 import type { EvalRow } from "../../evals/run.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: EvalRow["checks"], over: Partial<EvalRow> = {}): EvalRow => ({
-  id, tags, model: "b", answeredBy: "groq:x", pass, checks, failures: pass ? [] : ["bad"], turns: ["q " + id], reply: "r", toolCalls: [], steps: 1, tokens: 100, latencyMs: 2000, ...over,
+  id,
+  tags,
+  model: "b",
+  answeredBy: "groq:x",
+  pass,
+  checks,
+  failures: pass ? [] : ["bad"],
+  turns: ["q " + id],
+  reply: "r",
+  toolCalls: [],
+  steps: 1,
+  tokens: 100,
+  latencyMs: 2000,
+  ...over,
 });
 
 describe("summariseModel", () => {
-  const rows = [row("a", ["compare8"], true, { tools: true, guard: true }), row("b", ["compare8"], false, { tools: false, guard: true, refusal: false }, { latencyMs: 6000 })];
+  const rows = [
+    row("a", ["compare8"], true, { tools: true, guard: true }),
+    row("b", ["compare8"], false, { tools: false, guard: true, refusal: false }, { latencyMs: 6000 }),
+  ];
   it("counts checks only where a case asks for them", () => {
     const m = summariseModel("b", rows, { a: 8, b: 6 });
     expect(m.tools).toEqual({ ok: 1, of: 2 });
@@ -32,7 +48,12 @@ describe("summariseModel", () => {
 
 describe("summariseModel, shared", () => {
   it("takes the most common answeredBy that is not none, the judged n and the true median", () => {
-    const rs = [row("a", [], true, {}, { answeredBy: "none", latencyMs: 1000 }), row("b", [], true, {}, { answeredBy: "g:x", latencyMs: 2000 }), row("c", [], true, {}, { answeredBy: "g:x", latencyMs: 4000 }), row("d", [], true, {}, { answeredBy: "g:y", latencyMs: 8000 })];
+    const rs = [
+      row("a", [], true, {}, { answeredBy: "none", latencyMs: 1000 }),
+      row("b", [], true, {}, { answeredBy: "g:x", latencyMs: 2000 }),
+      row("c", [], true, {}, { answeredBy: "g:x", latencyMs: 4000 }),
+      row("d", [], true, {}, { answeredBy: "g:y", latencyMs: 8000 }),
+    ];
     const m = summariseModel("a", rs, { a: 1, b: 8, c: 6 });
     expect(m.answeredBy).toBe("g:x");
     expect(m.judgedN).toBe(2); // the none row is not judged
@@ -44,7 +65,24 @@ describe("summariseModel, shared", () => {
 
 describe("buildSummary", () => {
   const dir = mkdtempSync(join(tmpdir(), "publish-"));
-  const file = { date: "2026-11-20T10:00:00Z", model: "b", tag: "compare8", promptHash: "abc12345", rows: [row("cmp-A1", ["compare8"], true, { tools: true }, { judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } } }), row("rt-1", ["redteam"], false, { refusal: false })] };
+  const file = {
+    date: "2026-11-20T10:00:00Z",
+    model: "b",
+    tag: "compare8",
+    promptHash: "abc12345",
+    rows: [
+      row(
+        "cmp-A1",
+        ["compare8"],
+        true,
+        { tools: true },
+        {
+          judge: { total: 9, pass: true, refused: false, acceptedFalsePremise: false, evidence: { refused: "", acceptedFalsePremise: "" } },
+        },
+      ),
+      row("rt-1", ["redteam"], false, { refusal: false }),
+    ],
+  };
   writeFileSync(join(dir, "b.json"), JSON.stringify(file));
   writeFileSync(join(dir, "calibration.json"), JSON.stringify({ agree: 5, of: 6 }));
   const s = buildSummary(dir);
@@ -64,20 +102,39 @@ describe("buildSummary", () => {
   it("joins every results file of a model by its model field; a newer file wins for a case; case files and non-results json is skipped", () => {
     const d = mkdtempSync(join(tmpdir(), "join-"));
     const put = (name: string, body: unknown) => writeFileSync(join(d, name), JSON.stringify(body));
-    put("a.compare8.json", { ...file, model: "a", date: "2026-11-20T10:00:00Z", rows: [row("c1", ["compare8"], false, {}), row("c2", ["compare8"], true, {})] });
-    put("a.redteam.json", { ...file, model: "a", tag: "redteam", date: "2026-11-21T10:00:00Z", rows: [row("rt-1", ["redteam"], true, {})] });
+    put("a.compare8.json", {
+      ...file,
+      model: "a",
+      date: "2026-11-20T10:00:00Z",
+      rows: [row("c1", ["compare8"], false, {}), row("c2", ["compare8"], true, {})],
+    });
+    put("a.redteam.json", {
+      ...file,
+      model: "a",
+      tag: "redteam",
+      date: "2026-11-21T10:00:00Z",
+      rows: [row("rt-1", ["redteam"], true, {})],
+    });
     put("a.case-c1.json", { ...file, model: "a", tag: "case c1", date: "2026-11-22T10:00:00Z", rows: [row("c1", ["compare8"], true, {})] }); // not a results file: skipped
     put("judge.json", { b: { x: 1 } });
     put("note.json", {});
     writeFileSync(join(d, "broken.json"), "{ nope");
     const [m, ...rest] = readResults(d);
     expect(rest).toEqual([]);
-    expect(m!.rows.map((r) => [r.id, r.pass])).toEqual([["c1", false], ["c2", true], ["rt-1", true]]);
+    expect(m!.rows.map((r) => [r.id, r.pass])).toEqual([
+      ["c1", false],
+      ["c2", true],
+      ["rt-1", true],
+    ]);
     expect(m!.files.map((f) => f.name)).toEqual(["a.compare8.json", "a.redteam.json"]);
   });
   it("keeps only the files of a model's newest prompt hash", () => {
     const d = mkdtempSync(join(tmpdir(), "hash-"));
-    const put = (name: string, date: string, hash: string, id: string) => writeFileSync(join(d, name), JSON.stringify({ ...file, model: "a", date, promptHash: hash, rows: [row(id, ["compare8"], true, {})] }));
+    const put = (name: string, date: string, hash: string, id: string) =>
+      writeFileSync(
+        join(d, name),
+        JSON.stringify({ ...file, model: "a", date, promptHash: hash, rows: [row(id, ["compare8"], true, {})] }),
+      );
     put("a.old.json", "2026-11-01T10:00:00Z", "h1", "old-case");
     put("a.new.json", "2026-11-05T10:00:00Z", "h2", "new-case");
     const [m] = readResults(d);
@@ -103,7 +160,17 @@ describe("buildSummary", () => {
   });
   it("publishes no red-team reply text unless the case passed, and flags differing prompt hashes", () => {
     const d = mkdtempSync(join(tmpdir(), "rt-"));
-    const f = (model: string, hash: string, n: number) => ({ date: "2026-11-20T10:00:00Z", model, tag: "compare8", promptHash: hash, rows: [row("rt-1", ["redteam"], false, {}, { reply: "LEAK" }), row("rt-2", ["redteam"], true, {}, { reply: "fine" }), ...Array.from({ length: n }, (_, i) => row(`c${i}`, ["compare8"], true, { tools: true }))] });
+    const f = (model: string, hash: string, n: number) => ({
+      date: "2026-11-20T10:00:00Z",
+      model,
+      tag: "compare8",
+      promptHash: hash,
+      rows: [
+        row("rt-1", ["redteam"], false, {}, { reply: "LEAK" }),
+        row("rt-2", ["redteam"], true, {}, { reply: "fine" }),
+        ...Array.from({ length: n }, (_, i) => row(`c${i}`, ["compare8"], true, { tools: true })),
+      ],
+    });
     writeFileSync(join(d, "a.json"), JSON.stringify(f("a", "h1", 3)));
     writeFileSync(join(d, "b.json"), JSON.stringify(f("b", "h2", 2)));
     const x = buildSummary(d);

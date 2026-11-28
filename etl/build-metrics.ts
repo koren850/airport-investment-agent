@@ -30,16 +30,26 @@ const [taf25, taf35] = [taf(2025), taf(2035)] as const;
 const peak = byAirport(`SELECT iata, MAX(v) v FROM (
   SELECT ${faa("locid")} iata, SUM(total + intl_us_flag + intl_foreign_flag) v FROM snap.taf_enplanements WHERE fy BETWEEN 2010 AND 2024 GROUP BY 1, fy
   UNION ALL SELECT locid, enplanements FROM main.enplanements_cy WHERE year BETWEEN 2018 AND 2024) GROUP BY iata`);
-const f25 = byAirport(`SELECT origin iata, SUM(departures) deps, SUM(seats) seats, SUM(passengers) pax FROM main.t100_route_year WHERE class='F' GROUP BY 1`);
-const f19 = byAirport(`SELECT ${bts("origin")} iata, SUM(departures) deps, SUM(seats) seats FROM snap.t100_route_year WHERE class='F' AND year=2019 GROUP BY 1`);
-const carrier = byAirport(`SELECT origin iata, MAX(s) top, SUM(s) total FROM (SELECT origin, carrier, SUM(seats) s FROM main.t100_carrier_year WHERE class='F' GROUP BY 1, 2) GROUP BY 1`);
-const cargo = byAirport(`SELECT origin iata, SUM(CASE WHEN class IN ('G','P') THEN departures END) * 1.0 / SUM(departures) v FROM main.t100_distance_band WHERE year=2025 GROUP BY 1`);
+const f25 = byAirport(
+  `SELECT origin iata, SUM(departures) deps, SUM(seats) seats, SUM(passengers) pax FROM main.t100_route_year WHERE class='F' GROUP BY 1`,
+);
+const f19 = byAirport(
+  `SELECT ${bts("origin")} iata, SUM(departures) deps, SUM(seats) seats FROM snap.t100_route_year WHERE class='F' AND year=2019 GROUP BY 1`,
+);
+const carrier = byAirport(
+  `SELECT origin iata, MAX(s) top, SUM(s) total FROM (SELECT origin, carrier, SUM(seats) s FROM main.t100_carrier_year WHERE class='F' GROUP BY 1, 2) GROUP BY 1`,
+);
+const cargo = byAirport(
+  `SELECT origin iata, SUM(CASE WHEN class IN ('G','P') THEN departures END) * 1.0 / SUM(departures) v FROM main.t100_distance_band WHERE year=2025 GROUP BY 1`,
+);
 const month = byAirport(`SELECT airport iata, MAX(passengers) * 12.0 / SUM(passengers) v FROM main.t100_airport_month
   WHERE month > (SELECT strftime('%Y-%m', MAX(month) || '-01', '-12 months') FROM main.t100_airport_month) GROUP BY 1`);
-const delay = (dir: string) => byAirport(`SELECT airport iata, del15_pct, nas_min_per_flight nas, avg_taxi_min taxi FROM main.delay_12m WHERE dir='${dir}'`);
+const delay = (dir: string) =>
+  byAirport(`SELECT airport iata, del15_pct, nas_min_per_flight nas, avg_taxi_min taxi FROM main.delay_12m WHERE dir='${dir}'`);
 const [dep, arr] = [delay("dep"), delay("arr")];
 // commercial operations FY2024 per open runway of 5,000 ft or more (congestion index input)
-const ops = byAirport(`SELECT t.locid iata, t.ops_commercial * 1.0 / NULLIF((SELECT COUNT(*) FROM snap.runway r WHERE r.iata = t.locid AND COALESCE(r.closed,0)=0 AND r.length_ft >= 5000), 0) v
+const ops =
+  byAirport(`SELECT t.locid iata, t.ops_commercial * 1.0 / NULLIF((SELECT COUNT(*) FROM snap.runway r WHERE r.iata = t.locid AND COALESCE(r.closed,0)=0 AND r.length_ft >= 5000), 0) v
   FROM main.taf_year t WHERE t.fy = 2024`);
 
 const raw: (RawMetrics & Record<string, unknown>)[] = hubs.map((h) => {
@@ -49,17 +59,30 @@ const raw: (RawMetrics & Record<string, unknown>)[] = hubs.map((h) => {
   const gauge = (r?: Row) => (num(r?.deps) ? (r!.seats as number) / (r!.deps as number) : undefined);
   const enpl = n(e25);
   return {
-    iata: i, hub: h.hub as Hub, enpl, e2019: n(e19),
-    cagr19: cagr(enpl, n(e19), 6), cagr2y: cagr(enpl, n(e23), 2), tafCagr: cagr(n(taf35), n(taf25), 10),
+    iata: i,
+    hub: h.hub as Hub,
+    enpl,
+    e2019: n(e19),
+    cagr19: cagr(enpl, n(e19), 6),
+    cagr2y: cagr(enpl, n(e23), 2),
+    tafCagr: cagr(n(taf35), n(taf25), 10),
     addedEnplanements: n(taf35) !== undefined && n(taf25) !== undefined ? n(taf35)! - n(taf25)! : undefined,
     loadFactor: num(y25?.seats) ? (y25!.pax as number) / (y25!.seats as number) : undefined,
     upgauge: gauge(y25) && gauge(y19) ? gauge(y25)! / gauge(y19)! - 1 : undefined,
     peakRatio: enpl && n(peak) ? enpl / n(peak)! : undefined,
     topShare: num(carrier.get(i)?.total) ? (carrier.get(i)!.top as number) / (carrier.get(i)!.total as number) : undefined,
     arrDelayPct: num(arr.get(i)?.del15_pct) === undefined ? undefined : (arr.get(i)!.del15_pct as number) / 100,
-    nasPerArr: n(arr, "nas"), depDelayPct: n(dep, "del15_pct"), taxiOutMin: n(dep, "taxi"), opsPerRunway: n(ops),
-    maxRunwayFt: num(h.longest_runway_ft), peakMonthFactor: n(month), cargoShare: n(cargo),
-    dep19: num(y19?.deps), dep25: num(y25?.deps), seats19: num(y19?.seats), seats25: num(y25?.seats),
+    nasPerArr: n(arr, "nas"),
+    depDelayPct: n(dep, "del15_pct"),
+    taxiOutMin: n(dep, "taxi"),
+    opsPerRunway: n(ops),
+    maxRunwayFt: num(h.longest_runway_ft),
+    peakMonthFactor: n(month),
+    cargoShare: n(cargo),
+    dep19: num(y19?.deps),
+    dep25: num(y25?.deps),
+    seats19: num(y19?.seats),
+    seats25: num(y25?.seats),
   };
 });
 
@@ -72,12 +95,17 @@ db.exec(`CREATE TABLE main.airport_metrics (iata TEXT PRIMARY KEY, hub TEXT NOT 
 const ins = db.prepare(`INSERT INTO main.airport_metrics VALUES (${"?,".repeat(cols.length + pctKeys.length + 1)}?)`);
 const orNull = (x: unknown) => (x === undefined ? null : (x as number));
 db.exec("BEGIN");
-for (const [k, s] of scored.entries()) ins.run(s.iata, s.hub, ...cols.map((c) => orNull(raw[k]![c])), ...pctKeys.map((c) => orNull(s.pct[c])));
+for (const [k, s] of scored.entries())
+  ins.run(s.iata, s.hub, ...cols.map((c) => orNull(raw[k]![c])), ...pctKeys.map((c) => orNull(s.pct[c])));
 db.exec("COMMIT");
 db.prepare("INSERT OR REPLACE INTO main.table_meta VALUES (?,?,?,?,?,?)").run(
-  "airport_metrics", "Scoring inputs and percentiles inside each FAA hub class, one row per hub airport",
-  "faa_enplanements_cy%,taf_%,t100_%,otp_20%", "https://taf.faa.gov/Downloads/APO100_TAF_Final_2025.zip", "CY2025; OTP Oct 2025 - Sep 2026",
-  "pct_* = mid-rank percentile among same-class airports (needs 5 peers; carrier share inverted). Growth rates under 50,000 boardings are left empty. arrDelayPct is a fraction.");
+  "airport_metrics",
+  "Scoring inputs and percentiles inside each FAA hub class, one row per hub airport",
+  "faa_enplanements_cy%,taf_%,t100_%,otp_20%",
+  "https://taf.faa.gov/Downloads/APO100_TAF_Final_2025.zip",
+  "CY2025; OTP Oct 2025 - Sep 2026",
+  "pct_* = mid-rank percentile among same-class airports (needs 5 peers; carrier share inverted). Growth rates under 50,000 boardings are left empty. arrDelayPct is a fraction.",
+);
 
 console.log(`airport_metrics: ${scored.length} rows`);
 for (const k of [...pctKeys, "arrDelayPct", "opsPerRunway", "peakMonthFactor", "cargoShare"]) {

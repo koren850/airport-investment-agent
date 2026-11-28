@@ -1,4 +1,21 @@
-import { AIRSIDE, CAP, CARGO_SHARE, CARRIER_SHARE, FLAGS, INVERTED, MIN_PEERS, NOW_YEAR, PARTS, RECENT_PROJECT_YEARS, SEASONAL_FACTOR, SHORT_RUNWAY_FT, SIZE_PRIOR, SMALL_BASE, VERDICT, WEIGHTS } from "./config.js";
+import {
+  AIRSIDE,
+  CAP,
+  CARGO_SHARE,
+  CARRIER_SHARE,
+  FLAGS,
+  INVERTED,
+  MIN_PEERS,
+  NOW_YEAR,
+  PARTS,
+  RECENT_PROJECT_YEARS,
+  SEASONAL_FACTOR,
+  SHORT_RUNWAY_FT,
+  SIZE_PRIOR,
+  SMALL_BASE,
+  VERDICT,
+  WEIGHTS,
+} from "./config.js";
 import type { Flag, Hub, Input, Part, Weights } from "./config.js";
 
 // Pure functions, no I/O. Rule ids (C3..C6) are explained in config.ts.
@@ -14,14 +31,30 @@ export interface RawMetrics extends Partial<Record<Input, number>> {
   cargoShare?: number;
 }
 /** Seed-list facts. A fact named in `unverified` gives a flag and text only, never a multiplier. */
-export interface Facts { capUtil?: number; curfew?: boolean; slot?: boolean; projectYear?: number }
-export interface AirportMetrics extends RawMetrics { pct: Partial<Record<Input, number>>; facts?: Facts; unverified?: (keyof Facts)[] }
+export interface Facts {
+  capUtil?: number;
+  curfew?: boolean;
+  slot?: boolean;
+  projectYear?: number;
+}
+export interface AirportMetrics extends RawMetrics {
+  pct: Partial<Record<Input, number>>;
+  facts?: Facts;
+  unverified?: (keyof Facts)[];
+}
 
 export type Sort = "score" | "enplanements" | "addedEnplanements";
 export type OpportunityType = "terminal" | "airside" | "constrained-by-law" | "insufficient";
 export interface ScoreResult {
-  iata: string; hub: Hub; enpl?: number; addedEnplanements?: number;
-  score: number | null; low?: number; high?: number; base: number; confidence: number;
+  iata: string;
+  hub: Hub;
+  enpl?: number;
+  addedEnplanements?: number;
+  score: number | null;
+  low?: number;
+  high?: number;
+  base: number;
+  confidence: number;
   subs: Record<Part, number | undefined>;
   multiplier: number;
   flags: string[]; // every flag that applies
@@ -30,7 +63,8 @@ export interface ScoreResult {
   rule: VerdictRule; // which verdict rule fired, so a page need not match the English text
   opportunityType: OpportunityType;
 }
-export type VerdictRule = "insufficient_data" | "airside" | "law" | "recent_project" | "not_now" | "strong" | "strong_dampened" | "watch" | "low";
+export type VerdictRule =
+  "insufficient_data" | "airside" | "law" | "recent_project" | "not_now" | "strong" | "strong_dampened" | "watch" | "low";
 
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 /** Mean of the numbers present. Nothing present = undefined, never 0 or NaN (bug 1). */
@@ -55,14 +89,23 @@ export function toPercentiles(rows: RawMetrics[]): AirportMetrics[] {
   return clean.map((r) => {
     const peers = clean.filter((p) => p.hub === r.hub);
     const pct: AirportMetrics["pct"] = {};
-    for (const k of Object.values(PARTS).flat()) pct[k] = percentile(r[k], peers.map((p) => p[k]), INVERTED.includes(k));
+    for (const k of Object.values(PARTS).flat())
+      pct[k] = percentile(
+        r[k],
+        peers.map((p) => p[k]),
+        INVERTED.includes(k),
+      );
     return { ...r, pct };
   });
 }
 
 /** Which seed fact each flag rests on. Flags from data (delay, runway, ...) have none. */
 const FACT_OF: Partial<Record<Flag, keyof Facts>> = {
-  cap_binds: "capUtil", cap_near: "capUtil", slot_controlled: "slot", recent_project: "projectYear", curfew: "curfew",
+  cap_binds: "capUtil",
+  cap_near: "capUtil",
+  slot_controlled: "slot",
+  recent_project: "projectYear",
+  curfew: "curfew",
 };
 
 /** C5: which constraints apply. A flag from an unverified fact is listed but has factor 1. */
@@ -97,16 +140,31 @@ function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
 }
 
 /** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
-function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType; rule: VerdictRule } {
-  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
+function verdict(
+  score: number | null,
+  conf: number,
+  mult: number,
+  applied: Flag[],
+): { text: string; type: OpportunityType; rule: VerdictRule } {
+  if (conf < VERDICT.minConfidence || score === null)
+    return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
   const dampened = mult < VERDICT.notTerminalBelow;
   // Airside comes first: an airport with both problems (LGA, DCA: delays and slots) reads "airside", the larger cut.
-  if (dampened && applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
+  if (dampened && applied.includes("airside_delay"))
+    return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
   // A legal limit decides at 0.75 or under, so ONE verified x0.75 flag (slots, or a cap at 85-95%) is enough. A curfew alone (0.9) is not.
-  if (mult <= VERDICT.notTerminalBelow && applied.some((f) => FLAGS[f].law)) return { text: "Constrained by law (cap, curfew or slots): not a terminal play", type: "constrained-by-law", rule: "law" };
+  if (mult <= VERDICT.notTerminalBelow && applied.some((f) => FLAGS[f].law))
+    return { text: "Constrained by law (cap, curfew or slots): not a terminal play", type: "constrained-by-law", rule: "law" };
   if (dampened) {
     if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
-    return { text: `Not now: ${applied.filter((f) => FLAGS[f].x < 1).map((f) => FLAGS[f].reason).join("; ")}`, type: "terminal", rule: "not_now" };
+    return {
+      text: `Not now: ${applied
+        .filter((f) => FLAGS[f].x < 1)
+        .map((f) => FLAGS[f].reason)
+        .join("; ")}`,
+      type: "terminal",
+      rule: "not_now",
+    };
   }
   if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal", rule: "strong" };
   // a high score held back by a multiplier between the two limits is listed, not called strong
@@ -134,9 +192,22 @@ export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_
   };
   const v = verdict(score, confidence, c.multiplier, c.applied);
   return {
-    iata: a.iata, hub: a.hub, enpl: a.enpl, addedEnplanements: a.addedEnplanements,
-    score, low: score === null ? undefined : Math.min(score, filled(25)), high: score === null ? undefined : Math.max(score, filled(75)),
-    base, confidence, subs, multiplier: c.multiplier, flags: c.flags, reported: c.reported, verdict: v.text, rule: v.rule, opportunityType: v.type,
+    iata: a.iata,
+    hub: a.hub,
+    enpl: a.enpl,
+    addedEnplanements: a.addedEnplanements,
+    score,
+    low: score === null ? undefined : Math.min(score, filled(25)),
+    high: score === null ? undefined : Math.max(score, filled(75)),
+    base,
+    confidence,
+    subs,
+    multiplier: c.multiplier,
+    flags: c.flags,
+    reported: c.reported,
+    verdict: v.text,
+    rule: v.rule,
+    opportunityType: v.type,
   };
 }
 
@@ -161,5 +232,7 @@ export function rankAirports(rows: AirportMetrics[], w: Weights = WEIGHTS, now =
   const key = (r: ScoreResult) => (sortBy === "score" ? r.score : sortBy === "enplanements" ? r.enpl : r.addedEnplanements) ?? -Infinity;
   return rows
     .map((a) => scoreAirport(a, w, now))
-    .sort((a, b) => key(b) - key(a) || (b.addedEnplanements ?? -Infinity) - (a.addedEnplanements ?? -Infinity) || a.iata.localeCompare(b.iata));
+    .sort(
+      (a, b) => key(b) - key(a) || (b.addedEnplanements ?? -Infinity) - (a.addedEnplanements ?? -Infinity) || a.iata.localeCompare(b.iata),
+    );
 }

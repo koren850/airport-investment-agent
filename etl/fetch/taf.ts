@@ -33,7 +33,9 @@ CREATE TABLE taf_operations (locid TEXT, fy INT, scenario INT, itn_air_carrier I
   loc_ga INT, loc_mil INT, total INT, PRIMARY KEY (locid, fy, scenario));
 CREATE TABLE taf_airport (locid TEXT PRIMARY KEY, faa_region TEXT, name TEXT, city TEXT, state TEXT, hub_size TEXT, atct INT);`);
 
-let e = 0, o = 0, a = 0;
+let e = 0,
+  o = 0,
+  a = 0;
 tx(db, () => {
   const insE = db.prepare("INSERT OR REPLACE INTO taf_enplanements VALUES (?,?,?,?,?,?,?,?,?)");
   for (const r of sheet("Enplanements.xlsx")) {
@@ -60,7 +62,13 @@ tx(db, () => {
     a++;
   }
   const note = "FAA TAF FY2025 issue (Mar 2026); fiscal years; scenario 0 history / 1 forecast";
-  recordSource(db, { source: "taf_enplanements", url: URL, dataThrough: "FY2024 actual (scenario 0); FY2025-2050 forecast", rows: e, note });
+  recordSource(db, {
+    source: "taf_enplanements",
+    url: URL,
+    dataThrough: "FY2024 actual (scenario 0); FY2025-2050 forecast",
+    rows: e,
+    note,
+  });
   recordSource(db, { source: "taf_operations", url: URL, dataThrough: "FY2024 actual (scenario 0); FY2025-2050 forecast", rows: o, note });
   recordSource(db, { source: "taf_airport", url: URL, dataThrough: "2026-03", rows: a, note });
 });

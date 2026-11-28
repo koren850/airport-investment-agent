@@ -16,17 +16,32 @@ const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
 describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () => {
   const data = nodeStore(FILE);
   const ctx = { data };
-  type Out = { assumptions: string[]; sources: unknown[]; full: { rows?: { iata: string; boardings2025: number; score: number }[] }; rows?: unknown[] };
-  const run = async (tool: { schema: { parse(x: unknown): unknown }; run(i: never, c: typeof ctx): Promise<unknown> }, input: unknown) => (await tool.run(tool.schema.parse(input) as never, ctx)) as Out;
+  type Out = {
+    assumptions: string[];
+    sources: unknown[];
+    full: { rows?: { iata: string; boardings2025: number; score: number }[] };
+    rows?: unknown[];
+  };
+  const run = async (tool: { schema: { parse(x: unknown): unknown }; run(i: never, c: typeof ctx): Promise<unknown> }, input: unknown) =>
+    (await tool.run(tool.schema.parse(input) as never, ctx)) as Out;
 
   it("the registry holds lookup_airport, the four data tools and calculate", () => {
-    expect(airportTools().map((t) => t.name)).toEqual(["lookup_airport", "score_airports", "get_delay_stats", "get_route_mix", "get_unmet_demand_proxies", "calculate"]);
+    expect(airportTools().map((t) => t.name)).toEqual([
+      "lookup_airport",
+      "score_airports",
+      "get_delay_stats",
+      "get_route_mix",
+      "get_unmet_demand_proxies",
+      "calculate",
+    ]);
   });
 
   it("every tool returns at least 2 assumptions and its sources", async () => {
     const outs = [
-      await run(scoreAirports, { region: "new-england" }), await run(getDelayStats, { airports: ["LAX", "SNA"] }),
-      await run(getRouteMix, { airport: "ANC" }), await run(getUnmetDemandProxies, { airport: "SFO" }),
+      await run(scoreAirports, { region: "new-england" }),
+      await run(getDelayStats, { airports: ["LAX", "SNA"] }),
+      await run(getRouteMix, { airport: "ANC" }),
+      await run(getUnmetDemandProxies, { airport: "SFO" }),
     ];
     for (const o of outs) {
       expect(o.assumptions.length).toBeGreaterThanOrEqual(2);
@@ -52,7 +67,9 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
 
   it("scope says how many airports are shown, out of how many, under which filter", async () => {
     const scope = async (input: object) => ((await run(scoreAirports, input)) as unknown as { scope: string }).scope;
-    expect(await scope({})).toMatch(/^showing \d+ of \d+ airports; filter: nationwide, large and medium and small hubs only \(the default: non-hub airports are left out\)$/);
+    expect(await scope({})).toMatch(
+      /^showing \d+ of \d+ airports; filter: nationwide, large and medium and small hubs only \(the default: non-hub airports are left out\)$/,
+    );
     const large = (await run(scoreAirports, { minHub: "L" })) as unknown as { scope: string; rowsShown: number; rowsTotal: number };
     expect(large.scope).toBe(`showing ${large.rowsShown} of ${large.rowsTotal} airports; filter: nationwide, large hubs only`);
     expect(large.rowsShown).toBeLessThan(large.rowsTotal); // "all large hubs" is not what the model sees
@@ -60,27 +77,43 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("a weight asked for is kept as given and the others fill the rest; weightsPct has all five applied shares", async () => {
-    const w = async (weights: object) => ((await run(scoreAirports, { region: "new-england", weights })) as unknown as { weightsPct: Record<string, number> }).weightsPct;
+    const w = async (weights: object) =>
+      ((await run(scoreAirports, { region: "new-england", weights })) as unknown as { weightsPct: Record<string, number> }).weightsPct;
     const defaults = { growth: 30, pressure: 30, scale: 15, mix: 15, size: 10 };
     expect(await w({ growth: 0.5 })).toEqual({ growth: 50, pressure: 21, scale: 11, mix: 11, size: 7 });
     expect(await w({ growth: 0.5, size: 0 })).toEqual({ growth: 50, pressure: 25, scale: 13, mix: 13, size: 0 });
     // 1 or more asked for: the asked shares are scaled to sum 1 and the others get 0
     expect(await w({ growth: 0.5, pressure: 0.51 })).toEqual({ growth: 50, pressure: 50, scale: 0, mix: 0, size: 0 });
-    expect(await w({ growth: 0.05, pressure: 0.55, scale: 0.3, mix: 0.1 })).toEqual({ growth: 5, pressure: 55, scale: 30, mix: 10, size: 0 }); // sums to 1.0000000000000002
+    expect(await w({ growth: 0.05, pressure: 0.55, scale: 0.3, mix: 0.1 })).toEqual({
+      growth: 5,
+      pressure: 55,
+      scale: 30,
+      mix: 10,
+      size: 0,
+    }); // sums to 1.0000000000000002
     // {} is no weights: the defaults, and no "weights changed" line
-    const empty = (await run(scoreAirports, { region: "new-england", weights: {} })) as unknown as { weightsPct: object; assumptions: string[] };
+    const empty = (await run(scoreAirports, { region: "new-england", weights: {} })) as unknown as {
+      weightsPct: object;
+      assumptions: string[];
+    };
     expect(empty.weightsPct).toEqual(defaults);
     expect(empty.assumptions.join(" ")).not.toMatch(/Weights changed/);
   });
 
   it("growth since 2019 comes back as a percent too, so the answer need not convert the ratio itself (eval cmp-F2)", async () => {
-    const { full: _full, ...forModel } = (await run(getUnmetDemandProxies, { airport: "BOS" })) as unknown as { peerGap: Record<string, number>; full: unknown };
+    const { full: _full, ...forModel } = (await run(getUnmetDemandProxies, { airport: "BOS" })) as unknown as {
+      peerGap: Record<string, number>;
+      full: unknown;
+    };
     expect(forModel.peerGap).toMatchObject({ ratio: 1.016, growthPct: 1.6, classMedianRatio: 1.04, classMedianGrowthPct: 4 });
     expect(checkAnswer("BOS grew 1.6% since 2019.", collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
   });
 
   it("the applied share is quotable: it is a tool result, whatever the model sent", async () => {
-    const { full: _full, ...forModel } = (await run(scoreAirports, { region: "new-england", weights: { growth: 0.42 } })) as Record<string, unknown>;
+    const { full: _full, ...forModel } = (await run(scoreAirports, { region: "new-england", weights: { growth: 0.42 } })) as Record<
+      string,
+      unknown
+    >;
     expect(checkAnswer("Growth carries 42% of the score.", collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
   });
 
@@ -112,7 +145,13 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("every tool refuses an argument it does not know, with a message the model can act on", () => {
-    const valid: Record<string, unknown> = { lookup_airport: { query: "SFO" }, score_airports: {}, get_delay_stats: { airports: ["SFO"] }, get_route_mix: { airport: "SFO" }, get_unmet_demand_proxies: { airport: "SFO" } };
+    const valid: Record<string, unknown> = {
+      lookup_airport: { query: "SFO" },
+      score_airports: {},
+      get_delay_stats: { airports: ["SFO"] },
+      get_route_mix: { airport: "SFO" },
+      get_unmet_demand_proxies: { airport: "SFO" },
+    };
     for (const t of airportTools()) {
       const r = t.schema.safeParse({ ...(valid[t.name] as object), bogus: 1 });
       expect(r.success, t.name).toBe(false);
@@ -138,7 +177,10 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
 
   it("static tables are read once, even over several tool calls and several requests", async () => {
     const queries: string[] = [];
-    const counting = { version: "count-test", all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p)) } as unknown as DataStore;
+    const counting = {
+      version: "count-test",
+      all: (sql: string, p?: unknown[]) => (queries.push(sql), data.all(sql, p)),
+    } as unknown as DataStore;
     const c = { data: counting };
     for (let i = 0; i < 2; i++) {
       await scoreAirports.run(scoreAirports.schema.parse({ airports: ["SFO"] }), c);
@@ -157,7 +199,10 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("unmet demand: ratios keep 3 decimals, percentages 1", async () => {
-    const o = (await run(getUnmetDemandProxies, { airport: "SFO" })) as unknown as { peerGap: { ratio: number }; delay: { arrDelayPct: number } };
+    const o = (await run(getUnmetDemandProxies, { airport: "SFO" })) as unknown as {
+      peerGap: { ratio: number };
+      delay: { arrDelayPct: number };
+    };
     expect(Math.abs(o.peerGap.ratio * 1000 - Math.round(o.peerGap.ratio * 1000))).toBeLessThan(1e-6);
     expect(o.delay.arrDelayPct).toBe(Math.round(o.delay.arrDelayPct * 10) / 10);
     expect(o.delay.arrDelayPct).toBeGreaterThan(1); // a percentage (e.g. 21.4), not a fraction
@@ -180,8 +225,12 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const evil = ["'; DROP TABLE airport; --", "SFO' OR '1'='1", "%", "Robert'); DROP TABLE airport_metrics;--"];
     for (const s of evil) {
       const tries = [
-        run(scoreAirports, { region: s }), run(scoreAirports, { state: s }), run(scoreAirports, { airports: [s] }),
-        run(getDelayStats, { airports: [s] }), run(getRouteMix, { airport: s }), run(getUnmetDemandProxies, { airport: s }),
+        run(scoreAirports, { region: s }),
+        run(scoreAirports, { state: s }),
+        run(scoreAirports, { airports: [s] }),
+        run(getDelayStats, { airports: [s] }),
+        run(getRouteMix, { airport: s }),
+        run(getUnmetDemandProxies, { airport: s }),
       ];
       for (const t of tries) await expect(t, s).rejects.toThrow();
     }
@@ -196,7 +245,8 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("a long-haul threshold that is not a multiple of 500 is rejected", () => {
-    for (const mi of [2550, 2501, 0, 5500]) expect(getRouteMix.schema.safeParse({ airport: "ANC", thresholdMi: mi }).success, String(mi)).toBe(false);
+    for (const mi of [2550, 2501, 0, 5500])
+      expect(getRouteMix.schema.safeParse({ airport: "ANC", thresholdMi: mi }).success, String(mi)).toBe(false);
     expect(getRouteMix.schema.safeParse({ airport: "ANC", thresholdMi: 3000 }).success).toBe(true);
   });
 
@@ -216,39 +266,67 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
   });
 
   it("route mix: ANC 2025 is 36,053 departures and 10.1% at 2,500 miles; the three thresholds are always shown", async () => {
-    const o = (await run(getRouteMix, { airport: "ANC" })) as unknown as { departures: number; sharePct: number; sensitivity: { sharePct: number }[] };
+    const o = (await run(getRouteMix, { airport: "ANC" })) as unknown as {
+      departures: number;
+      sharePct: number;
+      sensitivity: { sharePct: number }[];
+    };
     expect([o.departures, o.sharePct]).toEqual([36_053, 10.1]);
     expect(o.sensitivity.map((s) => s.sharePct)).toEqual([14.3, 10.1, 2.8]);
   });
 
   it("PIN: no seed row with verified:false changes any score; the verified rows change exactly five airports", async () => {
-    const scores = (rs: ReturnType<typeof rankAirports>) => Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
+    const scores = (rs: ReturnType<typeof rankAirports>) =>
+      Object.fromEntries(rs.map((r) => [r.iata, [r.score, r.low, r.high, r.multiplier]]));
     const without = scores(rankAirports(await loadMetrics(data, [])));
-    const asReported = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT.map((r) => ({ ...r, verified: false })))));
+    const asReported = scores(
+      rankAirports(
+        await loadMetrics(
+          data,
+          SEED_CONTEXT.map((r) => ({ ...r, verified: false })),
+        ),
+      ),
+    );
     expect(asReported).toEqual(without);
 
     expect(SEED_CONTEXT.every((r) => r.verified && r.quality === "primary" && r.sourceUrl.split("/").length > 4)).toBe(true); // a page, not a home page
     const live = scores(rankAirports(await loadMetrics(data, SEED_CONTEXT)));
-    const changed = Object.keys(live).filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c])).sort();
+    const changed = Object.keys(live)
+      .filter((c) => JSON.stringify(live[c]) !== JSON.stringify(without[c]))
+      .sort();
     expect(changed).toEqual(["BOS", "DCA", "JFK", "LGA", "SNA"]);
-    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([[44, 31], [24, 18], [62, 46], [36, 27], [43, 29]]);
+    expect(changed.map((c) => [without[c]![0], live[c]![0]])).toEqual([
+      [44, 31],
+      [24, 18],
+      [62, 46],
+      [36, 27],
+      [43, 29],
+    ]);
   });
 
   it("delay stats: LAX 20.99% and SNA 21.01% are named a tie; SFO (26.21%) is not tied with either", async () => {
     const o = (await run(getDelayStats, { airports: ["LAX", "SNA", "SFO"] })) as unknown as { ties: string[]; assumptions: string[] };
-    expect(o.ties).toEqual(["LAX and SNA departure delay rates (20.99% and 21.01%) are 0.02 points apart, under 0.5: a tie. Do not call either airport better or worse on this measure."]);
+    expect(o.ties).toEqual([
+      "LAX and SNA departure delay rates (20.99% and 21.01%) are 0.02 points apart, under 0.5: a tie. Do not call either airport better or worse on this measure.",
+    ]);
     expect(o.assumptions.join(" ")).toContain("less than 0.5 percentage points apart are a tie");
     expect(((await run(getDelayStats, { airports: ["LAX"] })) as unknown as { ties: string[] }).ties).toEqual([]);
   });
 
   it("delay stats: SFO carries the temporary runway-closure caveat with both arrival figures; LAX has none", async () => {
-    const o = (await run(getDelayStats, { airports: ["SFO", "LAX"] })) as unknown as { airports: { temporaryEvent?: { arrDelayPctFullWindow: number; arrDelayPctOutsideEvent: number } }[] };
+    const o = (await run(getDelayStats, { airports: ["SFO", "LAX"] })) as unknown as {
+      airports: { temporaryEvent?: { arrDelayPctFullWindow: number; arrDelayPctOutsideEvent: number } }[];
+    };
     expect(o.airports[0]!.temporaryEvent).toMatchObject({ arrDelayPctFullWindow: 34.86, arrDelayPctOutsideEvent: 24.64 });
     expect(o.airports[1]).not.toHaveProperty("temporaryEvent");
   });
 
   it("the model's copy has confidence and weights as whole percents, so '100% confidence' is a returned number; `full` keeps fractions", async () => {
-    const o = (await run(scoreAirports, { region: "new-england" })) as unknown as { rows: Record<string, unknown>[]; weightsPct: Record<string, number>; full: { rows: { iata: string; confidence: number }[]; weights: Record<string, number> } };
+    const o = (await run(scoreAirports, { region: "new-england" })) as unknown as {
+      rows: Record<string, unknown>[];
+      weightsPct: Record<string, number>;
+      full: { rows: { iata: string; confidence: number }[]; weights: Record<string, number> };
+    };
     const bgr = o.rows.find((r) => r.iata === "BGR")!;
     expect(bgr.confidencePct).toBe(100);
     expect(bgr).not.toHaveProperty("confidence");
@@ -261,7 +339,10 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     const seen = collectNumbers(dataOnly(forModel));
     expect(checkAnswer("BGR scores 81 with 100% confidence; growth and pressure carry 30% each.", seen).unverified).toEqual([]);
     // a weight of exactly 1 comes back as 100 too
-    const one = (await run(scoreAirports, { region: "new-england", weights: { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 } })) as unknown as { weightsPct: Record<string, number> };
+    const one = (await run(scoreAirports, {
+      region: "new-england",
+      weights: { growth: 1, pressure: 0, scale: 0, mix: 0, size: 0 },
+    })) as unknown as { weightsPct: Record<string, number> };
     expect(one.weightsPct.growth).toBe(100);
   });
 

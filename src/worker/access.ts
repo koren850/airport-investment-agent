@@ -2,7 +2,10 @@
 // still checks the signed JWT it forwards (Cf-Access-Jwt-Assertion), so a misrouted request (workers.dev, a
 // route without the Access app) cannot reach the API. RS256 only, verified with WebCrypto.
 
-export interface Identity { email: string; kind: "user" | "service" | "dev" }
+export interface Identity {
+  email: string;
+  kind: "user" | "service" | "dev";
+}
 
 type Jwk = JsonWebKey & { kid?: string };
 type Fetch = (url: string) => Promise<Response>;
@@ -12,14 +15,21 @@ const REFETCH_MIN_MS = 30_000; // after a good fetch, an unknown kid triggers an
 const FAIL_BACKOFF_MS = 3_000; // after a failed fetch, try again after 3 s
 
 const b64urlBytes = (s: string): Uint8Array<ArrayBuffer> => {
-  const bin = atob(s.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+  const bin = atob(
+    s
+      .replaceAll("-", "+")
+      .replaceAll("_", "/")
+      .padEnd(Math.ceil(s.length / 4) * 4, "="),
+  );
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
 const parseJson = (s: string): Record<string, unknown> | null => {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(b64urlBytes(s)));
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 };
 
 /** A verifier with its own key cache (one per isolate in production; one per test). */
@@ -53,7 +63,9 @@ export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } =
   async function keyFor(team: string, kid: string): Promise<CryptoKey | undefined> {
     if (keys.has(kid)) return keys.get(kid);
     if (!inflight && now() < nextFetchAt) return undefined; // a fetch just ran: the kid is simply unknown
-    inflight ??= refresh(team).finally(() => { inflight = undefined; });
+    inflight ??= refresh(team).finally(() => {
+      inflight = undefined;
+    });
     await inflight;
     return keys.get(kid);
   }
@@ -69,7 +81,12 @@ export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } =
 
       const key = await keyFor(cfg.teamDomain, header.kid);
       if (!key) return null;
-      const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlBytes(parts[2]!), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+      const ok = await crypto.subtle.verify(
+        "RSASSA-PKCS1-v1_5",
+        key,
+        b64urlBytes(parts[2]!),
+        new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+      );
       if (!ok) return null;
 
       const t = now() / 1000;
@@ -98,13 +115,21 @@ const LOCAL = new Set(["localhost", "127.0.0.1"]);
 
 /** Who is calling? null means "not allowed". Fails closed: with no ACCESS_AUD or team domain nobody gets in.
  * The only bypass is ACCESS_DISABLED="true" (put it in .dev.vars, never in wrangler.jsonc), and it is honoured only for a localhost request. */
-export async function identify(req: Request, env: Pick<Env, "ACCESS_AUD" | "ACCESS_TEAM_DOMAIN"> & { ACCESS_DISABLED?: string }, verifier = shared): Promise<Identity | null> {
+export async function identify(
+  req: Request,
+  env: Pick<Env, "ACCESS_AUD" | "ACCESS_TEAM_DOMAIN"> & { ACCESS_DISABLED?: string },
+  verifier = shared,
+): Promise<Identity | null> {
   if (env.ACCESS_DISABLED === "true" && LOCAL.has(new URL(req.url).hostname)) {
-    if (!warned) { warned = true; console.warn("ACCESS_DISABLED=true: Cloudflare Access check is OFF for localhost (local dev only)"); }
+    if (!warned) {
+      warned = true;
+      console.warn("ACCESS_DISABLED=true: Cloudflare Access check is OFF for localhost (local dev only)");
+    }
     return { email: "dev@local", kind: "dev" };
   }
   if (!env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return null;
   return verifier.verify(req.headers.get("cf-access-jwt-assertion"), { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD });
 }
 
-export const isAdmin = (who: Identity, env: Pick<Env, "ADMIN_EMAIL">) => who.kind === "user" && Boolean(env.ADMIN_EMAIL) && who.email === env.ADMIN_EMAIL.toLowerCase();
+export const isAdmin = (who: Identity, env: Pick<Env, "ADMIN_EMAIL">) =>
+  who.kind === "user" && Boolean(env.ADMIN_EMAIL) && who.email === env.ADMIN_EMAIL.toLowerCase();

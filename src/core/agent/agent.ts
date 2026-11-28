@@ -84,16 +84,35 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     const t0 = now();
     const tokens0 = run.usage.inputTokens + run.usage.outputTokens;
     const report = (outcome: string, detail?: string) =>
-      onEvent({ type: "attempt", provider: provider.name, model: provider.model, outcome, detail, ms: now() - t0, tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0 });
+      onEvent({
+        type: "attempt",
+        provider: provider.name,
+        model: provider.model,
+        outcome,
+        detail,
+        ms: now() - t0,
+        tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0,
+      });
     // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
     const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), toolResults: [] }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
       const r = await attempt(provider, messages, specs, run, evidence);
       report("ok");
-      return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, toolResults: evidence.toolResults, usage: run.usage, latencyMs: now() - started };
+      return {
+        ...r,
+        provider: provider.name,
+        attempts,
+        toolCalls: run.toolCalls,
+        toolResults: evidence.toolResults,
+        usage: run.usage,
+        latencyMs: now() - started,
+      };
     } catch (err) {
-      if (!shouldFallback(err)) { report("crash", errorMessage(err)); throw err; } // a bug in our code: the trace still shows it
+      if (!shouldFallback(err)) {
+        report("crash", errorMessage(err));
+        throw err;
+      } // a bug in our code: the trace still shows it
       failures.add(err.kind);
       if (err.kind === "rate_limit") rest(id, now(), COOLDOWN_MS);
       report(err.kind, err.message);
@@ -103,8 +122,21 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
   // Every model failed: show the data the tools already returned, never an unverified text.
   // With no data to show, say what really happened: numbers I could not verify, a loop I had to stop, or no model at all.
   const noData = failures.has("unverified") ? "unverified" : failures.has("step_limit") ? "stepLimit" : "noModel";
-  const reply = run.allToolResults.length ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}` : fixedReply(noData, lang);
-  return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, toolResults: run.allToolResults, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
+  const reply = run.allToolResults.length
+    ? `${fixedReply("dataMode", lang)}\n${dataSummary(run.allToolResults)}`
+    : fixedReply(noData, lang);
+  return {
+    reply,
+    provider: "none",
+    attempts,
+    steps: 0,
+    toolCalls: run.toolCalls,
+    toolResults: run.allToolResults,
+    usage: run.usage,
+    finish: "data_mode",
+    stoppedBy: "data_mode",
+    latencyMs: now() - started,
+  };
 }
 
 interface Run {
@@ -153,7 +185,11 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
     // Independent tool calls run in parallel; the results go back together. Calls beyond the cap get an error result.
     // Each call has its own deadline, so one slow tool does not throw away the results of the fast ones.
     const left = run.deadline - run.now();
-    const outcomes = await Promise.all(turn.toolCalls.map((c, i) => withDeadline(execute(c, run, evidence, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left))));
+    const outcomes = await Promise.all(
+      turn.toolCalls.map((c, i) =>
+        withDeadline(execute(c, run, evidence, i < MAX_TOOL_CALLS_PER_TURN), left).catch(() => timedOut(c, left)),
+      ),
+    );
     for (const [i, o] of outcomes.entries()) record(turn.toolCalls[i]!, o, run, evidence); // in call order, not in the order they finished
     messages.push(...outcomes.map((o) => o.message));
     if (outcomes.some((o) => o.invalid) && ++badTurns >= 2) throw new LlmError("client", "the model sent invalid tool arguments twice");
@@ -173,24 +209,42 @@ function guard(reply: string, provider: string, run: Run, evidence: Evidence): v
 /** A model call that is still running when the question's time is up counts as a timeout. */
 function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new LlmError("timeout", "the question ran out of time")), Math.max(ms, 1))));
+  const late = new Promise<never>(
+    (_, reject) => (timer = setTimeout(() => reject(new LlmError("timeout", "the question ran out of time")), Math.max(ms, 1))),
+  );
   return Promise.race([call, late]).finally(() => clearTimeout(timer));
 }
 
 /** What one tool call came to. `out` is the full result of a call that worked; nothing is recorded until all calls of the turn are done. */
-interface Executed { message: Message; invalid: boolean; outcome: "ok" | "error"; ms: number; out?: Record<string, unknown> }
+interface Executed {
+  message: Message;
+  invalid: boolean;
+  outcome: "ok" | "error";
+  ms: number;
+  out?: Record<string, unknown>;
+}
 
 /** The result of a tool call that was still running when the question's time ran out. */
-const timedOut = (call: ToolCall, ms: number): Executed =>
-  ({ message: { role: "tool", tool_call_id: call.id, content: "Error: the tool ran out of time." }, invalid: false, outcome: "error", ms });
+const timedOut = (call: ToolCall, ms: number): Executed => ({
+  message: { role: "tool", tool_call_id: call.id, content: "Error: the tool ran out of time." },
+  invalid: false,
+  outcome: "error",
+  ms,
+});
 
 /** Runs one tool call. `invalid` is true when the model's arguments failed the schema. */
 async function execute(call: ToolCall, run: Run, evidence: Evidence, allowed: boolean): Promise<Executed> {
   const t0 = run.now();
-  const done = (outcome: "ok" | "error", content: string, extra: { invalid?: boolean; out?: Record<string, unknown> } = {}): Executed =>
-    ({ message: { role: "tool", tool_call_id: call.id, content }, invalid: extra.invalid ?? false, outcome, ms: run.now() - t0, out: extra.out });
+  const done = (outcome: "ok" | "error", content: string, extra: { invalid?: boolean; out?: Record<string, unknown> } = {}): Executed => ({
+    message: { role: "tool", tool_call_id: call.id, content },
+    invalid: extra.invalid ?? false,
+    outcome,
+    ms: run.now() - t0,
+    out: extra.out,
+  });
 
-  if (!allowed) return done("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
+  if (!allowed)
+    return done("error", `Error: too many tool calls in one turn (max ${MAX_TOOL_CALLS_PER_TURN}). Ask for fewer airports at once.`);
 
   const tool = run.tools.get(call.name);
   if (!tool) return done("error", `Unknown tool: ${call.name}`);

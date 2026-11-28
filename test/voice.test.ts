@@ -83,18 +83,38 @@ import { createRecognizer, type Recognition } from "../web/src/voice/recognizer.
 describe("recognizer", () => {
   class Fake implements Recognition {
     static made: Fake[] = [];
-    lang = ""; interimResults = false; started = 0; stopped = 0; aborted = 0;
-    onresult: Recognition["onresult"] = null; onerror: Recognition["onerror"] = null; onend: Recognition["onend"] = null;
-    constructor() { Fake.made.push(this); }
-    start() { this.started++; }
-    stop() { this.stopped++; }
-    abort() { this.aborted++; }
-    hear(text: string) { this.onresult?.({ results: [[{ transcript: text }]] }); }
+    lang = "";
+    interimResults = false;
+    started = 0;
+    stopped = 0;
+    aborted = 0;
+    onresult: Recognition["onresult"] = null;
+    onerror: Recognition["onerror"] = null;
+    onend: Recognition["onend"] = null;
+    constructor() {
+      Fake.made.push(this);
+    }
+    start() {
+      this.started++;
+    }
+    stop() {
+      this.stopped++;
+    }
+    abort() {
+      this.aborted++;
+    }
+    hear(text: string) {
+      this.onresult?.({ results: [[{ transcript: text }]] });
+    }
   }
   const setup = () => {
     Fake.made = [];
     const log = { text: [] as string[], errors: [] as string[], listening: [] as boolean[] };
-    const rec = createRecognizer(Fake, { text: (t) => log.text.push(t), error: (m) => log.errors.push(m), listening: (on) => log.listening.push(on) });
+    const rec = createRecognizer(Fake, {
+      text: (t) => log.text.push(t),
+      error: (m) => log.errors.push(m),
+      listening: (on) => log.listening.push(on),
+    });
     return { rec, log };
   };
 
@@ -155,7 +175,13 @@ describe("recognizer", () => {
     rec.start("en-US");
     Fake.made[0]!.onerror?.({ error: "not-allowed" });
     expect(log.errors.at(-1)).toMatch(/microphone is blocked/);
-    const none = createRecognizer(undefined, { text: () => {}, error: () => {}, listening: () => { throw new Error("must not be called"); } });
+    const none = createRecognizer(undefined, {
+      text: () => {},
+      error: () => {},
+      listening: () => {
+        throw new Error("must not be called");
+      },
+    });
     none.start("en-US");
   });
 });

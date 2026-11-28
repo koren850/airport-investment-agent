@@ -17,14 +17,27 @@ function fake(...replies: (Response | (() => Promise<Response>))[]) {
   return { fetchFn, sent };
 }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const completion = (message: object, finish = "stop") => json({ choices: [{ message, finish_reason: finish }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+const completion = (message: object, finish = "stop") =>
+  json({ choices: [{ message, finish_reason: finish }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
 const text = (content: string) => completion({ role: "assistant", content });
 
 const user: Message[] = [{ role: "user", content: "Tell me about SFO" }];
 const tools = [{ name: "lookup_airport", description: "d", inputSchema: { type: "object" } }];
 const make = (fetchFn: typeof fetch, extra: object = {}) =>
-  new OpenAiCompatProvider({ name: "gemini", model: "m1", url: "https://example.test/v1/chat/completions", apiKey: "KEY", effort: "low", fetch: fetchFn, ...extra });
-const failure = (p: OpenAiCompatProvider) => p.complete({ messages: user, tools }).then(() => undefined, (e: unknown) => e as LlmError);
+  new OpenAiCompatProvider({
+    name: "gemini",
+    model: "m1",
+    url: "https://example.test/v1/chat/completions",
+    apiKey: "KEY",
+    effort: "low",
+    fetch: fetchFn,
+    ...extra,
+  });
+const failure = (p: OpenAiCompatProvider) =>
+  p.complete({ messages: user, tools }).then(
+    () => undefined,
+    (e: unknown) => e as LlmError,
+  );
 
 describe("request", () => {
   it("sends model, effort, max_tokens, tools and the key", async () => {
@@ -33,7 +46,10 @@ describe("request", () => {
     expect(sent[0]!.url).toBe("https://example.test/v1/chat/completions");
     expect(sent[0]!.headers.authorization).toBe("Bearer KEY");
     expect(sent[0]!.body).toMatchObject({ model: "m1", reasoning_effort: "low", max_tokens: 2500, messages: user });
-    expect(sent[0]!.body.tools[0]).toEqual({ type: "function", function: { name: "lookup_airport", description: "d", parameters: { type: "object" } } });
+    expect(sent[0]!.body.tools[0]).toEqual({
+      type: "function",
+      function: { name: "lookup_airport", description: "d", parameters: { type: "object" } },
+    });
   });
 
   it("sends no tools field when there are no tools", async () => {
@@ -50,14 +66,22 @@ describe("replies", () => {
   });
 
   it("tool call: the JSON string of arguments becomes an object", async () => {
-    const msg = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' } }] };
+    const msg = {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' } }],
+    };
     const turn = await make(fake(completion(msg, "tool_calls")).fetchFn).complete({ messages: user, tools });
     expect(turn.toolCalls).toEqual([{ id: "c1", name: "lookup_airport", input: { query: "SFO" } }]);
     expect(turn.message).toEqual(msg);
   });
 
   it("arguments that are not JSON reach the agent as undefined input, so zod rejects them", async () => {
-    const msg = { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: "{oops" } }] };
+    const msg = {
+      role: "assistant",
+      content: null,
+      tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: "{oops" } }],
+    };
     const turn = await make(fake(completion(msg, "tool_calls")).fetchFn).complete({ messages: user, tools });
     expect(turn.toolCalls[0]!.input).toBeUndefined();
   });
@@ -96,7 +120,11 @@ describe("failures", () => {
 
   it("timeout while reading the body is a timeout too", async () => {
     const fetchFn = ((_url: string, init: RequestInit) =>
-      Promise.resolve({ ok: true, status: 200, text: () => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason))) })) as unknown as typeof fetch;
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: () => new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason))),
+      })) as unknown as typeof fetch;
     expect(await failure(make(fetchFn, { timeoutMs: 20 }))).toMatchObject({ kind: "timeout" });
   });
 
@@ -106,7 +134,9 @@ describe("failures", () => {
   });
 
   it("a network error is a server-side failure the chain can survive", async () => {
-    const fetchFn = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const fetchFn = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
     expect(await failure(make(fetchFn))).toMatchObject({ kind: "server" });
   });
 });
@@ -115,7 +145,14 @@ describe("the assistant message goes back unchanged", () => {
   const withSignature = {
     role: "assistant",
     content: null,
-    tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' }, extra_content: { google: { thought_signature: "SIG" } } }],
+    tool_calls: [
+      {
+        id: "c1",
+        type: "function",
+        function: { name: "lookup_airport", arguments: '{"query":"SFO"}' },
+        extra_content: { google: { thought_signature: "SIG" } },
+      },
+    ],
   };
   const toolResult: Message = { role: "tool", tool_call_id: "c1", content: "{}" };
 
@@ -152,7 +189,11 @@ describe("the last step of a turn: no tools offered", () => {
   it("every real model gets a request with no tools field and its tool history kept, and the text comes back", async () => {
     const history: Message[] = [
       ...user,
-      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' } }] },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "c1", type: "function", function: { name: "lookup_airport", arguments: '{"query":"SFO"}' } }],
+      },
       { role: "tool", tool_call_id: "c1", content: '{"matches":[]}' },
     ];
     const { fetchFn, sent } = fake(text("answer"));

@@ -23,25 +23,40 @@ function Shell() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   // The scroll position is managed here; the browser's own restore on Back/Forward would fight it.
-  useEffect(() => { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; }, []);
-  // A page opens at its top; the ask page opens where it was left. (Runs after App has re-measured its question box.)
-  useLayoutEffect(() => { window.scrollTo(0, view === "ask" ? askScroll.current : 0); }, [view]);
   useEffect(() => {
-    fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((m) => setMe({ email: typeof m?.email === "string" ? m.email : undefined, admin: m?.admin === true })).catch(() => {});
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  }, []);
+  // A page opens at its top; the ask page opens where it was left. (Runs after App has re-measured its question box.)
+  useLayoutEffect(() => {
+    window.scrollTo(0, view === "ask" ? askScroll.current : 0);
+  }, [view]);
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m) => setMe({ email: typeof m?.email === "string" ? m.email : undefined, admin: m?.admin === true }))
+      .catch(() => {});
   }, []);
   // The skip link moves focus itself: its target is not a URL fragment (the hash is the router).
   const skip = (e: MouseEvent) => {
     e.preventDefault();
     document.getElementById(view === "ask" ? "question" : "content")?.focus();
   };
-  const link = (href: string, label: string, on: boolean) => <a href={href} aria-current={on ? "page" : undefined}>{label}</a>;
+  const link = (href: string, label: string, on: boolean) => (
+    <a href={href} aria-current={on ? "page" : undefined}>
+      {label}
+    </a>
+  );
   return (
     <>
-      <a className="skip-link" href="#/" onClick={skip}>{view === "ask" ? "Skip to the question box" : "Skip to the content"}</a>
+      <a className="skip-link" href="#/" onClick={skip}>
+        {view === "ask" ? "Skip to the question box" : "Skip to the content"}
+      </a>
       <header className="app-header">
         <div className="app-header-inner">
           <a className="brand" href="#/">
-            <span className="brand-mark"><PlaneIcon /></span>
+            <span className="brand-mark">
+              <PlaneIcon />
+            </span>
             <span className="brand-text">
               <span className="brand-name">Airport Investment Agent</span>
               <span className="brand-tag">US airport investment screening</span>
@@ -54,16 +69,31 @@ function Shell() {
           </nav>
           {me.email && (
             <span className="user-chip" title={me.email}>
-              <span className="user-avatar" aria-hidden="true">{me.email[0]}</span>
-              <span><span className="sr-only">Signed in as </span>{me.email}</span>
+              <span className="user-avatar" aria-hidden="true">
+                {me.email[0]}
+              </span>
+              <span>
+                <span className="sr-only">Signed in as </span>
+                {me.email}
+              </span>
             </span>
           )}
         </div>
       </header>
       {/* The ask page stays mounted, so its conversation survives a visit to the other tabs. */}
-      <div className="view" hidden={view !== "ask"}><App active={view === "ask"} /></div>
-      {view === "evals" && <div className="view" id="content" tabIndex={-1}><Evals /></div>}
-      {view === "admin" && <div className="view" id="content" tabIndex={-1}><Admin /></div>}
+      <div className="view" hidden={view !== "ask"}>
+        <App active={view === "ask"} />
+      </div>
+      {view === "evals" && (
+        <div className="view" id="content" tabIndex={-1}>
+          <Evals />
+        </div>
+      )}
+      {view === "admin" && (
+        <div className="view" id="content" tabIndex={-1}>
+          <Admin />
+        </div>
+      )}
     </>
   );
 }

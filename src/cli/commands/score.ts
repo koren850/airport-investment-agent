@@ -1,7 +1,19 @@
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";
 
-interface ScoreTableRow { iata: string; name: string; hub: string; score: number | null; range: string | null; confidence: number; verdict: string; flags: string[]; reported: string[]; boardings2025: number; addedBoardingsTo2035: number }
+interface ScoreTableRow {
+  iata: string;
+  name: string;
+  hub: string;
+  score: number | null;
+  range: string | null;
+  confidence: number;
+  verdict: string;
+  flags: string[];
+  reported: string[];
+  boardings2025: number;
+  addedBoardingsTo2035: number;
+}
 const HUBS: Record<string, string> = { L: "Large hubs", M: "Medium hubs", S: "Small hubs", N: "Non-hubs" };
 
 const WEIGHT_NAMES = ["growth", "pressure", "scale", "mix", "size"];
@@ -12,7 +24,8 @@ export function parseWeights(text?: string): Record<string, number> | undefined 
   const out: Record<string, number> = {};
   for (const pair of text.split(",")) {
     const [k = "", v = ""] = pair.split("=").map((x) => x.trim());
-    if (!WEIGHT_NAMES.includes(k)) throw new Error(`--weights: "${k || pair}" is not a weight. Use ${WEIGHT_NAMES.join(", ")} (for example growth=0.4,mix=0.1).`);
+    if (!WEIGHT_NAMES.includes(k))
+      throw new Error(`--weights: "${k || pair}" is not a weight. Use ${WEIGHT_NAMES.join(", ")} (for example growth=0.4,mix=0.1).`);
     if (k in out) throw new Error(`--weights: "${k}" is given twice.`);
     const n = Number(v);
     if (v === "" || !Number.isFinite(n) || n < 0 || n > 1) throw new Error(`--weights: ${k} must be a number from 0 to 1, not "${v}".`);
@@ -24,7 +37,14 @@ export function parseWeights(text?: string): Record<string, number> | undefined 
 /** airport score --region new-england | --state CA | --airports SNA,BOS [--min-hub S] [--sort enplanements] [--weights growth=0.4,...]: the ranking as a table, grouped by hub class. */
 export async function scoreCommand(tools: ToolDef[], data: DataStore, opts: Record<string, string | boolean | undefined>): Promise<void> {
   const tool = tools.find((t) => t.name === "score_airports")!;
-  const input = tool.schema.parse({ region: opts.region, state: opts.state, airports: (opts.airports as string | undefined)?.split(","), minHub: opts["min-hub"], sortBy: opts.sort, weights: parseWeights(opts.weights as string | undefined) });
+  const input = tool.schema.parse({
+    region: opts.region,
+    state: opts.state,
+    airports: (opts.airports as string | undefined)?.split(","),
+    minHub: opts["min-hub"],
+    sortBy: opts.sort,
+    weights: parseWeights(opts.weights as string | undefined),
+  });
   const out = (await tool.run(input, { data })) as { full: { rows: ScoreTableRow[]; minHub: string }; assumptions: string[] };
   for (const hub of Object.keys(HUBS)) {
     const rows = out.full.rows.filter((r) => r.hub === hub);

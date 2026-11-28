@@ -28,10 +28,20 @@ export const calculate = defineTool({
   schema: z.object({ a: z.number(), op: z.enum(Object.keys(OPS) as [Op, ...Op[]]), b: z.number() }).strict(),
   async run({ a, op, b }, { known }) {
     const unknown = [a, b].filter((x) => known && !known().has(Math.abs(x)));
-    if (unknown.length) throw new ToolError(`${unknown.join(" and ")} is not a number from the question or from an earlier tool result. Look it up with a tool first; never calculate with a number from memory.`);
+    if (unknown.length)
+      throw new ToolError(
+        `${unknown.join(" and ")} is not a number from the question or from an earlier tool result. Look it up with a tool first; never calculate with a number from memory.`,
+      );
     const value = OPS[op](a, b);
     if (!Number.isFinite(value)) throw new ToolError("the result is not a number (division by zero?)");
     if (Math.abs(value) > MAX_RESULT) throw new ToolError("the result is too large to be exact");
-    return { a, op, b, result: tidy(value), assumptions: ["Plain arithmetic on numbers already in the question or the tool results. Not a forecast."], sources: [] };
+    return {
+      a,
+      op,
+      b,
+      result: tidy(value),
+      assumptions: ["Plain arithmetic on numbers already in the question or the tool results. Not a forecast."],
+      sources: [],
+    };
   },
 });

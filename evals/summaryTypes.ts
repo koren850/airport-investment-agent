@@ -1,7 +1,10 @@
 // The shape of web/public/evals/summary.json, written by evals/publish.ts and read by the "How it was tested" page.
 // Types only: the page imports this file, so it must not import anything from Node.
 
-export interface Frac { ok: number; of: number }
+export interface Frac {
+  ok: number;
+  of: number;
+}
 
 export interface ModelSummary {
   model: string; // the --model value: a, b, c, a,b or mock

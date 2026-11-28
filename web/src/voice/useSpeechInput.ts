@@ -10,7 +10,9 @@ export function useSpeechInput(lang: "he-IL" | "en-US", onText: (text: string) =
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const text = useRef(onText); // the recognizer lives across renders; it always calls the newest onText
-  useEffect(() => { text.current = onText; });
+  useEffect(() => {
+    text.current = onText;
+  });
   const rec = useRef<ReturnType<typeof createRecognizer>>(null);
   rec.current ??= createRecognizer(Api, { text: (t) => text.current(t), error: setError, listening: setListening });
   const r = rec.current;

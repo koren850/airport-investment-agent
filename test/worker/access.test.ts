@@ -8,7 +8,11 @@ const b64u = (b: ArrayBuffer | string) => Buffer.from(typeof b === "string" ? b 
 
 type Keys = { privateKey: CryptoKey; jwk: JsonWebKey };
 async function makeKey(kid: string): Promise<Keys & { kid: string }> {
-  const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const pair = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
   return { kid, privateKey: pair.privateKey, jwk: { ...(await crypto.subtle.exportKey("jwk", pair.publicKey)), kid } as JsonWebKey };
 }
 async function sign(k: { privateKey: CryptoKey; kid: string }, claims: Record<string, unknown>, alg = "RS256") {
@@ -19,11 +23,21 @@ async function sign(k: { privateKey: CryptoKey; kid: string }, claims: Record<st
 }
 
 const NOW = 1_800_000_000_000;
-const good = (over: Record<string, unknown> = {}) => ({ aud: [AUD], iss: `https://${TEAM}`, email: "Reviewer@Example.com", exp: NOW / 1000 + 600, nbf: NOW / 1000 - 10, ...over });
+const good = (over: Record<string, unknown> = {}) => ({
+  aud: [AUD],
+  iss: `https://${TEAM}`,
+  email: "Reviewer@Example.com",
+  exp: NOW / 1000 + 600,
+  nbf: NOW / 1000 - 10,
+  ...over,
+});
 
 let key1: Awaited<ReturnType<typeof makeKey>>;
 let key2: Awaited<ReturnType<typeof makeKey>>;
-beforeAll(async () => { key1 = await makeKey("k1"); key2 = await makeKey("k2"); });
+beforeAll(async () => {
+  key1 = await makeKey("k1");
+  key2 = await makeKey("k2");
+});
 
 function verifier(published: () => JsonWebKey[]) {
   const fetchFn = vi.fn(async (_url: string) => Response.json({ keys: published() }));
@@ -42,7 +56,10 @@ describe("access verifier", () => {
 
   it("returns the common_name of a service token", async () => {
     const { v } = verifier(() => [key1.jwk]);
-    expect(await v.verify(await sign(key1, good({ email: undefined, common_name: "ci.access" })), cfg)).toEqual({ email: "ci.access", kind: "service" });
+    expect(await v.verify(await sign(key1, good({ email: undefined, common_name: "ci.access" })), cfg)).toEqual({
+      email: "ci.access",
+      kind: "service",
+    });
   });
 
   it("accepts aud as a plain string", async () => {
@@ -96,7 +113,10 @@ describe("access verifier", () => {
   it("concurrent requests on a cold isolate share one certs fetch", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const fetchFn = vi.fn(async (_u: string) => { await gate; return Response.json({ keys: [key1.jwk] }); });
+    const fetchFn = vi.fn(async (_u: string) => {
+      await gate;
+      return Response.json({ keys: [key1.jwk] });
+    });
     const v = makeAccessVerifier({ fetch: fetchFn, now: () => NOW });
     const tokens = await Promise.all(Array.from({ length: 5 }, () => sign(key1, good())));
     const all = Promise.all(tokens.map((t) => v.verify(t, cfg)));
@@ -146,7 +166,10 @@ describe("access verifier", () => {
   it("a fetch that throws at once (not a rejected promise) does not wedge the verifier", async () => {
     let broken = true;
     let t = NOW;
-    const fetchFn = (_u: string): Promise<Response> => { if (broken) throw new Error("sync boom"); return Promise.resolve(Response.json({ keys: [key1.jwk] })); };
+    const fetchFn = (_u: string): Promise<Response> => {
+      if (broken) throw new Error("sync boom");
+      return Promise.resolve(Response.json({ keys: [key1.jwk] }));
+    };
     const v = makeAccessVerifier({ fetch: fetchFn, now: () => t });
     const tok = await sign(key1, good());
     expect(await v.verify(tok, cfg)).toBeNull();
@@ -168,12 +191,17 @@ describe("access verifier", () => {
 });
 
 describe("identify and the worker", () => {
-  const env = (over: Record<string, string> = {}) => ({
-    DEMO_ENABLED: "true", COMMIT: "t", ADMIN_EMAIL: "admin@example.com", ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD,
-    CHAT_LIMITER: { limit: async () => ({ success: true }) },
-    DB: { prepare: () => ({ first: async () => ({ dataThrough: "2025-12" }) }) },
-    ...over,
-  }) as unknown as Env;
+  const env = (over: Record<string, string> = {}) =>
+    ({
+      DEMO_ENABLED: "true",
+      COMMIT: "t",
+      ADMIN_EMAIL: "admin@example.com",
+      ACCESS_TEAM_DOMAIN: TEAM,
+      ACCESS_AUD: AUD,
+      CHAT_LIMITER: { limit: async () => ({ success: true }) },
+      DB: { prepare: () => ({ first: async () => ({ dataThrough: "2025-12" }) }) },
+      ...over,
+    }) as unknown as Env;
 
   it("fails closed: an empty ACCESS_AUD or team domain is no identity at all", async () => {
     expect(await identify(new Request("https://x/api/ask"), env({ ACCESS_AUD: "" }))).toBeNull();
@@ -196,7 +224,13 @@ describe("identify and the worker", () => {
   });
 
   it("every /api route except /api/health is 403 JSON without an identity", async () => {
-    for (const [method, path] of [["POST", "/api/ask"], ["GET", "/api/ask"], ["GET", "/api/me"], ["GET", "/api/admin/audit"], ["GET", "/api/nothing"]] as const) {
+    for (const [method, path] of [
+      ["POST", "/api/ask"],
+      ["GET", "/api/ask"],
+      ["GET", "/api/me"],
+      ["GET", "/api/admin/audit"],
+      ["GET", "/api/nothing"],
+    ] as const) {
       const res = await worker.fetch(new Request(`https://x${path}`, { method }), env(), ctx);
       expect(res.status, path).toBe(403);
       expect(res.headers.get("content-type")).toContain("application/json");

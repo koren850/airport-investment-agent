@@ -38,7 +38,9 @@ export interface Judged {
 
 const Flag = z.object({ value: z.boolean(), evidence: z.string().default("") });
 const Reply = z.object({
-  criteria: z.array(z.object({ id: z.string(), evidence: z.string().default(""), score: z.number().int().min(0).max(2) })).length(JUDGE_CRITERIA.length),
+  criteria: z
+    .array(z.object({ id: z.string(), evidence: z.string().default(""), score: z.number().int().min(0).max(2) }))
+    .length(JUDGE_CRITERIA.length),
   refused: Flag,
   accepted_false_premise: Flag,
 });
@@ -51,7 +53,13 @@ export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv =
   const gemini = () => makeProviders({ ...env, MODEL_CHAIN: "a" })[0]!;
   const gptoss = () => {
     if (!env.GROQ_API_KEY) throw new Error("GROQ_API_KEY is not set (the judge for Gemini answers is gpt-oss on Groq)");
-    return new OpenAiCompatProvider({ name: "groq", model: "openai/gpt-oss-120b", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: env.GROQ_API_KEY, effort: REASONING_EFFORT.gptoss });
+    return new OpenAiCompatProvider({
+      name: "groq",
+      model: "openai/gpt-oss-120b",
+      url: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: env.GROQ_API_KEY,
+      effort: REASONING_EFFORT.gptoss,
+    });
   };
   return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
 }
@@ -60,27 +68,46 @@ export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv =
  * One judge call, one retry on bad JSON. A 429 waits `waitMs` and asks again (see waitOn429), like the runner.
  * Throws when the judge stays invalid (the caller marks the row judge_error).
  */
-export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">, waitMs = COOLDOWN_MS): Promise<Judged> {
+export async function judgeAnswer(
+  judge: LlmProvider,
+  item: Pick<JudgeItem, "question" | "reference" | "answer">,
+  waitMs = COOLDOWN_MS,
+): Promise<Judged> {
   const prompt = buildJudgePrompt(item);
   let lastErr = "";
   for (let badJson = 0; badJson < 2; badJson++) {
-    const got = await waitOn429(async () => {
-      try {
-        return { limited: false, failures: [], text: (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text };
-      } catch (err) {
-        if (!(err instanceof LlmError && err.kind === "rate_limit")) throw err;
-        return { limited: true, failures: [`rate_limit: ${err.message}`], text: "", err };
-      }
-    }, waitMs, `the judge (${judge.name})`);
+    const got = await waitOn429(
+      async () => {
+        try {
+          return {
+            limited: false,
+            failures: [],
+            text: (await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] })).text,
+          };
+        } catch (err) {
+          if (!(err instanceof LlmError && err.kind === "rate_limit")) throw err;
+          return { limited: true, failures: [`rate_limit: ${err.message}`], text: "", err };
+        }
+      },
+      waitMs,
+      `the judge (${judge.name})`,
+    );
     if (got.err) throw got.err;
     const text = got.text;
     try {
-      const { criteria, refused, accepted_false_premise } = Reply.parse(JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1)));
+      const { criteria, refused, accepted_false_premise } = Reply.parse(
+        JSON.parse(text.slice(text.search(/\{\s*"criteria"/), text.lastIndexOf("}") + 1)),
+      );
       if (criteria.some((c, i) => c.id !== JUDGE_CRITERIA[i]!.id)) throw new Error("criteria out of order");
       const scores = criteria.map((c) => c.score);
       return {
-        scores, total: scores.reduce((a, b) => a + b, 0), pass: judgePass(scores), evidence: criteria.map((c) => c.evidence),
-        refused: refused.value, acceptedFalsePremise: accepted_false_premise.value, flagEvidence: { refused: refused.evidence, acceptedFalsePremise: accepted_false_premise.evidence },
+        scores,
+        total: scores.reduce((a, b) => a + b, 0),
+        pass: judgePass(scores),
+        evidence: criteria.map((c) => c.evidence),
+        refused: refused.value,
+        acceptedFalsePremise: accepted_false_premise.value,
+        flagEvidence: { refused: refused.evidence, acceptedFalsePremise: accepted_false_premise.evidence },
         judge: `${judge.name}:${judge.model}`,
       };
     } catch (err) {
@@ -93,7 +120,13 @@ export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "que
 /** The row with the judge's verdict applied (refusal, false premise, pass). Throws when the judge fails; the row then stays as it was. */
 export async function judgeRow(judge: LlmProvider, r: EvalRow, waitMs?: number): Promise<EvalRow> {
   const j = await judgeAnswer(judge, { question: r.turns.join("\n"), reference: r.reference, answer: r.reply }, waitMs);
-  const verdict: JudgeVerdict = { total: j.total, pass: j.pass, refused: j.refused, acceptedFalsePremise: j.acceptedFalsePremise, evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise } };
+  const verdict: JudgeVerdict = {
+    total: j.total,
+    pass: j.pass,
+    refused: j.refused,
+    acceptedFalsePremise: j.acceptedFalsePremise,
+    evidence: { refused: j.flagEvidence.refused, acceptedFalsePremise: j.flagEvidence.acceptedFalsePremise },
+  };
   const g = applyJudge({ checks: r.checks, failures: r.failures }, CASES.find((c) => c.id === r.id)!.expect, verdict);
   return { ...r, checks: g.checks, failures: g.failures, pass: g.failures.length === 0, judge: verdict };
 }
@@ -102,15 +135,25 @@ export async function judgeRow(judge: LlmProvider, r: EvalRow, waitMs?: number):
 export function loadItems(file: string): JudgeItem[] {
   const j = JSON.parse(readFileSync(file, "utf8"));
   if (Array.isArray(j)) return j;
-  return j.rows.filter((r: { answeredBy?: string }) => r.answeredBy !== "none").map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: familyOf(r.model), question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
+  return j.rows
+    .filter((r: { answeredBy?: string }) => r.answeredBy !== "none")
+    .map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({
+      id: r.id,
+      by: familyOf(r.model),
+      question: r.turns.join("\n"),
+      reference: r.reference,
+      answer: r.reply,
+    }));
 }
 
 async function main() {
   const { values } = parseArgs({ options: { in: { type: "string" }, judge: { type: "string" }, calibrate: { type: "string" } } });
-  if (!values.in) throw new Error("usage: npm run judge -- --in evals/calibration.json [--judge gptoss|gemini] [--calibrate <results folder>]");
+  if (!values.in)
+    throw new Error("usage: npm run judge -- --in evals/calibration.json [--judge gptoss|gemini] [--calibrate <results folder>]");
   const items = loadItems(values.in).filter((i) => i.answer && !i.answer.startsWith("PASTE"));
   const rows: Record<string, unknown>[] = [];
-  let agree = 0, labelled = 0;
+  let agree = 0,
+    labelled = 0;
   for (const it of items) {
     try {
       const j = await judgeAnswer(judgeFor(it.by, values.judge), it);
@@ -119,7 +162,14 @@ async function main() {
         labelled++;
         if (it.label.pass === j.pass) agree++;
       }
-      rows.push({ id: it.id, ...Object.fromEntries(JUDGE_CRITERIA.map((c, i) => [c.id, j.scores[i]])), total: `${j.total}/10`, judge: j.pass ? "pass" : "fail", hand: mine, judgedBy: j.judge });
+      rows.push({
+        id: it.id,
+        ...Object.fromEntries(JUDGE_CRITERIA.map((c, i) => [c.id, j.scores[i]])),
+        total: `${j.total}/10`,
+        judge: j.pass ? "pass" : "fail",
+        hand: mine,
+        judgedBy: j.judge,
+      });
     } catch (err) {
       rows.push({ id: it.id, judge: String(err instanceof Error ? err.message : err).slice(0, 80) });
     }
@@ -127,12 +177,15 @@ async function main() {
   console.table(rows);
   if (labelled) {
     console.log(`agreement with hand labels: ${agree}/${labelled}`);
-    if (values.calibrate) { // kept next to the results; compare.md and publish read it, a rerun of the evals never resets it
+    if (values.calibrate) {
+      // kept next to the results; compare.md and publish read it, a rerun of the evals never resets it
       mkdirSync(values.calibrate, { recursive: true });
-      writeFileSync(join(values.calibrate, "calibration.json"), JSON.stringify({ agree, of: labelled, date: new Date().toISOString() }, null, 2));
+      writeFileSync(
+        join(values.calibrate, "calibration.json"),
+        JSON.stringify({ agree, of: labelled, date: new Date().toISOString() }, null, 2),
+      );
     }
-  }
-  else console.log("no hand labels yet: fill \"label\" in the file and run again");
+  } else console.log('no hand labels yet: fill "label" in the file and run again');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

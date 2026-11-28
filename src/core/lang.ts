@@ -16,15 +16,18 @@ export function detectLang(text: string): Lang {
 const REPLIES = {
   en: {
     dataMode: "I could not produce a verified explanation; here is the data.",
-    outOfScope: "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
+    outOfScope:
+      "I answer questions about US airports and airport investment, and I do not give contact details. Try asking about the growth, congestion or delays of one airport.",
     error: "Something went wrong on my side. Please try again in a minute.",
     noModel: "No model is available right now. Please try again in a minute.",
-    unverified: "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
+    unverified:
+      "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
     stepLimit: "I could not finish this analysis within the step limit. Please narrow the question (fewer airports or one metric).",
   },
   he: {
     dataMode: "לא הצלחתי להפיק הסבר מאומת. הנה הנתונים עצמם.",
-    outOfScope: "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
+    outOfScope:
+      "אני עונה על שאלות על שדות תעופה בארה״ב והשקעות בהם, ולא מוסר פרטי קשר. אפשר לשאול למשל על צמיחה, עומס או עיכובים בשדה תעופה אחד.",
     error: "משהו השתבש אצלי. נסו שוב בעוד דקה.",
     noModel: "אין כרגע מודל זמין. נסו שוב בעוד דקה.",
     unverified: "לא הצלחתי לאמת את המספרים בתשובה שלי, ולכן אני לא מציג אותה. נסו לשאול על שדות תעופה מסוימים כדי שאוכל לשלוף את הנתונים.",
@@ -37,7 +40,10 @@ export const fixedReply = (kind: keyof (typeof REPLIES)["en"], lang: Lang): stri
 /** The first paragraph as plain text, at most `max` characters, cut at a sentence end when possible. For reading aloud or a one-line preview. */
 export function spokenSummary(answer: string, max = 280): string {
   const first = answer.trim().split(/\n\s*\n/)[0] ?? "";
-  const plain = first.replace(/[*_`#|>]/g, "").replace(/\s+/g, " ").trim();
+  const plain = first
+    .replace(/[*_`#|>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   if (plain.length <= max) return plain;
   const cut = plain.slice(0, max);
   const sentenceEnd = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));

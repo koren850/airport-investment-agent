@@ -35,16 +35,23 @@ async function exists(u: string) {
 const months: [number, number][] = [];
 {
   const d = new Date();
-  let y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+  let y = d.getUTCFullYear(),
+    m = d.getUTCMonth() + 1;
   let found = false;
   for (let i = 0; i < 8 && !found; i++) {
     if (await exists(url(y, m))) found = true;
-    else if (--m === 0) { m = 12; y--; }
+    else if (--m === 0) {
+      m = 12;
+      y--;
+    }
   }
   if (!found) throw new Error("no OTP month found in the last 8 months");
   for (let i = 0; i < N; i++) {
     months.push([y, m]);
-    if (--m === 0) { m = 12; y--; }
+    if (--m === 0) {
+      m = 12;
+      y--;
+    }
   }
   log(`OTP months: ${months.map(([a, b]) => `${a}-${b}`).join(", ")}`);
 }
@@ -63,29 +70,46 @@ async function ingest(y: number, m: number) {
     if (!a) aggs.set(key, (a = new Array(13).fill(0)));
     return a;
   };
-  let header: string[] | undefined, rows = 0;
+  let header: string[] | undefined,
+    rows = 0;
   for await (const line of zipCsvLines(zip)) {
     const c = splitCsv(line);
-    if (!header) { header = c.map((h) => h.trim()); continue; }
+    if (!header) {
+      header = c.map((h) => h.trim());
+      continue;
+    }
     const ix = (k: string) => header!.indexOf(k);
     const g = (k: string) => c[ix(k)] ?? "";
     rows++;
-    const cancelled = num(g("Cancelled")) === 1, diverted = num(g("Diverted")) === 1;
+    const cancelled = num(g("Cancelled")) === 1,
+      diverted = num(g("Diverted")) === 1;
     for (const dir of ["dep", "arr"] as const) {
       const ap = dir === "dep" ? g("Origin") : g("Dest");
       const a = bump(`${ap}|${dir}`);
       a[0]!++;
-      if (cancelled) { a[1]!++; continue; }
+      if (cancelled) {
+        a[1]!++;
+        continue;
+      }
       if (diverted) a[2]!++;
       const del = dir === "dep" ? g("DepDelay") : g("ArrDelay");
       const d15 = dir === "dep" ? g("DepDel15") : g("ArrDel15");
       if (d15 !== "") a[3]! += num(d15);
-      if (del !== "") { a[4]! += num(del); a[5]!++; }
+      if (del !== "") {
+        a[4]! += num(del);
+        a[5]!++;
+      }
       const taxi = dir === "dep" ? g("TaxiOut") : g("TaxiIn");
-      if (taxi !== "") { a[6]! += num(taxi); a[7]!++; }
+      if (taxi !== "") {
+        a[6]! += num(taxi);
+        a[7]!++;
+      }
       if (dir === "arr") {
-        a[8]! += num(g("CarrierDelay")); a[9]! += num(g("WeatherDelay")); a[10]! += num(g("NASDelay"));
-        a[11]! += num(g("SecurityDelay")); a[12]! += num(g("LateAircraftDelay"));
+        a[8]! += num(g("CarrierDelay"));
+        a[9]! += num(g("WeatherDelay"));
+        a[10]! += num(g("NASDelay"));
+        a[11]! += num(g("SecurityDelay"));
+        a[12]! += num(g("LateAircraftDelay"));
       }
     }
   }
@@ -96,8 +120,14 @@ async function ingest(y: number, m: number) {
       const [ap, dir] = k.split("|");
       ins.run(ap!, y, m, dir!, ...a.map((v) => Math.round(v * 10) / 10));
     }
-    recordSource(db, { source, url: url(y, m), dataThrough: `${y}-${String(m).padStart(2, "0")}`, rows, sha256: sha,
-      note: "BTS On-Time Reporting Carrier; aggregated by Origin (dep) and Dest (arr)" });
+    recordSource(db, {
+      source,
+      url: url(y, m),
+      dataThrough: `${y}-${String(m).padStart(2, "0")}`,
+      rows,
+      sha256: sha,
+      note: "BTS On-Time Reporting Carrier; aggregated by Origin (dep) and Dest (arr)",
+    });
   });
   rmSync(zip);
   log(`${source}: ${rows} flights -> ${aggs.size} airport rows`);

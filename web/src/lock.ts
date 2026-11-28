@@ -3,7 +3,13 @@ export function createLock() {
   let held = false;
   return {
     /** True for the first caller; false while the lock is held. */
-    acquire(): boolean { if (held) return false; held = true; return true; },
-    release() { held = false; },
+    acquire(): boolean {
+      if (held) return false;
+      held = true;
+      return true;
+    },
+    release() {
+      held = false;
+    },
   };
 }

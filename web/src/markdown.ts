@@ -30,7 +30,9 @@ export function safeHref(raw: string): string | null {
   try {
     const u = new URL(raw);
     return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.href : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Where `needle` first appears in the next `max` characters from `from`, or -1. */
@@ -53,24 +55,44 @@ function trimUrl(raw: string): string {
 export function parseInline(s: string, depth = 0, links = true): Inline[] {
   const out: Inline[] = [];
   let text = "";
-  const flush = () => { if (text) { out.push({ t: "text", v: text }); text = ""; } };
+  const flush = () => {
+    if (text) {
+      out.push({ t: "text", v: text });
+      text = "";
+    }
+  };
   let i = 0;
   while (i < s.length) {
     const ch = s[i]!;
     if (ch === "`") {
       const end = find(s, "`", i + 1);
-      if (end > i + 1 && !s.slice(i + 1, end).includes("\n")) { flush(); out.push({ t: "code", v: s.slice(i + 1, end) }); i = end + 1; continue; }
+      if (end > i + 1 && !s.slice(i + 1, end).includes("\n")) {
+        flush();
+        out.push({ t: "code", v: s.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
     } else if (ch === "*" && s[i + 1] === "*" && depth < 3) {
       const end = find(s, "**", i + 2);
       const inner = end === -1 ? "" : s.slice(i + 2, end);
-      if (inner && inner.trim() === inner && !inner.includes("\n\n")) { flush(); out.push({ t: "bold", c: parseInline(inner, depth + 1, links) }); i = end + 2; continue; }
+      if (inner && inner.trim() === inner && !inner.includes("\n\n")) {
+        flush();
+        out.push({ t: "bold", c: parseInline(inner, depth + 1, links) });
+        i = end + 2;
+        continue;
+      }
     } else if (ch === "[" && links) {
       const mid = find(s, "](", i + 1);
       const end = mid === -1 ? -1 : find(s, ")", mid + 2, MAX_URL);
       if (end !== -1) {
         const label = s.slice(i + 1, mid);
         const href = safeHref(s.slice(mid + 2, end).trim());
-        if (href && label.trim() && !label.includes("[") && !label.includes("\n")) { flush(); out.push({ t: "link", href, c: parseInline(label, depth, false), bare: false }); i = end + 1; continue; }
+        if (href && label.trim() && !label.includes("[") && !label.includes("\n")) {
+          flush();
+          out.push({ t: "link", href, c: parseInline(label, depth, false), bare: false });
+          i = end + 1;
+          continue;
+        }
       }
     } else if (ch === "h" && links && s.startsWith("https://", i) && (i === 0 || !/[\w/]/.test(s[i - 1]!))) {
       BARE_URL.lastIndex = i;
@@ -85,7 +107,12 @@ export function parseInline(s: string, depth = 0, links = true): Inline[] {
       }
       const raw = m ? trimUrl(m[0]) : "";
       const href = raw ? safeHref(raw) : null;
-      if (raw && href) { flush(); out.push({ t: "link", href, c: [{ t: "text", v: raw }], bare: true }); i += raw.length; continue; }
+      if (raw && href) {
+        flush();
+        out.push({ t: "link", href, c: [{ t: "text", v: raw }], bare: true });
+        i += raw.length;
+        continue;
+      }
     }
     text += ch;
     i++;
@@ -104,14 +131,22 @@ export function parseMarkdown(src: string): Block[] {
   const blocks: Block[] = [];
   let para: string[] = [];
   let list: { ordered: boolean; start: number; items: string[] } | null = null;
-  const flushPara = () => { if (para.length) { blocks.push({ t: "p", c: parseInline(para.join("\n")) }); para = []; } };
+  const flushPara = () => {
+    if (para.length) {
+      blocks.push({ t: "p", c: parseInline(para.join("\n")) });
+      para = [];
+    }
+  };
   const flushList = () => {
     if (!list) return;
     const items = list.items.map((x) => parseInline(x));
     blocks.push(list.ordered ? { t: "ol", start: list.start, items } : { t: "ul", items });
     list = null;
   };
-  const flush = () => { flushPara(); flushList(); };
+  const flush = () => {
+    flushPara();
+    flushList();
+  };
 
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n]!;
@@ -123,10 +158,21 @@ export function parseMarkdown(src: string): Block[] {
       blocks.push({ t: "pre", v: body.join("\n") });
       continue;
     }
-    if (!trimmed) { flush(); continue; }
-    if (RULE.test(trimmed)) { flush(); blocks.push({ t: "hr" }); continue; }
+    if (!trimmed) {
+      flush();
+      continue;
+    }
+    if (RULE.test(trimmed)) {
+      flush();
+      blocks.push({ t: "hr" });
+      continue;
+    }
     const head = HEADING.exec(line);
-    if (head) { flush(); blocks.push({ t: "h", level: head[1]!.length, c: parseInline(head[2]!.replace(/[ \t]+#+[ \t]*$/, "").trim()) }); continue; }
+    if (head) {
+      flush();
+      blocks.push({ t: "h", level: head[1]!.length, c: parseInline(head[2]!.replace(/[ \t]+#+[ \t]*$/, "").trim()) });
+      continue;
+    }
     const bullet = BULLET.exec(line);
     const numbered = bullet ? null : NUMBERED.exec(line);
     if (bullet || numbered) {
@@ -138,7 +184,10 @@ export function parseMarkdown(src: string): Block[] {
       continue;
     }
     // An indented line under a list item belongs to that item.
-    if (list && /^(?: {2,}|\t)/.test(line)) { list.items[list.items.length - 1] += "\n" + trimmed; continue; }
+    if (list && /^(?: {2,}|\t)/.test(line)) {
+      list.items[list.items.length - 1] += "\n" + trimmed;
+      continue;
+    }
     flushList();
     para.push(line.trimEnd());
   }
@@ -149,10 +198,18 @@ export function parseMarkdown(src: string): Block[] {
 function inlineNodes(nodes: Inline[]): ReactNode[] {
   return nodes.map((x, i) => {
     switch (x.t) {
-      case "text": return x.v;
-      case "bold": return h("strong", { key: i }, inlineNodes(x.c));
-      case "code": return h("code", { key: i, dir: "ltr" }, x.v);
-      case "link": return h("a", { key: i, href: x.href, target: "_blank", rel: "noopener noreferrer", dir: x.bare ? "ltr" : undefined }, inlineNodes(x.c));
+      case "text":
+        return x.v;
+      case "bold":
+        return h("strong", { key: i }, inlineNodes(x.c));
+      case "code":
+        return h("code", { key: i, dir: "ltr" }, x.v);
+      case "link":
+        return h(
+          "a",
+          { key: i, href: x.href, target: "_blank", rel: "noopener noreferrer", dir: x.bare ? "ltr" : undefined },
+          inlineNodes(x.c),
+        );
     }
   });
 }
@@ -169,12 +226,26 @@ export const blockDir = (text: string, lang: "he" | "en"): Dir => (lang === "he"
 export function Markdown({ text, lang = "en" }: { text: string; lang?: "he" | "en" }): ReactNode {
   return parseMarkdown(text).map((b, i) => {
     switch (b.t) {
-      case "p": return h("p", { key: i, dir: blockDir(plain(b.c), lang) }, inlineNodes(b.c));
-      case "h": return h(HEADING_TAG[b.level - 1] ?? "h5", { key: i, dir: blockDir(plain(b.c), lang) }, inlineNodes(b.c));
-      case "ul": return h("ul", { key: i, dir: blockDir(b.items.map(plain).join(" "), lang) }, b.items.map((it, j) => h("li", { key: j }, inlineNodes(it))));
-      case "ol": return h("ol", { key: i, start: b.start, dir: blockDir(b.items.map(plain).join(" "), lang) }, b.items.map((it, j) => h("li", { key: j }, inlineNodes(it))));
-      case "pre": return h("pre", { key: i, dir: "ltr" }, h("code", null, b.v));
-      case "hr": return h("hr", { key: i });
+      case "p":
+        return h("p", { key: i, dir: blockDir(plain(b.c), lang) }, inlineNodes(b.c));
+      case "h":
+        return h(HEADING_TAG[b.level - 1] ?? "h5", { key: i, dir: blockDir(plain(b.c), lang) }, inlineNodes(b.c));
+      case "ul":
+        return h(
+          "ul",
+          { key: i, dir: blockDir(b.items.map(plain).join(" "), lang) },
+          b.items.map((it, j) => h("li", { key: j }, inlineNodes(it))),
+        );
+      case "ol":
+        return h(
+          "ol",
+          { key: i, start: b.start, dir: blockDir(b.items.map(plain).join(" "), lang) },
+          b.items.map((it, j) => h("li", { key: j }, inlineNodes(it))),
+        );
+      case "pre":
+        return h("pre", { key: i, dir: "ltr" }, h("code", null, b.v));
+      case "hr":
+        return h("hr", { key: i });
     }
   });
 }

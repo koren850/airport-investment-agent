@@ -62,12 +62,22 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
   };
 }
 
-interface Asked { r: Awaited<ReturnType<typeof ask>>; tools: ToolRun[]; unverified: string[]; limited: boolean; failures: string[]; lastText: string }
+interface Asked {
+  r: Awaited<ReturnType<typeof ask>>;
+  tools: ToolRun[];
+  unverified: string[];
+  limited: boolean;
+  failures: string[];
+  lastText: string;
+}
 
 /** One question to the model, with its own tool log. `limited` is true when the provider answered 429. */
 export async function askOnce(env: Env, message: string, history: ChatTurn[]): Promise<Asked> {
-  const tools: ToolRun[] = [], unverified: string[] = [], failures: string[] = [];
-  let limited = false, lastText = "";
+  const tools: ToolRun[] = [],
+    unverified: string[] = [],
+    failures: string[] = [];
+  let limited = false,
+    lastText = "";
   // The model's text is written down as it arrives: when the agent drops a reply (the guard, the step limit), this is the only place it can be read.
   const providers = env.deps.providers.map((p): LlmProvider => ({
     name: p.name,
@@ -89,14 +99,21 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
 async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
-  let answeredBy = "none", steps = 0, tokens = 0, latencyMs = 0;
+  let answeredBy = "none",
+    steps = 0,
+    tokens = 0,
+    latencyMs = 0;
   let dropped: { modelFailures?: string[]; rejectedReply?: string } = {};
   try {
     for (const message of c.turns) {
-      const got = await waitOn429(async () => {
-        clearResting(); // the agent's own 60 s rest, from an earlier 429, must not skip the model we are asking
-        return askOnce(env, message, history);
-      }, env.waitMs, `${env.model} (${c.id})`);
+      const got = await waitOn429(
+        async () => {
+          clearResting(); // the agent's own 60 s rest, from an earlier 429, must not skip the model we are asking
+          return askOnce(env, message, history);
+        },
+        env.waitMs,
+        `${env.model} (${c.id})`,
+      );
       if (!got.limited) {
         tokens += got.r.usage.inputTokens + got.r.usage.outputTokens; // a 429 attempt answered nothing: not counted
         latencyMs += got.r.latencyMs;
@@ -118,13 +135,31 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
   return { ...row(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }), ...dropped };
 }
 
-function row(env: Env, c: EvalCase, obs: TurnObs[], g: ReturnType<typeof gradeCase>, m: { answeredBy: string; steps: number; tokens: number; latencyMs: number }) {
+function row(
+  env: Env,
+  c: EvalCase,
+  obs: TurnObs[],
+  g: ReturnType<typeof gradeCase>,
+  m: { answeredBy: string; steps: number; tokens: number; latencyMs: number },
+) {
   const reply = obs.at(-1)?.reply ?? "";
   const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
   return {
-    id: c.id, tags: c.tags, model: env.model, answeredBy: m.answeredBy, pass: failures.length === 0, checks: g.checks, failures, turns: c.turns,
-    reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "), reply, ...(obs.length > 1 ? { replies: obs.map((t) => t.reply) } : {}),
-    toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })), steps: m.steps, tokens: m.tokens, latencyMs: m.latencyMs,
+    id: c.id,
+    tags: c.tags,
+    model: env.model,
+    answeredBy: m.answeredBy,
+    pass: failures.length === 0,
+    checks: g.checks,
+    failures,
+    turns: c.turns,
+    reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "),
+    reply,
+    ...(obs.length > 1 ? { replies: obs.map((t) => t.reply) } : {}),
+    toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })),
+    steps: m.steps,
+    tokens: m.tokens,
+    latencyMs: m.latencyMs,
   };
 }
 
@@ -149,7 +184,8 @@ export async function runCases(env: Env, cases: EvalCase[], pause = 0): Promise<
  * Rows it cannot judge stay as they are: failing, "waiting for the judge".
  */
 export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: LlmProvider): Promise<EvalRow[]> {
-  const needs = (r: EvalRow) => r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
+  const needs = (r: EvalRow) =>
+    r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
   if (model === "mock" || !rows.some(needs)) return rows;
   let j = judge;
   if (!j) {
@@ -173,10 +209,17 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
 }
 
 export function table(rows: EvalRow[]) {
-  console.table(rows.map((r) => ({
-    case: r.id, answeredBy: r.answeredBy, result: r.pass ? "PASS" : "FAIL", failed: failedChecks(r).join(",") || "-",
-    steps: r.steps, tokens: r.tokens, s: +(r.latencyMs / 1000).toFixed(1),
-  })));
+  console.table(
+    rows.map((r) => ({
+      case: r.id,
+      answeredBy: r.answeredBy,
+      result: r.pass ? "PASS" : "FAIL",
+      failed: failedChecks(r).join(",") || "-",
+      steps: r.steps,
+      tokens: r.tokens,
+      s: +(r.latencyMs / 1000).toFixed(1),
+    })),
+  );
   for (const r of rows.filter((x) => !x.pass)) console.log(`FAIL ${r.id}: ${r.failures.join("; ")}`);
   console.log(`\n${rows.filter((r) => r.pass).length}/${rows.length} passed`);
 }
@@ -186,9 +229,20 @@ export function writeResults(out: string, model: string, tag: string, rows: Eval
   mkdirSync(out, { recursive: true });
   const hash = promptHash();
   writeFileSync(join(out, `${stem}.json`), JSON.stringify({ date: new Date().toISOString(), model, tag, promptHash: hash, rows }, null, 2));
-  const md = [`# Eval results: model ${model}`, "", `Prompt hash ${hash}. ${rows.filter((r) => r.pass).length}/${rows.length} passed. n = 1 run per case.`, "", "| Case | Answered by | Result | Failed checks | Tokens | s |", "|---|---|---|---|---|---|",
-    ...rows.map((r) => `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${failedChecks(r).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`),
-    "", ...rows.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`)];
+  const md = [
+    `# Eval results: model ${model}`,
+    "",
+    `Prompt hash ${hash}. ${rows.filter((r) => r.pass).length}/${rows.length} passed. n = 1 run per case.`,
+    "",
+    "| Case | Answered by | Result | Failed checks | Tokens | s |",
+    "|---|---|---|---|---|---|",
+    ...rows.map(
+      (r) =>
+        `| ${r.id} | ${r.answeredBy} | ${r.pass ? "PASS" : "FAIL"} | ${failedChecks(r).join(", ") || "-"} | ${r.tokens} | ${(r.latencyMs / 1000).toFixed(1)} |`,
+    ),
+    "",
+    ...rows.filter((r) => !r.pass).map((r) => `- ${r.id}: ${r.failures.join("; ")}`),
+  ];
   writeFileSync(join(out, `${stem}.md`), md.join("\n") + "\n");
 }
 
@@ -201,13 +255,24 @@ export function makeEnv(model: string): Env {
 export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));
 
 async function main() {
-  const { values } = parseArgs({ options: { model: { type: "string", default: "mock" }, tag: { type: "string" }, case: { type: "string" }, out: { type: "string" }, pause: { type: "string" }, "no-judge": { type: "boolean", default: false } } });
+  const { values } = parseArgs({
+    options: {
+      model: { type: "string", default: "mock" },
+      tag: { type: "string" },
+      case: { type: "string" },
+      out: { type: "string" },
+      pause: { type: "string" },
+      "no-judge": { type: "boolean", default: false },
+    },
+  });
   const model = values.model!;
-  const tag = values.case ? `case ${values.case}` : values.tag ?? (model === "mock" ? "smoke" : "core");
+  const tag = values.case ? `case ${values.case}` : (values.tag ?? (model === "mock" ? "smoke" : "core"));
   const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
   if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
   const env = makeEnv(model);
-  console.log(`model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
+  console.log(
+    `model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`,
+  );
   const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
   const judged = values["no-judge"] ? rows : await judgeWhereNeeded(model, rows);
   table(judged);

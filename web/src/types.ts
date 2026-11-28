@@ -25,11 +25,31 @@ export interface RankedRow {
   subs?: Partial<Record<"growth" | "pressure" | "scale" | "mix", number>>;
   metrics?: AirportMetrics;
 }
-interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
-interface Attempt { model: string; ms: number; tokens: number; outcome: string }
+interface Source {
+  source: string;
+  url?: string;
+  dataThrough?: string;
+  caveat?: string;
+}
+interface Attempt {
+  model: string;
+  ms: number;
+  tokens: number;
+  outcome: string;
+}
 /** The full result of score_airports: what the page draws and re-computes from. */
-export interface ScoreFull { rows?: RankedRow[]; weights?: Weights; sortBy?: Sort; minHub?: string; filter?: { region?: string; state?: string; airports?: string[] } }
-interface ToolResult { name: string; input: unknown; result: { full?: ScoreFull } }
+export interface ScoreFull {
+  rows?: RankedRow[];
+  weights?: Weights;
+  sortBy?: Sort;
+  minHub?: string;
+  filter?: { region?: string; state?: string; airports?: string[] };
+}
+interface ToolResult {
+  name: string;
+  input: unknown;
+  result: { full?: ScoreFull };
+}
 
 export interface Answer {
   reply: string;

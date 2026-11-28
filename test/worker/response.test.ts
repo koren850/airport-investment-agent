@@ -19,7 +19,13 @@ const model: LlmProvider = {
       seenByModel = String(last.content);
       return { message: { role: "assistant", content: "done" }, text: "done", finish: "stop", toolCalls: [], usage: zero };
     }
-    return { message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: "1", name: "score_airports", input: { region: "new-england" } }], usage: zero };
+    return {
+      message: { role: "assistant", content: null },
+      text: "",
+      finish: "tool_calls",
+      toolCalls: [{ id: "1", name: "score_airports", input: { region: "new-england" } }],
+      usage: zero,
+    };
   },
 };
 
@@ -49,17 +55,35 @@ describe("buildResponse", () => {
 describe("buildSafeResponse", () => {
   it("when ask() throws: the fixed error line in the user's language, with the attempts so far", async () => {
     const events: AgentEvent[] = [{ type: "attempt", provider: "A", model: "A", outcome: "server", ms: 5, tokens: 0 }];
-    const he = await buildSafeResponse("שלום", events, async () => { throw new Error("bug"); });
+    const he = await buildSafeResponse("שלום", events, async () => {
+      throw new Error("bug");
+    });
     expect(he.reply).toContain("משהו השתבש");
     expect(he.lang).toBe("he");
     expect(he.attempts).toMatchObject([{ model: "A:A", outcome: "server" }]);
-    expect((await buildSafeResponse("hello", [], async () => { throw new Error("bug"); })).reply).toContain("Something went wrong");
+    expect(
+      (
+        await buildSafeResponse("hello", [], async () => {
+          throw new Error("bug");
+        })
+      ).reply,
+    ).toContain("Something went wrong");
   });
 });
 
 describe("attempts sent to the client", () => {
   it("carry model, outcome, ms and tokens only: the provider's error detail stays on the server", () => {
-    const r = { reply: "x", provider: "groq", toolResults: [], toolCalls: [], steps: 1, usage: zero, finish: "stop", latencyMs: 5, attempts: ["gemini", "groq"] } as unknown as Parameters<typeof buildResponse>[1];
+    const r = {
+      reply: "x",
+      provider: "groq",
+      toolResults: [],
+      toolCalls: [],
+      steps: 1,
+      usage: zero,
+      finish: "stop",
+      latencyMs: 5,
+      attempts: ["gemini", "groq"],
+    } as unknown as Parameters<typeof buildResponse>[1];
     const events: AgentEvent[] = [
       { type: "attempt", provider: "gemini", model: "m1", outcome: "error", detail: "401 key AIza... invalid", ms: 12, tokens: 0 },
       { type: "attempt", provider: "groq", model: "m2", outcome: "ok", ms: 30, tokens: 99 },

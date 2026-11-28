@@ -4,7 +4,15 @@ import { nodeStore } from "../../src/cli/nodeStore.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
 import { checkAnswer, collectNumbers, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
 
-const tool = JSON.stringify({ iata: "BOS", enpl_2025: 5612088, delay_pct: 20.99, growth: 0.2099, long_haul_pct: 14.3, min_miles: 2500, dep: 36053 });
+const tool = JSON.stringify({
+  iata: "BOS",
+  enpl_2025: 5612088,
+  delay_pct: 20.99,
+  growth: 0.2099,
+  long_haul_pct: 14.3,
+  min_miles: 2500,
+  dep: 36053,
+});
 const known = collectNumbers([tool, JSON.stringify({ threshold_mi: 3000 }), "compare 4 airports with 40% growth"]);
 const unverified = (answer: string) => checkAnswer(answer, known).unverified;
 
@@ -56,7 +64,12 @@ describe("number guard", () => {
 
 describe("number guard: suffixes, years and prose fields", () => {
   it("dataOnly gives one entry per value, drops assumptions and sources, keeps notes (facts the tool returned)", () => {
-    const values = dataOnly({ rows: [{ flights: 1234 }], assumptions: ["cap of 4500"], sources: [{ source: "T-100 2025", url: "https://x/9999" }], notes: ["cap 12.5M passengers"] });
+    const values = dataOnly({
+      rows: [{ flights: 1234 }],
+      assumptions: ["cap of 4500"],
+      sources: [{ source: "T-100 2025", url: "https://x/9999" }],
+      notes: ["cap 12.5M passengers"],
+    });
     expect(values).toEqual(["1234", "cap 12.5M passengers"]);
     expect([...collectNumbers(values)].sort((a, b) => a - b)).toEqual([12.5, 1234, 12_500_000]);
   });
@@ -152,10 +165,16 @@ describe("number guard: suffixes, years and prose fields", () => {
   });
 
   it("links: http(s) in any case and bare www. hosts; the link stops at ) ] > quotes and whitespace", () => {
-    const seen = collectNumbers(["see HTTPS://Example.org/2026/01/22/x-77 and (www.example.org/news/88) then 41 flights", 'a "http://e.org/55" 66']);
+    const seen = collectNumbers([
+      "see HTTPS://Example.org/2026/01/22/x-77 and (www.example.org/news/88) then 41 flights",
+      'a "http://e.org/55" 66',
+    ]);
     expect([77, 22, 88, 55].some((n) => seen.has(n))).toBe(false);
     expect([seen.has(41), seen.has(66)]).toEqual([true, true]);
-    expect([...collectUrls({ sources: [{ url: "https://e.org/a/2026." }], note: "(www.e.org/b/43), ok" })]).toEqual(["https://e.org/a/2026", "www.e.org/b/43"]);
+    expect([...collectUrls({ sources: [{ url: "https://e.org/a/2026." }], note: "(www.e.org/b/43), ok" })]).toEqual([
+      "https://e.org/a/2026",
+      "www.e.org/b/43",
+    ]);
   });
 
   it("a link in the answer is skipped only when the tool results gave that exact link", () => {
@@ -172,7 +191,8 @@ describe("number guard: suffixes, years and prose fields", () => {
   it("markdown around a known link does not hide it: **link**, `link`, _link_, ~~link~~", () => {
     const u = "https://e.org/data/1987_present.zip";
     const urls = collectUrls({ sources: [{ url: u }] });
-    for (const a of [`**${u}**`, `\`${u}\``, `_${u}_`, `~~${u}~~`, `(${u}).`, `[src](${u})`]) expect(checkAnswer(a, known, urls).unverified, a).toEqual([]);
+    for (const a of [`**${u}**`, `\`${u}\``, `_${u}_`, `~~${u}~~`, `(${u}).`, `[src](${u})`])
+      expect(checkAnswer(a, known, urls).unverified, a).toEqual([]);
     expect(checkAnswer(`**${u.replace("1987", "1988")}**`, known, urls).unverified).toEqual(["1988"]);
     expect([...collectUrls("see **https://e.org/a_b** and `www.e.org/c`")]).toEqual(["https://e.org/a_b", "www.e.org/c"]);
   });
@@ -319,7 +339,10 @@ describe("superscript runs stay one number", () => {
 describe("the tie threshold in any unit wording (simulation Q7)", () => {
   it("0.5 percent / percentage points / pp / % all pass, because get_delay_stats returns the threshold as data", async () => {
     const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
-    const { full: _full, ...forModel } = (await getDelayStats.run({ airports: ["ATL", "ORD", "DFW", "DEN"] }, { data })) as Record<string, unknown>;
+    const { full: _full, ...forModel } = (await getDelayStats.run({ airports: ["ATL", "ORD", "DFW", "DEN"] }, { data })) as Record<
+      string,
+      unknown
+    >;
     const known = collectNumbers(dataOnly(forModel));
     for (const unit of ["percent", "percentage points", "pp", "%", "points"])
       expect(checkAnswer(`No two of these are within 0.5 ${unit} of each other.`, known).unverified).toEqual([]);

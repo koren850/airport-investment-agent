@@ -7,7 +7,10 @@ export function d1Store(db: D1Database, version: string): DataStore & { queries:
     version,
     async all<T>(sql: string, params: unknown[] = []) {
       store.queries++;
-      const { results } = await db.prepare(sql).bind(...params).all();
+      const { results } = await db
+        .prepare(sql)
+        .bind(...params)
+        .all();
       return results as T[];
     },
   };

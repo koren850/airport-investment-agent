@@ -21,7 +21,11 @@ describe("FAULT=<provider>:429", () => {
 
 describe("--trace lines", () => {
   it("name the model, not only the provider: a and c are both gemini", () => {
-    expect(formatEvent({ type: "attempt", provider: "gemini", model: "gemini-3.8-flash", outcome: "ok", ms: 5, tokens: 9 })).toBe("model gemini:gemini-3.8-flash: ok in 5 ms, 9 tokens");
-    expect(formatEvent({ type: "skip", provider: "gemini", model: "gemini-3.8-flash" })).toContain("model gemini:gemini-3.8-flash: skipped");
+    expect(formatEvent({ type: "attempt", provider: "gemini", model: "gemini-3.8-flash", outcome: "ok", ms: 5, tokens: 9 })).toBe(
+      "model gemini:gemini-3.8-flash: ok in 5 ms, 9 tokens",
+    );
+    expect(formatEvent({ type: "skip", provider: "gemini", model: "gemini-3.8-flash" })).toContain(
+      "model gemini:gemini-3.8-flash: skipped",
+    );
   });
 });

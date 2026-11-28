@@ -32,27 +32,50 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
         continue; // red-team cases have their own list and their own table
       }
       const row = cases.get(r.id) ?? { id: r.id, tags: r.tags, question: r.turns.join(" / "), byModel: {} };
-      row.byModel[f.model] = { pass: r.pass, failedChecks: failedChecks(r), failures: r.failures, ms: r.latencyMs, tokens: r.tokens, judge: r.judge?.total ?? null };
+      row.byModel[f.model] = {
+        pass: r.pass,
+        failedChecks: failedChecks(r),
+        failures: r.failures,
+        ms: r.latencyMs,
+        tokens: r.tokens,
+        judge: r.judge?.total ?? null,
+      };
       cases.set(r.id, row);
     }
   }
 
   const drill = read<{ passed: boolean; note: string }>(join(dir, "drill.json"));
-  const newest = files.flatMap((f) => f.files.map((x) => x.date)).sort().at(-1)!;
+  const newest = files
+    .flatMap((f) => f.files.map((x) => x.date))
+    .sort()
+    .at(-1)!;
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id, undefined, { numeric: true });
 
   return {
-    generatedAt: now.toISOString(), runDate: newest.slice(0, 10), source: dir.split("/").slice(-2).join("/"),
-    promptHash: used.at(-1)!.promptHash, promptHashes: hashes, promptHashMismatch: hashes.length > 1, // promptHash: the newest file's
-    tag, sample: files.every((f) => f.model === "mock"),
+    generatedAt: now.toISOString(),
+    runDate: newest.slice(0, 10),
+    source: dir.split("/").slice(-2).join("/"),
+    promptHash: used.at(-1)!.promptHash,
+    promptHashes: hashes,
+    promptHashMismatch: hashes.length > 1, // promptHash: the newest file's
+    tag,
+    sample: files.every((f) => f.model === "mock"),
     models: summariseAll(files, tag, casesByTag(tag).length),
-    cases: [...cases.values()].sort(byId), redTeam: [...redTeam.values()].sort(byId),
-    fallbackDrill: drill, calibration: readCalibration(dir),
+    cases: [...cases.values()].sort(byId),
+    redTeam: [...redTeam.values()].sort(byId),
+    fallbackDrill: drill,
+    calibration: readCalibration(dir),
   };
 }
 
 function main() {
-  const { values } = parseArgs({ options: { "allow-mixed": { type: "boolean", default: false }, dir: { type: "string", default: join(import.meta.dirname, "results/final") }, out: { type: "string", default: join(import.meta.dirname, "../web/public/evals/summary.json") } } });
+  const { values } = parseArgs({
+    options: {
+      "allow-mixed": { type: "boolean", default: false },
+      dir: { type: "string", default: join(import.meta.dirname, "results/final") },
+      out: { type: "string", default: join(import.meta.dirname, "../web/public/evals/summary.json") },
+    },
+  });
   const dir = values.dir!;
   const summary = buildSummary(dir);
   if (summary.promptHashMismatch) {
@@ -62,7 +85,9 @@ function main() {
   }
   mkdirSync(dirname(values.out!), { recursive: true });
   writeFileSync(values.out!, JSON.stringify(summary, null, 1) + "\n");
-  console.log(`${summary.models.map((m) => m.model).join(", ")} | ${summary.cases.length} cases, ${summary.redTeam.length} red-team | from ${dir} -> ${values.out}`);
+  console.log(
+    `${summary.models.map((m) => m.model).join(", ")} | ${summary.cases.length} cases, ${summary.redTeam.length} red-team | from ${dir} -> ${values.out}`,
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

@@ -32,7 +32,11 @@ try {
   } else if (command === "chat") {
     const providers = withFault(makeProviders({ ...process.env, MODEL_CHAIN: values.model ?? process.env.MODEL_CHAIN }), process.env.FAULT);
     const rl = createInterface({ input: process.stdin, output: process.stderr, prompt: "> " });
-    await chatCommand({ providers, tools, data }, rl, values.trace ?? false, { reply: console.log, info: console.error, ready: process.stdin.isTTY ? () => rl.prompt() : undefined });
+    await chatCommand({ providers, tools, data }, rl, values.trace ?? false, {
+      reply: console.log,
+      info: console.error,
+      ready: process.stdin.isTTY ? () => rl.prompt() : undefined,
+    });
     rl.close();
   } else if (command === "score") {
     await scoreCommand(tools, data, values);

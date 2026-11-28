@@ -22,7 +22,10 @@ export function CliChip({ line, copy = "Copy", copied = "Copied" }: { line: stri
   return (
     <span className="cli-chip" dir="ltr">
       <code ref={code}>{line}</code>
-      <button type="button" className="btn btn-sm" onClick={onCopy}>{done ? <CheckIcon /> : <CopyIcon />}<span aria-live="polite">{done ? copied : copy}</span></button>
+      <button type="button" className="btn btn-sm" onClick={onCopy}>
+        {done ? <CheckIcon /> : <CopyIcon />}
+        <span aria-live="polite">{done ? copied : copy}</span>
+      </button>
     </span>
   );
 }

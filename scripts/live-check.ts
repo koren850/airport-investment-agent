@@ -39,7 +39,9 @@ if (!Number.isInteger(max) || max < 1) {
 const clientId = process.env.CF_ACCESS_CLIENT_ID;
 const clientSecret = process.env.CF_ACCESS_CLIENT_SECRET;
 if (!clientId || !clientSecret) {
-  console.error("CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are not set. Put the Access service token in .env (it is git-ignored). Nothing was sent.");
+  console.error(
+    "CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET are not set. Put the Access service token in .env (it is git-ignored). Nothing was sent.",
+  );
   process.exit(2);
 }
 const accessHeaders = { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret };
@@ -66,12 +68,18 @@ for (let i = 0; i < planned && !stopped; i++) {
     }
     const body = (await res.json().catch(() => ({}))) as Record<string, any>;
     const row = {
-      request: question ?? "health", status: res.status, model: body.model, finish: body.finish, latencyMs: body.latencyMs ?? Date.now() - t0,
-      attempts: body.attempts?.map((a: { model: string; outcome: string }) => `${a.model}:${a.outcome}`), d1Queries: body.d1Queries, // 0 on a warm isolate
+      request: question ?? "health",
+      status: res.status,
+      model: body.model,
+      finish: body.finish,
+      latencyMs: body.latencyMs ?? Date.now() - t0,
+      attempts: body.attempts?.map((a: { model: string; outcome: string }) => `${a.model}:${a.outcome}`),
+      d1Queries: body.d1Queries, // 0 on a warm isolate
     };
     results.push(row);
     console.log(JSON.stringify(row));
-    if ([403, 404, 429].includes(res.status) || res.status >= 500) stopped = `stopped at ${row.request}: HTTP ${res.status}, Retry-After ${res.headers.get("retry-after") ?? "not sent"}`;
+    if ([403, 404, 429].includes(res.status) || res.status >= 500)
+      stopped = `stopped at ${row.request}: HTTP ${res.status}, Retry-After ${res.headers.get("retry-after") ?? "not sent"}`;
     else if (body.finish === "error") stopped = `stopped at ${row.request}: the Worker answered with finish "error"`;
   } catch (err) {
     results.push({ request: question ?? "health", error: String(err) });

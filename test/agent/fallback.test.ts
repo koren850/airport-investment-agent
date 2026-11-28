@@ -8,13 +8,27 @@ import { nodeStore } from "../../src/cli/nodeStore.js";
 
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const zero = { inputTokens: 0, outputTokens: 0 };
-const toolTurn: ModelTurn = { message: { role: "assistant", content: null }, text: "", finish: "tool_calls", toolCalls: [{ id: "t", name: "lookup_airport", input: { query: "SFO" } }], usage: zero };
-const text = (t: string): ModelTurn => ({ message: { role: "assistant", content: t }, text: t, finish: "stop", toolCalls: [], usage: { inputTokens: 10, outputTokens: 5 } });
+const toolTurn: ModelTurn = {
+  message: { role: "assistant", content: null },
+  text: "",
+  finish: "tool_calls",
+  toolCalls: [{ id: "t", name: "lookup_airport", input: { query: "SFO" } }],
+  usage: zero,
+};
+const text = (t: string): ModelTurn => ({
+  message: { role: "assistant", content: t },
+  text: t,
+  finish: "stop",
+  toolCalls: [],
+  usage: { inputTokens: 10, outputTokens: 5 },
+});
 
 /** A fake model that plays its script and counts its calls. */
 function fake(name: string, script: (ModelTurn | Error)[], delayMs = 0) {
   const p = {
-    name, model: name, calls: 0,
+    name,
+    model: name,
+    calls: 0,
     async complete() {
       const t = script[Math.min(p.calls++, script.length - 1)]!;
       if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
@@ -42,7 +56,10 @@ describe("fallback: 429", () => {
     const { r, attempts } = await run([fake("A", [rateLimit()]), fake("B", [text("hello")])]);
     expect(r.reply).toBe("hello");
     expect(r.provider).toBe("B");
-    expect(attempts).toMatchObject([{ provider: "A", outcome: "rate_limit" }, { provider: "B", outcome: "ok", tokens: 15 }]);
+    expect(attempts).toMatchObject([
+      { provider: "A", outcome: "rate_limit" },
+      { provider: "B", outcome: "ok", tokens: 15 },
+    ]);
   });
 
   it("A rests for 60 s after a 429, then is tried again", async () => {
@@ -66,7 +83,10 @@ describe("fallback: same provider, two models", () => {
     const c = { ...fake("gemini", [text("c answers")]), model: "gemini-3.5-flash-lite" };
     const { r, attempts } = await run([a, c]);
     expect(r.reply).toBe("c answers");
-    expect(attempts).toMatchObject([{ provider: "gemini", model: "gemini-3.8-flash", outcome: "rate_limit" }, { model: "gemini-3.5-flash-lite", outcome: "ok" }]);
+    expect(attempts).toMatchObject([
+      { provider: "gemini", model: "gemini-3.8-flash", outcome: "rate_limit" },
+      { model: "gemini-3.5-flash-lite", outcome: "ok" },
+    ]);
     expect(r.attempts).toEqual(["gemini:gemini-3.8-flash", "gemini:gemini-3.5-flash-lite"]);
   });
 });
@@ -94,7 +114,10 @@ describe("fallback: number guard", () => {
     const { r, attempts, events } = await run([a, fake("B", [toolTurn, text(GOOD)])]);
     expect(r.reply).toBe(GOOD);
     expect(a.calls).toBe(2); // tool call + the bad answer, nothing more
-    expect(attempts).toMatchObject([{ provider: "A", outcome: "unverified" }, { provider: "B", outcome: "ok" }]);
+    expect(attempts).toMatchObject([
+      { provider: "A", outcome: "unverified" },
+      { provider: "B", outcome: "ok" },
+    ]);
     expect(events.find((e) => e.type === "guard")).toMatchObject({ unverified: ["31,000,000"], blocked: true });
   });
 

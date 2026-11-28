@@ -49,8 +49,18 @@ describe("gateChat", () => {
     const big = JSON.stringify({ message: "hi", history: [], pad: "x".repeat(MAX_BODY_BYTES) });
     expect(await status(await gateChat(post(big), env))).toBe(413);
     // A stream has no Content-Length: the cap must still hold.
-    const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(big)); c.close(); } });
-    const req = new Request("https://x/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: stream, duplex: "half" } as RequestInit);
+    const stream = new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(big));
+        c.close();
+      },
+    });
+    const req = new Request("https://x/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
     expect(req.headers.get("content-length")).toBeNull();
     expect(await status(await gateChat(req, env))).toBe(413);
   });
@@ -100,14 +110,17 @@ describe("gate hardening", () => {
     expect(await status(await gateChat(withHeaders({ origin: "https://evil.example" }), env))).toBe(403);
     expect(await status(await gateChat(withHeaders({ origin: "null" }), env))).toBe(403);
     expect(await status(await gateChat(withHeaders({ "sec-fetch-site": "same-origin" }), env))).toBe(200);
-    for (const site of ["cross-site", "same-site", "none"]) expect(await status(await gateChat(withHeaders({ "sec-fetch-site": site }), env)), site).toBe(403);
+    for (const site of ["cross-site", "same-site", "none"])
+      expect(await status(await gateChat(withHeaders({ "sec-fetch-site": site }), env)), site).toBe(403);
     expect(sameOrigin(new Request("https://x/api/ask"))).toBe(true);
   });
 
   it("the limiter key is the verified email", async () => {
     const seen: string[] = [];
     const { env } = makeEnv();
-    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }) };
+    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = {
+      limit: async ({ key }: { key: string }) => (seen.push(key), { success: true }),
+    };
     expect(await status(await gateChat(chat("hi"), env, "reviewer@example.com"))).toBe(200);
     expect(seen).toEqual(["user:reviewer@example.com"]);
   });
@@ -123,10 +136,18 @@ describe("history", () => {
   });
 
   it("never starts with an assistant turn", () => {
-    expect(trimHistory([turn("assistant", "a"), turn("user", "u"), turn("assistant", "b")]).map((t) => t.role)).toEqual(["user", "assistant"]);
+    expect(trimHistory([turn("assistant", "a"), turn("user", "u"), turn("assistant", "b")]).map((t) => t.role)).toEqual([
+      "user",
+      "assistant",
+    ]);
     expect(trimHistory([turn("assistant", "a")])).toEqual([]);
     // dropping the oldest for the character budget must not leave an assistant first either
-    const big = [turn("user", "x".repeat(HISTORY_TURN_CHARS)), turn("assistant", "y".repeat(HISTORY_TURN_CHARS)), turn("user", "z".repeat(HISTORY_TURN_CHARS - 1)), turn("assistant", "w")];
+    const big = [
+      turn("user", "x".repeat(HISTORY_TURN_CHARS)),
+      turn("assistant", "y".repeat(HISTORY_TURN_CHARS)),
+      turn("user", "z".repeat(HISTORY_TURN_CHARS - 1)),
+      turn("assistant", "w"),
+    ];
     const out = trimHistory(big);
     expect(out[0]!.role).toBe("user");
     expect(out.reduce((n, t) => n + t.content.length, 0)).toBeLessThanOrEqual(HISTORY_CHARS);
@@ -142,15 +163,28 @@ describe("history, code points and empty turns", () => {
   });
 
   it("drops empty and blank turns", () => {
-    expect(trimHistory([{ role: "user", content: "" }, { role: "assistant", content: "  \n" }, { role: "user", content: "q" }, { role: "assistant", content: "a" }])).toHaveLength(2);
+    expect(
+      trimHistory([
+        { role: "user", content: "" },
+        { role: "assistant", content: "  \n" },
+        { role: "user", content: "q" },
+        { role: "assistant", content: "a" },
+      ]),
+    ).toHaveLength(2);
   });
 
   it("a worst-case history (8 turns of 4-byte emoji, plus a 1,000-emoji message) still fits the body cap", () => {
-    const turns = Array.from({ length: HISTORY_TURNS }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", content: "😀".repeat(HISTORY_TURN_CHARS) }));
+    const turns = Array.from({ length: HISTORY_TURNS }, (_, i) => ({
+      role: (i % 2 ? "assistant" : "user") as "user" | "assistant",
+      content: "😀".repeat(HISTORY_TURN_CHARS),
+    }));
     const body = JSON.stringify({ message: "😀".repeat(MAX_MESSAGE_CHARS), history: turns });
     expect(new TextEncoder().encode(body).length).toBeLessThan(MAX_BODY_BYTES);
     // and the same in Hebrew
-    const he = JSON.stringify({ message: "ש".repeat(MAX_MESSAGE_CHARS), history: turns.map((t) => ({ ...t, content: "ש".repeat(HISTORY_TURN_CHARS) })) });
+    const he = JSON.stringify({
+      message: "ש".repeat(MAX_MESSAGE_CHARS),
+      history: turns.map((t) => ({ ...t, content: "ש".repeat(HISTORY_TURN_CHARS) })),
+    });
     expect(new TextEncoder().encode(he).length).toBeLessThan(MAX_BODY_BYTES);
   });
 });
@@ -164,9 +198,21 @@ describe("worker responses", () => {
 
   it("an unexpected error is a short JSON 500 with nosniff, and the cause is only logged", async () => {
     const { env } = makeEnv();
-    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = { limit: async () => { throw new Error("secret detail"); } };
+    (env as unknown as { CHAT_LIMITER: unknown }).CHAT_LIMITER = {
+      limit: async () => {
+        throw new Error("secret detail");
+      },
+    };
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await worker.fetch(new Request("https://localhost/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: "hi" }) }), env, ctx);
+    const res = await worker.fetch(
+      new Request("https://localhost/api/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ message: "hi" }),
+      }),
+      env,
+      ctx,
+    );
     expect(res.status).toBe(500);
     expect(await res.text()).toBe(JSON.stringify({ error: "internal" }));
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");

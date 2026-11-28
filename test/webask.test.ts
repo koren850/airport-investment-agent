@@ -4,7 +4,10 @@ import { HISTORY_TURN_CHARS, HISTORY_TURNS } from "../src/limits.js";
 import { clientHistory, cliLine } from "../web/src/ask.js";
 
 it("the page sends only the last HISTORY_TURNS turns, each cut to the cap", () => {
-  const turns = Array.from({ length: 30 }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", content: `${i}`.padEnd(HISTORY_TURN_CHARS + 500, "x") }));
+  const turns = Array.from({ length: 30 }, (_, i) => ({
+    role: (i % 2 ? "assistant" : "user") as "user" | "assistant",
+    content: `${i}`.padEnd(HISTORY_TURN_CHARS + 500, "x"),
+  }));
   const out = clientHistory(turns);
   expect(out).toHaveLength(HISTORY_TURNS);
   expect(out.every((t) => t.content.length === HISTORY_TURN_CHARS)).toBe(true);

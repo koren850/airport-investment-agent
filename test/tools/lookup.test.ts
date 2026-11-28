@@ -10,7 +10,8 @@ const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
 // Reads the serving DB. A fresh clone without it skips these .
 describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
   const ctx = { data: nodeStore(FILE) };
-  const lookup = (query: string) => lookupAirport.run({ query }, ctx) as Promise<{ matches: { iata: string; name: string }[]; assumed?: string }>;
+  const lookup = (query: string) =>
+    lookupAirport.run({ query }, ctx) as Promise<{ matches: { iata: string; name: string }[]; assumed?: string }>;
   const codes = (r: { matches: { iata: string }[] }) => r.matches.map((m) => m.iata);
 
   it("finds SFO by code", async () => {

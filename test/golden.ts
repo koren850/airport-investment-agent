@@ -20,7 +20,10 @@ export const G7_SFO_ARR_12M = { airport: "SFO", dir: "arr", pct: 34.86, nasMinPe
 
 // G8: ANC 2025, class F, domestic + international (src GEE + FJE): 36,053 departures; share at 2,000 / 2,500 / 3,000 mi
 export const G8_ANC_2025 = {
-  origin: "ANC", year: 2025, scope: "F", departures: 36_053,
+  origin: "ANC",
+  year: 2025,
+  scope: "F",
+  departures: 36_053,
   longDepartures: { 2000: 5170, 2500: 3654, 3000: 999 },
   pct: { 2000: 14.3, 2500: 10.1, 3000: 2.8 }, // 1 decimal, as the agent says them
 } as const;
@@ -29,7 +32,15 @@ export const G8_ANC_2025 = {
 export const G9_ANC_2024_DOM = { origin: "ANC", year: 2024, src: "GEE", mi: 2000, long: 4763, departures: 39_802, pct: 12.0 } as const;
 
 // G10: ANC 2025, all classes (cargo included), 2,500 mi: 43.1 % (more than the class F share of 10.1 %)
-export const G10_ANC_2025_ALL = { origin: "ANC", year: 2025, scope: "all", mi: 2500, departures: 88_001, longDepartures: 37_969, pct: 43.1 } as const;
+export const G10_ANC_2025_ALL = {
+  origin: "ANC",
+  year: 2025,
+  scope: "all",
+  mi: 2500,
+  departures: 88_001,
+  longDepartures: 37_969,
+  pct: 43.1,
+} as const;
 
 // G13: SFO arrivals, Oct 2025 - Mar 2026 only: 24.64 % late, 7.14 NAS min (the airside_delay flag would be false)
 export const G13_SFO_ARR_OCT25_MAR26 = { airport: "SFO", dir: "arr", from: 202510, to: 202603, pct: 24.64, nasMinPerFlight: 7.14 } as const;
@@ -45,7 +56,13 @@ export const NATIONAL_BUSIEST_CY2025 = { locid: "ATL", year: 2025, enplanements:
 
 // TAF all-in boardings added, FY2025 -> FY2035 (scenario 1). Exact values; the plan quotes them rounded.
 export const TAF_ADDED_FY2025_2035 = {
-  BGR: 103_055, PWM: 278_078, PVD: 348_264, MHT: 114_449, BOS: 5_612_088, SFO: 8_460_579, ORD: 11_437_065,
+  BGR: 103_055,
+  PWM: 278_078,
+  PVD: 348_264,
+  MHT: 114_449,
+  BOS: 5_612_088,
+  SFO: 8_460_579,
+  ORD: 11_437_065,
 } as const;
 
 // "London" matches two US airports, GON and LOZ (and no London UK)
@@ -53,7 +70,12 @@ export const LONDON_MATCHES = ["GON", "LOZ"] as const;
 
 // Serving DB structure checks (M5 "Done when")
 export const SERVING_CHECKS = {
-  present: ["SJU", "GUM", "AZA", "DJT"], absent: ["IWA", "PBI"],
-  hubAirports: 402, t100RouteOriginDJT: 69, t100RouteOriginPBI: 0, t100RouteTotal: [17_250, 17_260],
-  rowsTotal: [55_000, 70_000], maxBytes: 10_000_000,
+  present: ["SJU", "GUM", "AZA", "DJT"],
+  absent: ["IWA", "PBI"],
+  hubAirports: 402,
+  t100RouteOriginDJT: 69,
+  t100RouteOriginPBI: 0,
+  t100RouteTotal: [17_250, 17_260],
+  rowsTotal: [55_000, 70_000],
+  maxBytes: 10_000_000,
 } as const;

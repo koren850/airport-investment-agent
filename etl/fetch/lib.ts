@@ -49,7 +49,10 @@ export async function getText(url: string): Promise<string> {
 export function sha256File(path: string): Promise<string> {
   return new Promise((ok, fail) => {
     const h = createHash("sha256");
-    createReadStream(path).on("data", (d) => h.update(d)).on("end", () => ok(h.digest("hex"))).on("error", fail);
+    createReadStream(path)
+      .on("data", (d) => h.update(d))
+      .on("end", () => ok(h.digest("hex")))
+      .on("error", fail);
   });
 }
 
@@ -62,9 +65,18 @@ export function openDb(): DatabaseSync {
   return db;
 }
 
-export function recordSource(db: DatabaseSync, m: { source: string; url: string; dataThrough: string; rows: number; sha256?: string; note?: string }) {
+export function recordSource(
+  db: DatabaseSync,
+  m: { source: string; url: string; dataThrough: string; rows: number; sha256?: string; note?: string },
+) {
   db.prepare(`INSERT OR REPLACE INTO source_meta VALUES (?,?,?,?,?,?,?)`).run(
-    m.source, m.url, new Date().toISOString(), m.dataThrough, m.rows, m.sha256 ?? null, m.note ?? null,
+    m.source,
+    m.url,
+    new Date().toISOString(),
+    m.dataThrough,
+    m.rows,
+    m.sha256 ?? null,
+    m.note ?? null,
   );
 }
 
@@ -91,16 +103,22 @@ export async function* zipCsvLines(zipPath: string): AsyncGenerator<string> {
 /** Minimal CSV line splitter (handles quoted fields with commas; BTS files have no embedded newlines). */
 export function splitCsv(line: string): string[] {
   const out: string[] = [];
-  let cur = "", q = false;
+  let cur = "",
+    q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (q) {
       if (c === '"') {
-        if (line[i + 1] === '"') { cur += '"'; i++; } else q = false;
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else q = false;
       } else cur += c;
     } else if (c === '"') q = true;
-    else if (c === ",") { out.push(cur); cur = ""; }
-    else cur += c;
+    else if (c === ",") {
+      out.push(cur);
+      cur = "";
+    } else cur += c;
   }
   out.push(cur);
   return out;

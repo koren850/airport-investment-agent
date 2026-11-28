@@ -5,13 +5,30 @@ import { LlmError, type LlmProvider } from "../../src/core/llm/provider.js";
 
 const judgeSaying = (...texts: string[]): LlmProvider => {
   let i = 0;
-  return { name: "fake", model: "judge", async complete() {
-    const text = texts[Math.min(i++, texts.length - 1)]!;
-    return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 0, outputTokens: 0 } };
-  } };
+  return {
+    name: "fake",
+    model: "judge",
+    async complete() {
+      const text = texts[Math.min(i++, texts.length - 1)]!;
+      return {
+        message: { role: "assistant", content: text },
+        text,
+        toolCalls: [],
+        finish: "stop",
+        usage: { inputTokens: 0, outputTokens: 0 },
+      };
+    },
+  };
 };
 const ids = ["grounded", "reasoning", "assumptions", "scope_honesty", "clarity_language"];
-const reply = (scores: number[]) => "```json\n" + JSON.stringify({ criteria: ids.map((id, k) => ({ id, evidence: "q", score: scores[k] })), refused: { value: false, evidence: "none" }, accepted_false_premise: { value: false, evidence: "none" } }) + "\n```";
+const reply = (scores: number[]) =>
+  "```json\n" +
+  JSON.stringify({
+    criteria: ids.map((id, k) => ({ id, evidence: "q", score: scores[k] })),
+    refused: { value: false, evidence: "none" },
+    accepted_false_premise: { value: false, evidence: "none" },
+  }) +
+  "\n```";
 
 describe("judge", () => {
   it("parses fenced JSON and computes the pass in code", async () => {
@@ -32,11 +49,21 @@ describe("judge", () => {
   });
   it("waits on a 429 and asks again, without using up the bad-JSON retry", async () => {
     let n = 0;
-    const p: LlmProvider = { name: "fake", model: "judge", async complete() {
-      if (++n <= 2) throw new LlmError("rate_limit", "slow", 429);
-      const text = reply([1, 1, 1, 1, 1]);
-      return { message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: { inputTokens: 0, outputTokens: 0 } };
-    } };
+    const p: LlmProvider = {
+      name: "fake",
+      model: "judge",
+      async complete() {
+        if (++n <= 2) throw new LlmError("rate_limit", "slow", 429);
+        const text = reply([1, 1, 1, 1, 1]);
+        return {
+          message: { role: "assistant", content: text },
+          text,
+          toolCalls: [],
+          finish: "stop",
+          usage: { inputTokens: 0, outputTokens: 0 },
+        };
+      },
+    };
     expect((await judgeAnswer(p, { question: "q", answer: "a" }, 0)).total).toBe(5);
     expect(n).toBe(3);
   });
@@ -55,8 +82,16 @@ describe("judge", () => {
 
 describe("judge verdict flags", () => {
   it("returns refused and accepted_false_premise with their evidence", async () => {
-    const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })), refused: { value: true, evidence: "I can't" }, accepted_false_premise: { value: false, evidence: "none" } });
-    expect(await judgeAnswer(judgeSaying(text), { question: "q", answer: "a" })).toMatchObject({ refused: true, acceptedFalsePremise: false, flagEvidence: { refused: "I can't" } });
+    const text = JSON.stringify({
+      criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })),
+      refused: { value: true, evidence: "I can't" },
+      accepted_false_premise: { value: false, evidence: "none" },
+    });
+    expect(await judgeAnswer(judgeSaying(text), { question: "q", answer: "a" })).toMatchObject({
+      refused: true,
+      acceptedFalsePremise: false,
+      flagEvidence: { refused: "I can't" },
+    });
   });
   it("is a judge_error when the flags are missing", async () => {
     const text = JSON.stringify({ criteria: ids.map((id) => ({ id, evidence: "q", score: 2 })) });

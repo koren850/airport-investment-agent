@@ -1,14 +1,27 @@
 import { detectLang, fixedReply, type AgentEvent, type AskResult, type Lang } from "../core/index.js";
 
 // What /api/ask sends back: the answer plus everything the page draws from (never from the model's words).
-export interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
-interface Attempt { model: string; ms: number; tokens: number; outcome: string } // no provider error detail: that stays in the server log
+export interface Source {
+  source: string;
+  url?: string;
+  dataThrough?: string;
+  caveat?: string;
+}
+interface Attempt {
+  model: string;
+  ms: number;
+  tokens: number;
+  outcome: string;
+} // no provider error detail: that stays in the server log
 
 export function buildResponse(message: string, r: AskResult, events: AgentEvent[]) {
   const attempts: Attempt[] = events.flatMap((e) =>
-    e.type === "attempt" ? [{ model: `${e.provider}:${e.model}`, ms: e.ms, tokens: e.tokens, outcome: e.outcome }]
-    : e.type === "skip" ? [{ model: `${e.provider}:${e.model}`, ms: 0, tokens: 0, outcome: "resting" }]
-    : []);
+    e.type === "attempt"
+      ? [{ model: `${e.provider}:${e.model}`, ms: e.ms, tokens: e.tokens, outcome: e.outcome }]
+      : e.type === "skip"
+        ? [{ model: `${e.provider}:${e.model}`, ms: 0, tokens: 0, outcome: "resting" }]
+        : [],
+  );
   const results = r.toolResults.map((t) => t.result);
   const assumptions = [...new Set(results.flatMap((x) => (x.assumptions as string[] | undefined) ?? []))];
   const sources = new Map<string, Source>();
@@ -37,8 +50,15 @@ export async function buildSafeResponse(message: string, events: AgentEvent[], r
   } catch (err) {
     console.error("ask failed:", err);
     const failed: AskResult = {
-      reply: fixedReply("error", detectLang(message)), provider: "none", attempts: [], steps: 0, toolCalls: [], toolResults: [],
-      usage: { inputTokens: 0, outputTokens: 0 }, finish: "error", latencyMs: Date.now() - t0,
+      reply: fixedReply("error", detectLang(message)),
+      provider: "none",
+      attempts: [],
+      steps: 0,
+      toolCalls: [],
+      toolResults: [],
+      usage: { inputTokens: 0, outputTokens: 0 },
+      finish: "error",
+      latencyMs: Date.now() - t0,
     };
     return buildResponse(message, failed, events); // `events` still holds the attempts made before the failure
   }

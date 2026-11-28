@@ -5,7 +5,13 @@ import type { LlmProvider, Message, ToolCall, ModelTurn } from "./provider.js";
 
 let callSeq = 0;
 const zero = { inputTokens: 0, outputTokens: 0 };
-const done = (text: string): ModelTurn => ({ message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: zero });
+const done = (text: string): ModelTurn => ({
+  message: { role: "assistant", content: text },
+  text,
+  toolCalls: [],
+  finish: "stop",
+  usage: zero,
+});
 function tools(calls: { name: string; input: unknown }[]): ModelTurn {
   const toolCalls: ToolCall[] = calls.map((c) => ({ id: `mock_${++callSeq}`, ...c }));
   const tool_calls = toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input) } }));
@@ -38,9 +44,13 @@ function summarise(messages: Message[]): ModelTurn {
   const lastAssistant = messages.map((m) => m.role).lastIndexOf("assistant");
   const parts = messages.slice(lastAssistant + 1).map((m) => {
     const out = String(m.content ?? "");
-    if (out.startsWith("Error:") || out.startsWith("Invalid input:") || out.startsWith("Unknown tool:")) return `Sorry, I could not look that up (${out}).`;
-    const a = (safeJson(out) as { matches?: { iata: string; name: string; state: string; hub: string; enpl_2025: number }[] } | undefined)?.matches?.[0];
-    return a ? `${a.iata} is ${a.name} (${a.state}), FAA hub ${a.hub ?? "n/a"}, ${a.enpl_2025 ?? "n/a"} enplanements in CY2025. Source: FAA CY2025 enplanements.` : `Result: ${out}`;
+    if (out.startsWith("Error:") || out.startsWith("Invalid input:") || out.startsWith("Unknown tool:"))
+      return `Sorry, I could not look that up (${out}).`;
+    const a = (safeJson(out) as { matches?: { iata: string; name: string; state: string; hub: string; enpl_2025: number }[] } | undefined)
+      ?.matches?.[0];
+    return a
+      ? `${a.iata} is ${a.name} (${a.state}), FAA hub ${a.hub ?? "n/a"}, ${a.enpl_2025 ?? "n/a"} enplanements in CY2025. Source: FAA CY2025 enplanements.`
+      : `Result: ${out}`;
   });
   return done(parts.join("\n"));
 }

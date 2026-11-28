@@ -13,12 +13,19 @@ export const GROUPS = [
 /** The colour group of a row, from the verdict rule the scoring returned. */
 export function groupOf(r: Pick<RankedRow, "rule">): string {
   switch (r.rule) {
-    case "strong": return "strong";
-    case "watch": case "strong_dampened": return "watch";
-    case "low": return "low";
-    case "airside": return "airside";
-    case "law": return "law";
-    default: return "other";
+    case "strong":
+      return "strong";
+    case "watch":
+    case "strong_dampened":
+      return "watch";
+    case "low":
+      return "low";
+    case "airside":
+      return "airside";
+    case "law":
+      return "law";
+    default:
+      return "other";
   }
 }
 export const groupFor = (r: Pick<RankedRow, "rule">) => GROUPS.find((g) => g.id === groupOf(r))!;

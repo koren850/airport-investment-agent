@@ -13,7 +13,9 @@ describe("weight sensitivity script", () => {
   it("its base set is the production weights from config.ts", () => {
     expect(WEIGHT_SETS[0]!.id).toBe("base");
     expect(WEIGHT_SETS[0]!.w).toEqual(normaliseWeights(WEIGHTS));
-    expect(WEIGHT_SETS[0]!.label).toBe(`base (${["growth", "pressure", "scale", "mix", "size"].map((k) => Math.round(WEIGHTS[k as keyof typeof WEIGHTS] * 100)).join("/")})`);
+    expect(WEIGHT_SETS[0]!.label).toBe(
+      `base (${["growth", "pressure", "scale", "mix", "size"].map((k) => Math.round(WEIGHTS[k as keyof typeof WEIGHTS] * 100)).join("/")})`,
+    );
   });
 
   it("every set sums to 1 and the groups are the three the doc reports", () => {

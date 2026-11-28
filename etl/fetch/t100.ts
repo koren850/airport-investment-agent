@@ -17,7 +17,19 @@ import { writeFile } from "node:fs/promises";
 import { RAW_DIR, UA, log, num, openDb, recordSource, sha256File, splitCsv, tx, zipCsvLines } from "./lib.js";
 
 const TABLES = { GEE: "T-100 Domestic Segment (All Carriers)", FJE: "T-100 International Segment (All Carriers)" } as const;
-const FIELDS = ["YEAR", "MONTH", "ORIGIN", "DEST", "DISTANCE", "DEPARTURES_PERFORMED", "SEATS", "PASSENGERS", "FREIGHT", "UNIQUE_CARRIER", "CLASS"];
+const FIELDS = [
+  "YEAR",
+  "MONTH",
+  "ORIGIN",
+  "DEST",
+  "DISTANCE",
+  "DEPARTURES_PERFORMED",
+  "SEATS",
+  "PASSENGERS",
+  "FREIGHT",
+  "UNIQUE_CARRIER",
+  "CLASS",
+];
 const pageUrl = (t: string) => `https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=${t}&QO_fu146_anzr=Nv4%20Pn44vr45`;
 
 const years = process.argv.slice(2).map(Number).filter(Boolean);
@@ -31,7 +43,9 @@ CREATE TABLE IF NOT EXISTS t100_carrier_year (src TEXT, year INT, class TEXT, or
   departures INT, seats INT, passengers INT, PRIMARY KEY (src, year, class, origin, carrier));`);
 
 function hidden(html: string, name: string): string {
-  const m = html.match(new RegExp(`name="${name.replace(/\$/g, "\\$")}"[^>]*value="([^"]*)"`)) ?? html.match(new RegExp(`value="([^"]*)"[^>]*name="${name}"`));
+  const m =
+    html.match(new RegExp(`name="${name.replace(/\$/g, "\\$")}"[^>]*value="([^"]*)"`)) ??
+    html.match(new RegExp(`value="([^"]*)"[^>]*name="${name}"`));
   if (!m) throw new Error(`hidden field ${name} not found`);
   return m[1]!;
 }
@@ -71,22 +85,35 @@ async function ingest(table: keyof typeof TABLES, year: number) {
 
   const routes = new Map<string, number[]>(); // key -> [deps, seats, pax, freight]
   const carriers = new Map<string, number[]>(); // key -> [deps, seats, pax]
-  let header: string[] | undefined, rows = 0, maxMonth = 0;
+  let header: string[] | undefined,
+    rows = 0,
+    maxMonth = 0;
   for await (const line of zipCsvLines(zip)) {
     const c = splitCsv(line);
-    if (!header) { header = c.map((h) => h.trim().toUpperCase()); continue; }
+    if (!header) {
+      header = c.map((h) => h.trim().toUpperCase());
+      continue;
+    }
     const g = (k: string) => c[header!.indexOf(k)] ?? "";
     if (!g("ORIGIN")) continue;
     rows++;
     maxMonth = Math.max(maxMonth, num(g("MONTH")));
-    const deps = num(g("DEPARTURES_PERFORMED")), seats = num(g("SEATS")), pax = num(g("PASSENGERS")), fr = num(g("FREIGHT"));
+    const deps = num(g("DEPARTURES_PERFORMED")),
+      seats = num(g("SEATS")),
+      pax = num(g("PASSENGERS")),
+      fr = num(g("FREIGHT"));
     const rk = [g("CLASS"), g("ORIGIN"), g("DEST"), Math.round(num(g("DISTANCE")))].join("|");
     const r = routes.get(rk) ?? [0, 0, 0, 0];
-    r[0]! += deps; r[1]! += seats; r[2]! += pax; r[3]! += fr;
+    r[0]! += deps;
+    r[1]! += seats;
+    r[2]! += pax;
+    r[3]! += fr;
     routes.set(rk, r);
     const ck = [g("CLASS"), g("ORIGIN"), g("UNIQUE_CARRIER")].join("|");
     const cr = carriers.get(ck) ?? [0, 0, 0];
-    cr[0]! += deps; cr[1]! += seats; cr[2]! += pax;
+    cr[0]! += deps;
+    cr[1]! += seats;
+    cr[2]! += pax;
     carriers.set(ck, cr);
   }
   if (!rows) throw new Error(`${source}: zip had no rows`);
@@ -102,7 +129,11 @@ async function ingest(table: keyof typeof TABLES, year: number) {
       insC.run(table, year, cls!, o!, car!, Math.round(v[0]!), Math.round(v[1]!), Math.round(v[2]!));
     }
     recordSource(db, {
-      source, url: pageUrl(table), dataThrough: `${year}-${String(maxMonth).padStart(2, "0")}`, rows, sha256: sha,
+      source,
+      url: pageUrl(table),
+      dataThrough: `${year}-${String(maxMonth).padStart(2, "0")}`,
+      rows,
+      sha256: sha,
       note: `${TABLES[table]}; aggregated to ${routes.size} route rows, ${carriers.size} carrier rows; fields ${FIELDS.join(",")}`,
     });
   });
@@ -110,11 +141,12 @@ async function ingest(table: keyof typeof TABLES, year: number) {
   log(`${source}: ${rows} raw rows -> ${routes.size} routes, through month ${maxMonth}`);
 }
 
-for (const year of YEARS) for (const t of ["GEE", "FJE"] as const) {
-  try {
-    await ingest(t, year);
-  } catch (e) {
-    console.error(`FAILED t100 ${t} ${year}:`, errorMessage(e));
-    process.exitCode = 1;
+for (const year of YEARS)
+  for (const t of ["GEE", "FJE"] as const) {
+    try {
+      await ingest(t, year);
+    } catch (e) {
+      console.error(`FAILED t100 ${t} ${year}:`, errorMessage(e));
+      process.exitCode = 1;
+    }
   }
-}

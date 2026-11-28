@@ -8,8 +8,15 @@ export const USAGE = `usage:
   npm run airport -- --help`;
 
 const OPTIONS = {
-  model: { type: "string" }, trace: { type: "boolean" }, region: { type: "string" }, state: { type: "string" }, airports: { type: "string" },
-  "min-hub": { type: "string" }, sort: { type: "string" }, weights: { type: "string" }, help: { type: "boolean", short: "h" },
+  model: { type: "string" },
+  trace: { type: "boolean" },
+  region: { type: "string" },
+  state: { type: "string" },
+  airports: { type: "string" },
+  "min-hub": { type: "string" },
+  sort: { type: "string" },
+  weights: { type: "string" },
+  help: { type: "boolean", short: "h" },
 } as const;
 
 function parse(argv: string[]) {
@@ -18,9 +25,7 @@ function parse(argv: string[]) {
 type Parsed = ReturnType<typeof parse>;
 
 export type CliArgs =
-  | { kind: "run"; positionals: string[]; values: Parsed["values"] }
-  | { kind: "help" }
-  | { kind: "bad"; message: string };
+  { kind: "run"; positionals: string[]; values: Parsed["values"] } | { kind: "help" } | { kind: "bad"; message: string };
 
 // Reads the command line without throwing: --help / -h asks for the usage text, and a flag parseArgs rejects
 // (unknown, or a missing value) becomes "bad" with its message, so the caller prints the usage and not a stack trace.

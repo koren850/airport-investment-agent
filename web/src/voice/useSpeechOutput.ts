@@ -16,14 +16,22 @@ export function useSpeechOutput() {
   // Chrome fills the voice list after the page loads.
   useEffect(() => {
     if (!synth) return;
-    const update = () => { setVoices(synth.getVoices()); setVoicesLoaded(true); };
+    const update = () => {
+      setVoices(synth.getVoices());
+      setVoicesLoaded(true);
+    };
     synth.addEventListener("voiceschanged", update);
-    return () => { synth.removeEventListener("voiceschanged", update); synth.cancel(); };
+    return () => {
+      synth.removeEventListener("voiceschanged", update);
+      synth.cancel();
+    };
   }, []);
 
   // The evals and admin pages hide the answer page; reading must not carry on behind them.
   useEffect(() => {
-    const onHash = () => { if (/^#\/(evals|admin)/.test(location.hash)) stop(); };
+    const onHash = () => {
+      if (/^#\/(evals|admin)/.test(location.hash)) stop();
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -46,7 +54,9 @@ export function useSpeechOutput() {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = want; // with no matching voice the browser picks its default
     if (voice) u.voice = voice;
-    u.onend = u.onerror = () => { if (now.current.finish(u)) setPlaying(undefined); };
+    u.onend = u.onerror = () => {
+      if (now.current.finish(u)) setPlaying(undefined);
+    };
     now.current.begin(u);
     setPlaying(key);
     synth.speak(u);

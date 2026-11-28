@@ -34,7 +34,9 @@ export class OpenAiCompatProvider implements LlmProvider {
       messages: this.o.stripReasoning ? messages.map(withoutReasoning) : messages,
       reasoning_effort: this.o.effort,
       max_tokens: MAX_TOKENS,
-      ...(tools.length && { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })) }),
+      ...(tools.length && {
+        tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })),
+      }),
     };
 
     // The timeout signal also covers reading the body, so fetch and res.text() sit in the same try.
@@ -49,11 +51,17 @@ export class OpenAiCompatProvider implements LlmProvider {
       });
       raw = await res.text();
     } catch (err) {
-      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new LlmError("timeout", `no answer in ${this.o.timeoutMs ?? MODEL_TIMEOUT_MS} ms`);
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError"))
+        throw new LlmError("timeout", `no answer in ${this.o.timeoutMs ?? MODEL_TIMEOUT_MS} ms`);
       throw new LlmError("server", `network error: ${errorMessage(err)}`);
     }
 
-    if (!res.ok) throw new LlmError(failKind(res.status), `HTTP ${res.status} ${sanitizeError(raw).slice(0, 200)}${DAILY_QUOTA.test(raw) ? " [daily quota]" : ""}`, res.status);
+    if (!res.ok)
+      throw new LlmError(
+        failKind(res.status),
+        `HTTP ${res.status} ${sanitizeError(raw).slice(0, 200)}${DAILY_QUOTA.test(raw) ? " [daily quota]" : ""}`,
+        res.status,
+      );
 
     let json: ChatCompletion;
     try {

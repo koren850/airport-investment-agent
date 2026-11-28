@@ -5,6 +5,8 @@ export async function askCommand(deps: AskDeps, message: string, trace: boolean)
   const r = await ask(deps, { message }, (e) => trace && console.error(formatEvent(e)));
   console.log(r.reply);
   const tokens = r.usage.inputTokens + r.usage.outputTokens;
-  console.error(`\n[${r.provider}] ${r.steps} step(s), ${r.toolCalls.length} tool call(s), ${tokens} tokens, finish=${r.finish}, ${r.latencyMs} ms`);
+  console.error(
+    `\n[${r.provider}] ${r.steps} step(s), ${r.toolCalls.length} tool call(s), ${tokens} tokens, finish=${r.finish}, ${r.latencyMs} ms`,
+  );
   if (r.stoppedBy) process.exitCode = 1;
 }

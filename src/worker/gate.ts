@@ -47,7 +47,11 @@ async function readCapped(req: Request, cap: number): Promise<string | null> {
 }
 
 /** The checks for POST /api/ask, in this order. The rate limit comes BEFORE the body is read, so a flood costs almost nothing. */
-export async function gateChat(req: Request, env: Env, email: string): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
+export async function gateChat(
+  req: Request,
+  env: Env,
+  email: string,
+): Promise<{ ok: true; message: string; history: ChatTurn[] } | { ok: false; res: Response }> {
   if (env.DEMO_ENABLED !== "true") return fail("demo_off", "The demo is switched off.", 503);
   if (req.method !== "POST") return fail("method_not_allowed", "Use POST.", 405);
   if (req.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json") return fail("bad_content_type", "Send JSON.", 415);
@@ -61,9 +65,14 @@ export async function gateChat(req: Request, env: Env, email: string): Promise<{
   if (text === null) return fail("too_large", "Request body is too large.", 413);
 
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return fail("bad_json", "Body must be JSON.", 400); }
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return fail("bad_json", "Body must be JSON.", 400);
+  }
   const body = Body.safeParse(raw);
-  if (!body.success) return fail("bad_request", `message must be 1-${MAX_MESSAGE_CHARS} characters; history turns need role user or assistant.`, 400);
+  if (!body.success)
+    return fail("bad_request", `message must be 1-${MAX_MESSAGE_CHARS} characters; history turns need role user or assistant.`, 400);
 
   return { ok: true, message: body.data.message, history: trimHistory(body.data.history) };
 }

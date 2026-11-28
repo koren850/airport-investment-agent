@@ -4,24 +4,66 @@ import { errorMessage } from "../src/core/errorMessage.js";
 // Run: npx tsx --env-file=.env scripts/smoke-tools.ts      Needs GEMINI_API_KEY and GROQ_API_KEY.
 
 type Msg = Record<string, any>;
-interface Model { label: string; url: string; key: string; model: string; effort: string; stripReasoning?: boolean }
+interface Model {
+  label: string;
+  url: string;
+  key: string;
+  model: string;
+  effort: string;
+  stripReasoning?: boolean;
+}
 
 const MODELS: Model[] = [
-  { label: "A", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", model: "gemini-3.8-flash", effort: "low" },
-  { label: "C", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", key: "GEMINI_API_KEY", model: "gemini-3.5-flash-lite", effort: "low" },
-  { label: "B", url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", model: "qwen/qwen3.8-27b", effort: "none", stripReasoning: true },
-];
-const JUDGE: Model = { label: "judge", url: MODELS[2]!.url, key: "GROQ_API_KEY", model: "openai/gpt-oss-120b", effort: "low", stripReasoning: true };
-
-const TOOLS = [{
-  type: "function",
-  function: {
-    name: "lookup_airport",
-    description: "Find a US airport by IATA code or name",
-    parameters: { type: "object", properties: { query: { type: "string", minLength: 2, maxLength: 60 } }, required: ["query"], additionalProperties: false },
+  {
+    label: "A",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    key: "GEMINI_API_KEY",
+    model: "gemini-3.8-flash",
+    effort: "low",
   },
-}];
-const FAKE_RESULT = JSON.stringify({ matches: [{ iata: "SFO", name: "San Francisco International Airport", state: "CA", enpl_2025: 26251850 }] });
+  {
+    label: "C",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    key: "GEMINI_API_KEY",
+    model: "gemini-3.5-flash-lite",
+    effort: "low",
+  },
+  {
+    label: "B",
+    url: "https://api.groq.com/openai/v1/chat/completions",
+    key: "GROQ_API_KEY",
+    model: "qwen/qwen3.8-27b",
+    effort: "none",
+    stripReasoning: true,
+  },
+];
+const JUDGE: Model = {
+  label: "judge",
+  url: MODELS[2]!.url,
+  key: "GROQ_API_KEY",
+  model: "openai/gpt-oss-120b",
+  effort: "low",
+  stripReasoning: true,
+};
+
+const TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "lookup_airport",
+      description: "Find a US airport by IATA code or name",
+      parameters: {
+        type: "object",
+        properties: { query: { type: "string", minLength: 2, maxLength: 60 } },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+];
+const FAKE_RESULT = JSON.stringify({
+  matches: [{ iata: "SFO", name: "San Francisco International Airport", state: "CA", enpl_2025: 26251850 }],
+});
 
 async function chat(m: Model, messages: Msg[], extra: Msg = {}) {
   const sent = m.stripReasoning ? messages.map(({ reasoning, ...rest }) => rest) : messages;
@@ -35,7 +77,12 @@ async function chat(m: Model, messages: Msg[], extra: Msg = {}) {
   const text = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
   const json = JSON.parse(text);
-  return { message: json.choices[0].message as Msg, finish: json.choices[0].finish_reason as string, usage: json.usage, ms: Date.now() - t0 };
+  return {
+    message: json.choices[0].message as Msg,
+    finish: json.choices[0].finish_reason as string,
+    usage: json.usage,
+    ms: Date.now() - t0,
+  };
 }
 
 async function smoke(m: Model) {
@@ -74,7 +121,9 @@ console.table(rows);
 
 // The judge needs no tools: one plain JSON reply.
 try {
-  const j = await chat(JUDGE, [{ role: "user", content: 'Reply with only this JSON: {"ok": true}' }], { response_format: { type: "json_object" } });
+  const j = await chat(JUDGE, [{ role: "user", content: 'Reply with only this JSON: {"ok": true}' }], {
+    response_format: { type: "json_object" },
+  });
   console.log(`judge ${JUDGE.model}: ${j.ms} ms, finish=${j.finish}, reply=${String(j.message.content).slice(0, 80)}`);
 } catch (err) {
   console.log(`judge ${JUDGE.model}: ${errorMessage(err)}`);

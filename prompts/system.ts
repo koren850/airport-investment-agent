@@ -61,6 +61,7 @@ export const RULES: Rule[] = [
 ];
 
 export function buildSystemPrompt(): string {
-  const intro = "You help analysts at a firm that invests in US airport modernisation projects. Use the tools to look up airport data; they are your only source.";
+  const intro =
+    "You help analysts at a firm that invests in US airport modernisation projects. Use the tools to look up airport data; they are your only source.";
   return [intro, "Rules:", ...RULES.map((r) => `${r.id}. ${r.text}`)].join("\n");
 }
