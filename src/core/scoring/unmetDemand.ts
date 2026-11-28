@@ -1,0 +1,57 @@
+import type { DataStore } from "../data/store.js";
+import type { MetricsRow } from "../data/metrics.js";
+
+// Unmet demand (E3). It cannot be observed, so this returns labelled proxies and a range, never one number.
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : undefined;
+};
+const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
+const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000);
+
+export interface UnmetDemand {
+  airport: string;
+  hub: string;
+  peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number };
+  fullness: { loadFactor?: number; classMedian?: number; monthsAt85?: number; monthsChecked: number };
+  supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
+  delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[] };
+  range: string;
+}
+
+export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: string): Promise<UnmetDemand | undefined> {
+  const a = rows.find((r) => r.iata === airport);
+  if (!a) return undefined;
+  const peers = rows.filter((r) => r.hub === a.hub);
+  const ratio = (r: MetricsRow) => (r.enpl && r.e2019 ? r.enpl / r.e2019 : undefined);
+  const med = (get: (r: MetricsRow) => number | undefined) => median(some(peers.map(get)));
+  const change = (now?: number, then?: number) => (now && then ? now / then - 1 : undefined);
+
+  // P1: what the airport would carry if it had grown like its class median since 2019. An upper bound.
+  const classRatio = med(ratio);
+  const gap = a.e2019 && a.enpl && classRatio ? Math.max(0, a.e2019 * classRatio - a.enpl) : undefined;
+
+  // P2: load factor, and in how many of the last 12 months planes were 85% full (all classes, monthly table)
+  const months = await data.all<{ load_factor: number }>(
+    "SELECT load_factor FROM t100_airport_month WHERE airport = ? ORDER BY month DESC LIMIT 12", [airport]);
+  // P4: arrivals delayed by month
+  const byMonth = await data.all<{ year: number; month: number; pct: number }>(
+    `SELECT year, month, ROUND(100.0 * del15 / (flights - cancelled), 1) pct FROM otp_airport_month
+     WHERE airport = ? AND dir = 'arr' AND year * 100 + month BETWEEN 202510 AND 202609 ORDER BY year, month`, [airport]);
+
+  return {
+    airport, hub: a.hub,
+    peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio) },
+    fullness: { loadFactor: r3(a.loadFactor), classMedian: r3(med((r) => r.loadFactor)), monthsAt85: months.filter((m) => m.load_factor >= 85).length, monthsChecked: months.length },
+    supply: {
+      departuresVs2019: r3(change(a.dep25, a.dep19)), seatsVs2019: r3(change(a.seats25, a.seats19)),
+      classMedianDepartures: r3(med((r) => change(r.dep25, r.dep19))), classMedianSeats: r3(med((r) => change(r.seats25, r.seats19))),
+    },
+    delay: {
+      arrDelayPct: r3(a.arrDelayPct), classMedianArrDelayPct: r3(med((r) => r.arrDelayPct)), nasPerArr: r3(a.nasPerArr), classMedianNas: r3(med((r) => r.nasPerArr)),
+      arrDelayByMonth: byMonth.map((m) => ({ month: `${m.year}-${String(m.month).padStart(2, "0")}`, pct: m.pct })),
+    },
+    range: gap === undefined ? "cannot be estimated" : `between 0 and ${Math.round(gap).toLocaleString("en-US")} enplanements (upper bound; includes weak demand, not only capacity)`,
+  };
+}

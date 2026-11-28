@@ -1,66 +1,146 @@
-// Spec: MASTER 3.4 + 05 C3-C6 / E1-E3
+import { AIRSIDE, CAP, CARGO_SHARE, CARRIER_SHARE, FLAGS, INVERTED, MIN_PEERS, NOW_YEAR, PARTS, RECENT_PROJECT_YEARS, SEASONAL_FACTOR, SHORT_RUNWAY_FT, SIZE_PRIOR, SMALL_BASE, VERDICT, WEIGHTS } from "./config.js";
+import type { Flag, Hub, Input, Part, Weights } from "./config.js";
 
-export type Hub = "L" | "M" | "S" | "N";
+// Pure functions, no I/O. Rule ids (C3..C6) point at the scoring spec.
 
-export interface AirportMetrics {
+export interface RawMetrics extends Partial<Record<Input, number>> {
   iata: string;
   hub: Hub;
-  enpl?: number;
-  cagr3y?: number; // growth
-  tafCagr?: number;
-  enplPerGate?: number; // terminal pressure
-  loadFactor?: number;
-  nonAeroPerEnpl?: number; // monetisation
-  popGrowth?: number; // catchment
-  incomeGrowth?: number;
-  topCarrierShare?: number;
-  hasPlanOrGrant?: boolean; // deliverability
-  delayPct?: number; // share of departures >= 15 min late
-  capUtil?: number; // passengers / regulatory cap (SNA)
-  curfew?: boolean;
+  addedEnplanements?: number; // TAF FY2035 - FY2025
+  arrDelayPct?: number; // fraction, 12 months
+  nasPerArr?: number; // NAS delay minutes per scheduled arrival
   maxRunwayFt?: number;
-  recentProjectYear?: number;
-  cargoDominated?: boolean;
+  peakMonthFactor?: number;
+  cargoShare?: number;
 }
+/** Seed-list facts. A fact named in `unverified` gives a flag and text only, never a multiplier. */
+export interface Facts { capUtil?: number; curfew?: boolean; slot?: boolean; projectYear?: number }
+export interface AirportMetrics extends RawMetrics { pct: Partial<Record<Input, number>>; facts?: Facts; unverified?: (keyof Facts)[] }
 
+export type Sort = "score" | "enplanements" | "addedEnplanements";
+export type OpportunityType = "terminal" | "airside" | "constrained-by-law";
 export interface ScoreResult {
-  iata: string;
-  score: number | null;
-  low?: number;
-  high?: number;
-  confidence: number;
-  subs: Record<string, number | null>;
+  iata: string; hub: Hub; enpl?: number; addedEnplanements?: number;
+  score: number | null; low?: number; high?: number; base: number; confidence: number;
+  subs: Record<Part, number | undefined>;
   multiplier: number;
-  flags: string[];
-  verdict: "Strong candidate" | "Watchlist" | "Not a terminal play (see flags)" | "Insufficient data - not ranked" | "Out of scope";
+  flags: string[]; // every flag that applies
+  reported: string[]; // flags that rest on an unverified seed fact: text only, no effect on the score
+  verdict: string;
+  opportunityType: OpportunityType;
 }
 
-export interface ScoreWeights {
-  growth: number;
-  pressure: number;
-  money: number;
-  catchment: number;
-  deliver: number;
+const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+/** Mean of the numbers present. Nothing present = undefined, never 0 or NaN (bug 1). */
+const mean = (xs: (number | undefined)[]) => {
+  const ys = xs.filter(isNum);
+  return ys.length ? ys.reduce((s, x) => s + x, 0) / ys.length : undefined;
+};
+const parts = Object.keys(PARTS) as Part[];
+
+/** C3: 0-100 rank of v among its peers, ties count half. Missing v or fewer than MIN_PEERS peers = undefined. */
+export function percentile(v: number | undefined, peers: (number | undefined)[], invert = false): number | undefined {
+  const xs = peers.filter(isNum);
+  if (!isNum(v) || xs.length < MIN_PEERS) return undefined;
+  const p = (100 * (xs.filter((x) => x < v).length + 0.5 * xs.filter((x) => x === v).length)) / xs.length;
+  return invert ? 100 - p : p;
 }
 
-export const DEFAULT_WEIGHTS: ScoreWeights = { growth: 0.25, pressure: 0.3, money: 0.15, catchment: 0.15, deliver: 0.15 };
-
-/** Percentile (0-100) of v among peer values; undefined if v missing or fewer than 5 peers. */
-export function percentile(_v: number | undefined, _peers: (number | undefined)[], _invert = false): number | undefined {
-  throw new Error("TODO");
+/** C3: percentiles inside each hub class. Done once at build time; the score only reads `pct`. */
+export function toPercentiles(rows: RawMetrics[]): AirportMetrics[] {
+  // small base: growth rates of tiny airports are noise, so drop them BEFORE ranking
+  const clean = rows.map((r) => (isNum(r.enpl) && r.enpl < SMALL_BASE ? { ...r, cagr19: undefined, cagr2y: undefined } : r));
+  return clean.map((r) => {
+    const peers = clean.filter((p) => p.hub === r.hub);
+    const pct: AirportMetrics["pct"] = {};
+    for (const k of Object.values(PARTS).flat()) pct[k] = percentile(r[k], peers.map((p) => p[k]), INVERTED.includes(k));
+    return { ...r, pct };
+  });
 }
 
-/** Score one airport against its peers (same hub class). Pure function: no I/O, easy to unit test. */
-export function scoreAirport(_a: AirportMetrics, _all: AirportMetrics[], _w: ScoreWeights = DEFAULT_WEIGHTS): ScoreResult {
-  throw new Error("TODO");
+/** Which seed fact each flag rests on. Flags from data (delay, runway, ...) have none. */
+const FACT_OF: Partial<Record<Flag, keyof Facts>> = {
+  cap_binds: "capUtil", cap_near: "capUtil", slot_controlled: "slot", recent_project: "projectYear", curfew: "curfew",
+};
+
+/** C5: which constraints apply. A flag from an unverified fact is listed but has factor 1. */
+function constraints(a: AirportMetrics, now: number) {
+  const f = a.facts ?? {};
+  const big = a.hub === "L" || a.hub === "M";
+  const cap = f.capUtil ?? 0;
+  const hits: Record<Flag, boolean> = {
+    cap_binds: cap >= CAP.binds,
+    cap_near: cap >= CAP.near && cap < CAP.binds,
+    slot_controlled: f.slot === true,
+    airside_delay: big && (a.nasPerArr ?? 0) >= AIRSIDE.nasMinPerArrival && (a.arrDelayPct ?? 0) >= AIRSIDE.arrDelayRate,
+    recent_project: f.projectYear !== undefined && now - f.projectYear <= RECENT_PROJECT_YEARS,
+    short_runway: big && (a.maxRunwayFt ?? Infinity) < SHORT_RUNWAY_FT,
+    curfew: f.curfew === true,
+    carrier_concentration: a.hub !== "N" && (a.topShare ?? 0) > CARRIER_SHARE,
+    seasonal: (a.peakMonthFactor ?? 0) >= SEASONAL_FACTOR,
+    cargo_hub: (a.cargoShare ?? 0) > CARGO_SHARE,
+    small_base: (a.enpl ?? Infinity) < SMALL_BASE,
+  };
+  const flags = (Object.keys(hits) as Flag[]).filter((id) => hits[id]);
+  const reported = flags.filter((id) => FACT_OF[id] && a.unverified?.includes(FACT_OF[id]));
+  const applied = flags.filter((id) => !reported.includes(id)); // these move the score
+  return { flags, reported, applied, multiplier: applied.reduce((m, id) => m * FLAGS[id].x, 1) };
 }
 
-/** Score + sort a set of airports (e.g. one region) against the full national peer set. */
-export function rankAirports(_subset: string[], _all: AirportMetrics[], _w: ScoreWeights = DEFAULT_WEIGHTS): ScoreResult[] {
-  throw new Error("TODO");
+/** C4: weighted mean of the parts that exist plus the size prior, as a share of the weights that exist. */
+function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
+  const have = parts.filter((p) => isNum(subs[p]));
+  const top = have.reduce((s, p) => s + w[p] * (subs[p] as number), 0) + w.size * SIZE_PRIOR[hub];
+  return top / (have.reduce((s, p) => s + w[p], 0) + w.size);
 }
 
-/** Sensitivity check for the design doc: +/- delta per weight, report how many ranks change. */
-export function weightSensitivity(_subset: string[], _all: AirportMetrics[], _delta = 0.1): { weight: keyof ScoreWeights; rankChanges: number }[] {
-  throw new Error("TODO");
+/** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
+function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType } {
+  if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "terminal" };
+  if (mult < VERDICT.notTerminalBelow) {
+    if (applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside" };
+    if (applied.some((f) => FLAGS[f].law)) return { text: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law" };
+    if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal" };
+    return { text: `Not now: ${applied.filter((f) => FLAGS[f].x < 1).map((f) => FLAGS[f].reason).join("; ")}`, type: "terminal" };
+  }
+  if (score >= VERDICT.strong && mult >= VERDICT.strongMinMultiplier) return { text: "Strong candidate", type: "terminal" };
+  return { text: score >= VERDICT.watch ? "Watchlist" : "Low priority", type: "terminal" };
+}
+
+/** Score one airport from its stored percentiles. No peers argument: percentiles were fixed at build time. */
+export function scoreAirport(a: AirportMetrics, w: Weights = WEIGHTS, now = NOW_YEAR): ScoreResult {
+  const subs = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k]))])) as ScoreResult["subs"];
+  // C4 confidence = data completeness only. Size prior and multiplier are not in it (bug 2).
+  const seen = (p: Part) => PARTS[p].filter((k) => isNum(a.pct[k])).length / PARTS[p].length;
+  const confidence = parts.reduce((s, p) => s + w[p] * seen(p), 0) / parts.reduce((s, p) => s + w[p], 0);
+  const base = blend(subs, a.hub, w);
+  const c = constraints(a, now);
+  const ok = confidence >= VERDICT.minConfidence;
+  const score = ok ? Math.round(base * c.multiplier) : null;
+  // C4 range: fill every missing input with a weak (25) or strong (75) percentile
+  const filled = (fill: number) => {
+    const s = Object.fromEntries(parts.map((p) => [p, mean(PARTS[p].map((k) => a.pct[k] ?? fill))])) as ScoreResult["subs"];
+    return Math.round(blend(s, a.hub, w) * c.multiplier);
+  };
+  const v = verdict(score, confidence, c.multiplier, c.applied);
+  return {
+    iata: a.iata, hub: a.hub, enpl: a.enpl, addedEnplanements: a.addedEnplanements,
+    score, low: score === null ? undefined : Math.min(score, filled(25)), high: score === null ? undefined : Math.max(score, filled(75)),
+    base, confidence, subs, multiplier: c.multiplier, flags: c.flags, reported: c.reported, verdict: v.text, opportunityType: v.type,
+  };
+}
+
+/** Weights from a user: unknown or negative values are the caller's job (zod); here they are scaled to sum 1. */
+export const normaliseWeights = (w: Partial<Weights>): Weights => {
+  const m = { ...WEIGHTS, ...w };
+  const total = Object.values(m).reduce((s, x) => s + x, 0);
+  return Object.fromEntries(Object.entries(m).map(([k, x]) => [k, x / total])) as Weights;
+};
+
+/** Score a set of airports and sort. Ties: more added boardings first, then IATA. Missing numbers last. */
+export function rankAirports(rows: AirportMetrics[], w: Weights = WEIGHTS, now = NOW_YEAR, sortBy: Sort = "score"): ScoreResult[] {
+  const key = (r: ScoreResult) => (sortBy === "score" ? r.score : sortBy === "enplanements" ? r.enpl : r.addedEnplanements) ?? -Infinity;
+  return rows
+    .map((a) => scoreAirport(a, w, now))
+    .sort((a, b) => key(b) - key(a) || (b.addedEnplanements ?? -Infinity) - (a.addedEnplanements ?? -Infinity) || a.iata.localeCompare(b.iata));
 }

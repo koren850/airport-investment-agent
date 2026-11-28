@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { defineTool, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
+import { divisionOf } from "../data/regions.js";
 
 // Resolves an IATA code, airport name or city to the airport's basic facts + FAA enplanements + runways.
 
@@ -19,15 +20,14 @@ export interface AirportFacts {
   longest_runway_ft: number | null;
 }
 
-const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.region, a.lat, a.lon, e.hub,
-  e.enplanements AS enpl_2025,
+const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.lat, a.lon, a.hub_class AS hub,
+  a.enpl_2025,
   (SELECT enplanements FROM enplanements_cy WHERE locid = a.iata AND year = 2024) AS enpl_2024,
-  (SELECT count(*) FROM runway r WHERE r.iata = a.iata AND r.closed = 0) AS runways,
-  (SELECT max(length_ft) FROM runway r WHERE r.iata = a.iata AND r.closed = 0) AS longest_runway_ft
-FROM airport a LEFT JOIN enplanements_cy e ON e.locid = a.iata AND e.year = 2025`;
+  a.runway_count AS runways, a.longest_runway_ft
+FROM airport a`;
 
 // Names people use that the LIKE search would get wrong. Moves to data/aliases.ts later.
-const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
+export const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
 
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
 const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");
@@ -36,18 +36,20 @@ export async function findAirports(data: DataStore, query: string, limit = 5): P
   const q = query.trim();
   const code = ALIASES[q.toLowerCase()];
   const exact = await data.all<AirportFacts>(`${SQL} WHERE a.iata = ?`, [(code ?? q).toUpperCase()]);
-  if (exact.length) return { matches: exact, assumed: code ? `${q} taken as ${code}` : undefined };
+  if (exact.length) return { matches: withRegion(exact), assumed: code ? `${q} taken as ${code}` : undefined };
   // Any other two-letter query is too vague to search by name.
   if (/^[A-Za-z]{2}$/.test(q)) throw new ToolError(`two-letter query "${q}" is not recognised; use a 3-letter IATA code or an airport name`);
   if (!q.replace(/[%_]/g, "").trim()) return { matches: [] }; // only wildcards would match every airport
   // Name or city, commercial airports first (by enplanements). The pattern is a parameter, never part of the SQL text.
   const like = `%${escapeLike(q)}%`;
   const matches = await data.all<AirportFacts>(
-    `${SQL} WHERE a.name LIKE ? ESCAPE '\\' OR a.municipality LIKE ? ESCAPE '\\' ORDER BY e.enplanements DESC NULLS LAST LIMIT ?`,
+    `${SQL} WHERE a.name LIKE ? ESCAPE '\\' OR a.municipality LIKE ? ESCAPE '\\' ORDER BY a.enpl_2025 DESC NULLS LAST LIMIT ?`,
     [like, like, limit],
   );
-  return { matches };
+  return { matches: withRegion(matches) };
 }
+
+const withRegion = (rows: AirportFacts[]) => rows.map((r) => ({ ...r, region: divisionOf(r.state) }));
 
 async function sourceMeta(data: DataStore, source: string) {
   return (await data.all<{ url: string; data_through: string }>("SELECT url, data_through FROM source_meta WHERE source = ?", [source]))[0];

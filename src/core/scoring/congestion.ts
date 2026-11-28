@@ -1,28 +1,54 @@
-// Spec: MASTER 3.4 + 05 C3-C6 / E1-E3
+import type { DataStore } from "../data/store.js";
+import type { MetricsRow } from "../data/metrics.js";
+import { percentile } from "./score.js";
 
-export interface DelayStats {
-  airport: string;
-  months: string; // e.g. "2025-10..2026-09"
-  flights: number;
-  cancelPct: number;
-  depDel15Pct: number;
-  avgDepDelayMin: number;
-  avgTaxiOutMin: number;
+// Delay statistics (E1) and a congestion index. Operational only: legal limits are shown next to it, never mixed in.
+
+export interface DirStats { flights: number; cancelPct: number; del15Pct: number; avgDelayMin: number | null; avgTaxiMin: number | null; nasMinPerFlight: number | null }
+export interface DelayStats { airport: string; window: string; months: number; dep?: DirStats; arr?: DirStats }
+
+/** 12-month delay figures per direction, from the prebuilt delay_12m table. del15 / (flights - cancelled). */
+export async function delayStats(data: DataStore, airport: string): Promise<DelayStats> {
+  const rows = await data.all<Record<string, number | string | null>>(
+    `SELECT dir, window_from, window_to, months, flights, cancel_pct, del15_pct, avg_delay_min, avg_taxi_min, nas_min_per_flight
+     FROM delay_12m WHERE airport = ?`, [airport]);
+  const side = (dir: string): DirStats | undefined => {
+    const r = rows.find((x) => x.dir === dir);
+    return r && { flights: r.flights as number, cancelPct: r.cancel_pct as number, del15Pct: r.del15_pct as number,
+      avgDelayMin: r.avg_delay_min as number | null, avgTaxiMin: r.avg_taxi_min as number | null, nasMinPerFlight: dir === "arr" ? (r.nas_min_per_flight as number | null) : null };
+  };
+  const w = rows[0];
+  return { airport, window: w ? `${w.window_from}..${w.window_to}` : "none", months: (w?.months as number) ?? 0, dep: side("dep"), arr: side("arr") };
 }
 
 export interface CongestionResult {
   airport: string;
   index: number | null;
-  components: { delay?: number; utilisation?: number; demandVsLimit?: number };
-  inputs: DelayStats & { opsPerRunway?: number; capUtil?: number; loadFactor?: number };
-  caveats: string[];
+  components: { delay?: number; runwayLoad?: number; fullness?: number };
+  delayParts: { depDelay?: number; arrDelay?: number; taxiOut?: number; nas?: number };
+  caveat: string;
 }
 
-/** Trailing-N-month delay stats from otp_airport_month (dir = 'dep'). */
-export function delayStats(_airport: string, _months = 12): DelayStats {
-  throw new Error("TODO");
-}
+const avg = (xs: (number | undefined)[]) => {
+  const ys = xs.filter((x): x is number => x !== undefined);
+  return ys.length ? ys.reduce((s, x) => s + x, 0) / ys.length : undefined;
+};
 
-export function congestion(_airport: string): CongestionResult {
-  throw new Error("TODO");
+/** E1: index 0-100 = 50% delay block + 25% commercial operations per runway + 25% load factor, as percentiles among the 65 large and medium hubs. */
+export function congestion(rows: MetricsRow[], airport: string): CongestionResult {
+  const pool = rows.filter((r) => r.hub === "L" || r.hub === "M");
+  const a = rows.find((r) => r.iata === airport);
+  const pc = (get: (r: MetricsRow) => number | undefined) => percentile(a && get(a), pool.map(get));
+  const delayParts = {
+    depDelay: pc((r) => r.depDelayPct), arrDelay: pc((r) => (r.arrDelayPct === undefined ? undefined : r.arrDelayPct * 100)),
+    taxiOut: pc((r) => r.taxiOutMin), nas: pc((r) => r.nasPerArr),
+  };
+  const components = { delay: avg(Object.values(delayParts)), runwayLoad: pc((r) => r.opsPerRunway), fullness: pc((r) => r.loadFactor) };
+  const ok = (a?.hub === "L" || a?.hub === "M") && components.delay !== undefined && components.runwayLoad !== undefined && components.fullness !== undefined;
+  return {
+    airport, delayParts, components,
+    index: ok ? Math.round(0.5 * components.delay! + 0.25 * components.runwayLoad! + 0.25 * components.fullness!) : null,
+    caveat: ok ? "Percentiles among the 65 large and medium hubs. Operational only: caps, curfews and slots are listed separately."
+      : "No index: it is defined only for the 65 large and medium hubs with complete data. Components are shown where they exist.",
+  };
 }

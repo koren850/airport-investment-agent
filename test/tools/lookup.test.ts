@@ -5,9 +5,9 @@ import { AuditLog } from "../../src/core/index.js";
 import { lookupAirport } from "../../src/core/tools/lookupAirport.js";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 
-const FILE = join(import.meta.dirname, "../../data/snapshot.sqlite");
+const FILE = join(import.meta.dirname, "../../data/serving.sqlite");
 
-// Reads the real snapshot. A fresh clone without it skips these (the serving DB replaces it later).
+// Reads the serving DB. A fresh clone without it skips these .
 describe.skipIf(!existsSync(FILE))("lookup_airport", () => {
   const ctx = { data: nodeStore(FILE), audit: new AuditLog() };
   const lookup = (query: string) => lookupAirport.run({ query }, ctx) as Promise<{ matches: { iata: string; name: string }[]; assumed?: string }>;

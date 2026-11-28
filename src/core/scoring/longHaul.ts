@@ -1,20 +1,44 @@
-// Spec: MASTER 3.4 + 05 C3-C6 / E1-E3
+import type { DataStore } from "../data/store.js";
+import { LONG_HAUL_MI, LONG_HAUL_SENSITIVITY } from "./config.js";
+
+// Long-haul share (E2): scheduled passenger flights (class F), domestic + international, from the 500-mile band table.
 
 export interface LongHaulResult {
   airport: string;
   year: number;
   thresholdMi: number;
-  classes: string[];
   departures: number;
-  longHaulDepartures: number;
-  sharePct: number;
-  paxSharePct: number;
+  longDepartures: number;
+  sharePct: number; // by departures
+  paxSharePct: number; // by passengers
   sensitivity: { thresholdMi: number; sharePct: number }[];
-  topLongHaulDestinations: { dest: string; distanceMi: number; departures: number }[];
-  withCargoSharePct: number;
-  caveats: string[];
+  withCargoSharePct: number; // all classes, cargo included
+  topDestinations: { dest: string; distanceMi: number; departures: number }[];
 }
 
-export function longHaulShare(_airport: string, _opts?: { year?: number; thresholdMi?: number; classes?: string[] }): LongHaulResult {
-  throw new Error("TODO");
+const pct1 = (part: number, whole: number) => (whole ? Math.round((1000 * part) / whole) / 10 : 0);
+
+export async function longHaulShare(data: DataStore, airport: string, year = 2025, thresholdMi = LONG_HAUL_MI): Promise<LongHaulResult | undefined> {
+  // band = distance rounded down to 500 miles, so any threshold that is a multiple of 500 is exact
+  const sql = (classes: string) => `SELECT SUM(departures) deps, SUM(CASE WHEN band >= ? THEN departures ELSE 0 END) long_deps,
+    SUM(passengers) pax, SUM(CASE WHEN band >= ? THEN passengers ELSE 0 END) long_pax
+    FROM t100_distance_band WHERE origin = ? AND year = ? AND class ${classes} AND src IN ('GEE', 'FJE')`;
+  type Sums = { deps: number | null; long_deps: number | null; pax: number | null; long_pax: number | null };
+  const at = async (mi: number, classes = "= 'F'") => (await data.all<Sums>(sql(classes), [mi, mi, airport, year]))[0]!;
+  const main = await at(thresholdMi);
+  if (!main.deps) return undefined;
+  const cargo = await at(thresholdMi, "IN ('F', 'L', 'G', 'P')");
+  const levels = [...new Set([...LONG_HAUL_SENSITIVITY, thresholdMi])].sort((a, b) => a - b);
+  const sensitivity = await Promise.all(levels.map(async (mi) => ({ thresholdMi: mi, sharePct: pct1((await at(mi)).long_deps ?? 0, main.deps!) })));
+  // destinations exist for 2025 only (route table)
+  const topDestinations = year === 2025
+    ? (await data.all<{ dest: string; distance: number; deps: number }>(
+        `SELECT dest, distance, SUM(departures) deps FROM t100_route_year WHERE origin = ? AND year = 2025 AND class = 'F' AND distance >= ?
+         GROUP BY dest, distance ORDER BY deps DESC, dest LIMIT 5`, [airport, thresholdMi])).map((r) => ({ dest: r.dest, distanceMi: r.distance, departures: r.deps }))
+    : [];
+  return {
+    airport, year, thresholdMi, departures: main.deps, longDepartures: main.long_deps ?? 0,
+    sharePct: pct1(main.long_deps ?? 0, main.deps), paxSharePct: pct1(main.long_pax ?? 0, main.pax ?? 0),
+    sensitivity, withCargoSharePct: pct1(cargo.long_deps ?? 0, cargo.deps ?? 0), topDestinations,
+  };
 }

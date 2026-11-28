@@ -1,0 +1,55 @@
+// Every number that shapes a score lives here: weights, thresholds, multipliers. Judgement, not a backtest.
+
+export type Hub = "L" | "M" | "S" | "N";
+export type Input = "cagr19" | "cagr2y" | "tafCagr" | "loadFactor" | "upgauge" | "peakRatio" | "enpl" | "topShare";
+export type Part = "growth" | "pressure" | "scale" | "mix";
+export type Weights = Record<Part | "size", number>;
+
+export const NOW_YEAR = 2026; // "now" is a parameter, never Date.now(), so a score does not change with the clock
+export const MIN_PEERS = 5; // C3: fewer same-class peers than this and the input counts as missing
+export const SMALL_BASE = 50_000; // C3: below this many boardings, growth rates are meaningless
+
+/** C3 weights: growth 30, terminal pressure 30, scale 15, carrier mix 15, size prior 10. */
+export const WEIGHTS: Weights = { growth: 0.3, pressure: 0.3, scale: 0.15, mix: 0.15, size: 0.1 };
+
+/** C3: which inputs make each part. The length is the PLANNED count, so a missing input can never shrink it (bug 1). */
+export const PARTS: Record<Part, Input[]> = {
+  growth: ["cagr19", "cagr2y", "tafCagr"],
+  pressure: ["loadFactor", "upgauge", "peakRatio"],
+  scale: ["enpl"],
+  mix: ["topShare"],
+};
+export const INVERTED: Input[] = ["topShare"]; // one dominant airline is bad, so a high share scores low
+export const SIZE_PRIOR: Record<Hub, number> = { L: 80, M: 70, S: 55, N: 35 }; // judgement, not data, not in confidence
+
+/** C5 multipliers. `law` flags come from the seed list and decide "constrained by law". */
+export const FLAGS = {
+  cap_binds: { x: 0.5, law: true, reason: "traffic is at 95% or more of its legal cap" },
+  cap_near: { x: 0.75, law: true, reason: "traffic is at 85-95% of its legal cap" },
+  slot_controlled: { x: 0.75, law: true, reason: "flights are slot controlled" },
+  airside_delay: { x: 0.7, law: false, reason: "arrival delays point to the airfield, not the terminal (last 12 months)" },
+  recent_project: { x: 0.7, law: false, reason: "capacity was just added" },
+  short_runway: { x: 0.85, law: false, reason: "longest runway is under 6,000 ft" },
+  curfew: { x: 0.9, law: true, reason: "night curfew" },
+  carrier_concentration: { x: 0.9, law: false, reason: "one airline has more than 60% of seats" },
+  seasonal: { x: 0.9, law: false, reason: "peak month is 2x an average month" },
+  cargo_hub: { x: 1, law: false, reason: "cargo is more than 40% of departures (flag only)" },
+  small_base: { x: 1, law: false, reason: "under 50,000 boardings (flag only)" },
+} as const;
+export type Flag = keyof typeof FLAGS;
+
+// C5 tests
+export const AIRSIDE = { nasMinPerArrival: 6.0, arrDelayRate: 0.25 };
+export const CAP = { binds: 0.95, near: 0.85 };
+export const RECENT_PROJECT_YEARS = 3;
+export const SHORT_RUNWAY_FT = 6000;
+export const CARRIER_SHARE = 0.6;
+export const SEASONAL_FACTOR = 2.0;
+export const CARGO_SHARE = 0.4;
+
+// C6 verdict
+export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMinMultiplier: 0.85, minConfidence: 0.5 };
+
+// Fixed defaults of the tools (the model cannot forget them)
+export const LONG_HAUL_MI = 2500;
+export const LONG_HAUL_SENSITIVITY = [2000, 2500, 3000];
