@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { applyJudge, type JudgeVerdict } from "./checks.js";
 import { CASES } from "./cases.js";
 import type { EvalRow } from "./run.js";
 import { buildJudgePrompt, JUDGE_CRITERIA, judgePass } from "../prompts/judge.js";
+import { isEntryScript } from "../src/cli/entry.js";
 import { makeProviders } from "../src/core/index.js";
 import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
 import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
@@ -188,4 +188,4 @@ async function main() {
   } else console.log('no hand labels yet: fill "label" in the file and run again');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isEntryScript(import.meta.url)) await main();

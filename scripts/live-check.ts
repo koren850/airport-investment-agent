@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { utcDate } from "../src/cli/entry.js";
 
 // The ONLY script that calls the deployed Worker. Default: 1 health + 4 assignment questions = 5 requests,
 // one after the other, 4 s apart (the limiter allows 20 per 60 s). It stops at the first 403, 404, 429 or 5xx,
@@ -89,7 +90,7 @@ for (let i = 0; i < planned && !stopped; i++) {
 }
 
 mkdirSync("evals/results", { recursive: true });
-const file = `evals/results/live-${new Date().toISOString().slice(0, 10)}.json`;
+const file = `evals/results/live-${utcDate()}.json`;
 writeFileSync(file, JSON.stringify({ url, requests: results.length, stopped, results }, null, 2));
 console.log(`${results.length} request(s) made, saved to ${file}`);
 process.exitCode = stopped ? 1 : 0;

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
+import { isEntryScript } from "../src/cli/entry.js";
 import type { EvalRow } from "./run.js";
 import { casesByTag } from "./cases.js";
 import { failedChecks, readCalibration, readResults, summariseAll } from "./summarise.js";
@@ -90,4 +90,4 @@ function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+if (isEntryScript(import.meta.url)) main();

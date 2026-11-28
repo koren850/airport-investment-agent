@@ -115,7 +115,7 @@ describe("small checks", () => {
   });
 });
 
-describe("review fixes", () => {
+describe("grading rules", () => {
   const dep = { name: "get_delay_stats", input: {}, ok: true };
   const verdict = (over: Partial<JudgeVerdict> = {}): JudgeVerdict => ({
     total: 8,
@@ -133,6 +133,17 @@ describe("review fixes", () => {
     expect(hasNumber("21m boardings", 21_021_153)).toBe(true); // lower-case m glued to the digits
     expect(hasNumber("21.0 million boardings", 21_021_153)).toBe(true);
     expect(hasNumber("22.0 million boardings", 21_021_153)).toBe(false);
+  });
+  it("facts: a coarser number does not stand in for a finer one", () => {
+    expect(hasNumber("10 airports", 10.1)).toBe(false); // equal when rounded to a whole number, but not the value
+    expect(hasNumber("it was 10.1%", 10.1)).toBe(true);
+    expect(hasNumber("about 25% of the two", 25.35)).toBe(false);
+    expect(hasNumber("about 25.4% of the two", 25.35)).toBe(true);
+    expect(hasNumber("roughly 20 million", 21_021_153)).toBe(false);
+    expect(hasNumber("21 flights", 20.99)).toBe(true); // 0.01 off: inside both limits
+    // the cases' own golden values still pass in the forms a reply uses
+    expect(hasNumber("25.2 million boardings", goldenValue("G_BOS_CY2025_PLUS_20PCT.boardings"))).toBe(true);
+    expect(hasNumber("25,225,384 boardings", goldenValue("G_BOS_CY2025_PLUS_20PCT.boardings"))).toBe(true);
   });
   it("reads K, M and B in capitals, words in any case, and a lower-case m only when glued", () => {
     expect(numbersIn("36K, 5 m, 3 Million, 2 billion, 7 miles, 4B, 21m")).toEqual([36000, 5, 3e6, 2e9, 7, 4e9, 21e6]);

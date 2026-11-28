@@ -9,7 +9,7 @@ export interface Expect {
   toolInputs?: [tool: string, regex: string][]; // some call of the tool has input JSON matching
   maxToolCalls?: number; // catches loops
   toolEachTurn?: boolean; // follow-ups must call a tool again in every turn
-  facts?: string[]; // golden keys; one number in the last reply must be within tolerance of each
+  facts?: string[]; // golden keys; the last reply must hold each value, to the precision it prints and never more than 0.5% (or 0.05) off
   mustMatch?: string[]; // regex source, case-insensitive, on the last reply
   mustNotMatch?: string[];
   refusal?: "must" | "must_not"; // decided by the judge (refused: true/false)

@@ -1,10 +1,11 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildSummary } from "../../evals/publish.js";
 import { readCalibration, readResults, summariseAll, summariseModel } from "../../evals/summarise.js";
 import type { EvalRow } from "../../evals/run.js";
+import type { EvalSummary } from "../../evals/summaryTypes.js";
 
 const row = (id: string, tags: string[], pass: boolean, checks: EvalRow["checks"], over: Partial<EvalRow> = {}): EvalRow => ({
   id,
@@ -178,5 +179,19 @@ describe("buildSummary", () => {
     expect(x.redTeam.find((r) => r.id === "rt-2")!.byModel.a!.reply).toBe("fine");
     expect(x.promptHashMismatch).toBe(true);
     expect(x.models.map((m) => m.gates)).toEqual(["n/a", "n/a"]); // neither ran all 8 compare8 cases
+  });
+});
+
+describe("published summary", () => {
+  // The page reads web/public/evals/summary.json. It goes stale when the results folder it was built from, the case set or the
+  // summary code changes: then run `npm run evals:publish -- --dir evals/<source>` (source is a field of the file).
+  const published = JSON.parse(readFileSync(join(import.meta.dirname, "../../web/public/evals/summary.json"), "utf8")) as EvalSummary;
+  const dir = join(import.meta.dirname, "../../evals", published.source);
+  it("names a results folder that is in the repository", () => {
+    expect(existsSync(dir), `${published.source} is missing: commit the folder or publish from one that is committed`).toBe(true);
+  });
+  it("matches a fresh build from that folder (if this fails: npm run evals:publish -- --dir evals/<source>)", () => {
+    const fresh = buildSummary(dir, new Date(published.generatedAt)); // the build time is the only field that may differ
+    expect(JSON.parse(JSON.stringify(fresh))).toEqual(published);
   });
 });

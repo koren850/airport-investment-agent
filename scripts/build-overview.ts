@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { isEntryScript } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import type { DataStore } from "../src/core/data/store.js";
 import { airportTools } from "../src/core/tools/airportTools.js";
@@ -26,7 +26,7 @@ export const serialise = (o: OverviewData) => `{"airports":[\n${o.airports.map((
 
 export const readOverview = (): OverviewData => JSON.parse(readFileSync(OVERVIEW_FILE, "utf8")) as OverviewData;
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isEntryScript(import.meta.url)) {
   const overview = await buildOverview();
   writeFileSync(OVERVIEW_FILE, serialise(overview));
   console.log(`${OVERVIEW_FILE}: ${overview.airports.length} airports`);

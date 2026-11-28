@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
+import { isEntryScript, utcDate } from "../src/cli/entry.js";
 import { familyOf, judgeFor, judgeRow } from "./judge.js";
 import { casesByTag } from "./cases.js";
 import { defaultOut, makeEnv, promptHash, runCases, table, writeResults } from "./run.js";
@@ -69,10 +69,14 @@ async function main() {
   );
   const eligible = summaries
     .filter((s) => s.model in FREE_TPM)
-    .map(
-      (s) =>
-        `${s.model}: ${s.tokensPerQuestion} tokens per question against a ceiling of ${Math.floor(FREE_TPM[s.model]! / FALLBACK_HEADROOM)} (free TPM ${FREE_TPM[s.model]} / ${FALLBACK_HEADROOM}) - ${s.tokensPerQuestion <= FREE_TPM[s.model]! / FALLBACK_HEADROOM ? "eligible as fallback" : "NOT eligible as fallback"}`,
-    );
+    .map((s) => {
+      const freeTpm = FREE_TPM[s.model]!;
+      const ceiling = freeTpm / FALLBACK_HEADROOM;
+      return (
+        `${s.model}: ${s.tokensPerQuestion} tokens per question against a ceiling of ${Math.floor(ceiling)} (free TPM ${freeTpm} / ${FALLBACK_HEADROOM}) - ` +
+        (s.tokensPerQuestion <= ceiling ? "eligible as fallback" : "NOT eligible as fallback")
+      );
+    });
   const mdFile = join(out, "compare.md"),
     cal = readCalibration(out);
   const used = files.flatMap((f) => f.files);
@@ -82,7 +86,7 @@ async function main() {
     "|---|---|---|---|---|---|---|---|---|---|---|",
     ...summaries.map(summaryLine),
     "",
-    `- Date: ${new Date().toLocaleDateString("sv")}. Case set: ${values.tag} (${all.length} cases${values.trial ? ", trial: 2 on B" : ""}).`,
+    `- Date: ${utcDate()} (UTC). Case set: ${values.tag} (${all.length} cases${values.trial ? ", trial: 2 on B" : ""}).`,
     `- Files: ${used.map((f) => `${f.name} (tag ${f.tag}, ${f.date.slice(0, 16)}Z, prompt ${f.promptHash})`).join("; ")}.`,
     ...(hashes.size > 1 ? [`- WARNING: these files ran different prompts (${[...hashes].join(", ")}): not like for like.`] : []),
     `- Judges: ${[...judges].join("; ") || "none run"}. Judge errors: ${judgeErrors}.`,
@@ -97,4 +101,4 @@ async function main() {
   console.log(`\n${md}\n\nwritten to ${mdFile}`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isEntryScript(import.meta.url)) await main();

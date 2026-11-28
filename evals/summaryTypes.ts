@@ -22,7 +22,7 @@ export interface ModelSummary {
   judgedN: number; // how many answers the judge scored (the average is over these)
   p50Seconds: number;
   maxSeconds: number;
-  tokensPerQuestion: number;
+  tokensPerQuestion: number; // mean tokens per case (input + output); a follow-up case asks two or three questions, so per question it is an upper bound
 }
 
 export interface CaseResult {

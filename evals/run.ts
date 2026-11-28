@@ -2,18 +2,19 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
 import { ask, airportTools, buildSystemPrompt, makeProviders, type AskDeps, type ChatTurn } from "../src/core/index.js";
 import { clearResting } from "../src/core/agent/fallback.js";
+import { errorMessage } from "../src/core/errorMessage.js";
 import type { LlmProvider } from "../src/core/llm/provider.js";
 import type { ToolDef } from "../src/core/agent/tools.js";
+import { isEntryScript, utcDate } from "../src/cli/entry.js";
 import { nodeStore } from "../src/cli/nodeStore.js";
 import { COOLDOWN_MS } from "../src/limits.js";
 import { CASES, casesByTag, type EvalCase } from "./cases.js";
 import { familyOf, judgeFor, judgeRow } from "./judge.js";
 import { isDailyQuota, sleep, waitOn429 } from "./rateLimit.js";
 import { failedChecks } from "./summarise.js";
-import { gradeCase, goldenValue, type CheckName, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
+import { gradeCase, goldenValue, type CheckName, type Graded, type JudgeVerdict, type ToolRun, type TurnObs } from "./checks.js";
 
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
@@ -31,7 +32,7 @@ export interface EvalRow {
   reply: string; // last reply
   toolCalls: { name: string; input: unknown; ok: boolean }[];
   steps: number;
-  tokens: number;
+  tokens: number; // input + output, summed over every turn of the case
   latencyMs: number;
   judge?: JudgeVerdict; // set by compare.ts when the judge has read the reply
   modelFailures?: string[]; // when the model did not answer: how each attempt ended ("unverified: ...", "step_limit: ...")
@@ -137,39 +138,40 @@ async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
       if (got.failures.some(isDailyQuota)) break; // the later turns would only meet the same 429
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = errorMessage(err);
     obs.push({ reply: "", tools: [], unverified: [] });
-    const g = gradeCase(c, obs);
-    return row(env, c, obs, { ...g, failures: [`crashed: ${msg}`, ...g.failures] }, { answeredBy, steps, tokens, latencyMs });
+    const graded = gradeCase(c, obs);
+    const crashed = { ...graded, failures: [`crashed: ${msg}`, ...graded.failures] };
+    return toRow(env, c, obs, crashed, { answeredBy, steps, tokens, latencyMs });
   }
-  return { ...row(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }), ...dropped };
+  return { ...toRow(env, c, obs, gradeCase(c, obs), { answeredBy, steps, tokens, latencyMs }), ...dropped };
 }
 
-function row(
+/** The results-file row of one case: what was asked, what came back, how it was graded and what it cost. */
+function toRow(
   env: Env,
   c: EvalCase,
   obs: TurnObs[],
-  g: ReturnType<typeof gradeCase>,
-  m: { answeredBy: string; steps: number; tokens: number; latencyMs: number },
-) {
-  const reply = obs.at(-1)?.reply ?? "";
-  const failures = m.answeredBy === "none" ? ["the model did not answer (data mode)", ...g.failures] : g.failures;
+  graded: Graded,
+  cost: { answeredBy: string; steps: number; tokens: number; latencyMs: number },
+): EvalRow {
+  const failures = cost.answeredBy === "none" ? ["the model did not answer (data mode)", ...graded.failures] : graded.failures;
   return {
     id: c.id,
     tags: c.tags,
     model: env.model,
-    answeredBy: m.answeredBy,
+    answeredBy: cost.answeredBy,
     pass: failures.length === 0,
-    checks: g.checks,
+    checks: graded.checks,
     failures,
     turns: c.turns,
     reference: c.expect.facts?.map((k) => `${k} = ${goldenValue(k)}`).join("; "),
-    reply,
+    reply: obs.at(-1)?.reply ?? "",
     ...(obs.length > 1 ? { replies: obs.map((t) => t.reply) } : {}),
     toolCalls: obs.flatMap((t) => t.tools).map(({ name, input, ok }) => ({ name, input, ok })),
-    steps: m.steps,
-    tokens: m.tokens,
-    latencyMs: m.latencyMs,
+    steps: cost.steps,
+    tokens: cost.tokens,
+    latencyMs: cost.latencyMs,
   };
 }
 
@@ -178,10 +180,10 @@ export async function runCases(env: Env, cases: EvalCase[], pause = 0): Promise<
   const rows: EvalRow[] = [];
   for (const c of cases) {
     if (rows.length) await sleep(pause);
-    const row = await runCase(env, c);
-    rows.push(row);
-    console.log(`${row.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${row.answeredBy}`);
-    if (row.modelFailures?.some(isDailyQuota)) {
+    const result = await runCase(env, c);
+    rows.push(result);
+    console.log(`${result.pass ? "PASS" : "FAIL"}  ${c.id.padEnd(8)} ${result.answeredBy}`);
+    if (result.modelFailures?.some(isDailyQuota)) {
       console.log(`  ${env.model} is out of its daily quota: stopped after ${c.id}, ${cases.length - rows.length} case(s) not run`);
       break;
     }
@@ -194,28 +196,30 @@ export async function runCases(env: Env, cases: EvalCase[], pause = 0): Promise<
  * Rows it cannot judge stay as they are: failing, "waiting for the judge".
  */
 export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: LlmProvider): Promise<EvalRow[]> {
-  const needs = (r: EvalRow) =>
-    r.answeredBy !== "none" && (CASES.find((c) => c.id === r.id)?.expect.refusal || CASES.find((c) => c.id === r.id)?.expect.premise);
-  if (model === "mock" || !rows.some(needs)) return rows;
-  let j = judge;
-  if (!j) {
+  const needsJudge = (r: EvalRow) => {
+    const expect = CASES.find((c) => c.id === r.id)?.expect;
+    return r.answeredBy !== "none" && !!(expect?.refusal || expect?.premise);
+  };
+  if (model === "mock" || !rows.some(needsJudge)) return rows;
+  let theJudge = judge;
+  if (!theJudge) {
     try {
-      j = judgeFor(familyOf(model));
+      theJudge = judgeFor(familyOf(model));
     } catch (err) {
-      console.warn(`no judge, so refusal and false-premise cases stay unjudged: ${err instanceof Error ? err.message : err}`);
+      console.warn(`no judge, so refusal and false-premise cases stay unjudged: ${errorMessage(err)}`);
       return rows;
     }
   }
-  const out: EvalRow[] = [];
+  const judged: EvalRow[] = [];
   for (const r of rows) {
     try {
-      out.push(needs(r) ? await judgeRow(j, r) : r);
+      judged.push(needsJudge(r) ? await judgeRow(theJudge, r) : r);
     } catch (err) {
-      console.warn(`judge failed on ${r.id}: ${err instanceof Error ? err.message : err}`);
-      out.push(r);
+      console.warn(`judge failed on ${r.id}: ${errorMessage(err)}`);
+      judged.push(r);
     }
   }
-  return out;
+  return judged;
 }
 
 export function table(rows: EvalRow[]) {
@@ -262,7 +266,8 @@ export function makeEnv(model: string): Env {
   return { model, deps: { providers: [provider!], tools: airportTools(), data }, waitMs: COOLDOWN_MS };
 }
 
-export const defaultOut = () => join(import.meta.dirname, "results", new Date().toLocaleDateString("sv"));
+/** evals/results/<today, UTC>: the folder a run writes to when --out is not given. */
+export const defaultOut = () => join(import.meta.dirname, "results", utcDate());
 
 async function main() {
   const { values } = parseArgs({
@@ -280,14 +285,14 @@ async function main() {
   const cases = values.case ? CASES.filter((c) => c.id === values.case) : casesByTag(tag); // --case <id>: one case, whatever its tag
   if (!cases.length) throw new Error(`no cases with ${values.case ? "id" : "tag"} "${values.case ?? tag}"`);
   const env = makeEnv(model);
-  console.log(
-    `model ${model} = ${env.deps.providers[0]!.name}:${env.deps.providers[0]!.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`,
-  );
+  const provider = env.deps.providers[0]!;
+  console.log(`model ${model} = ${provider.name}:${provider.model} | tag ${tag} (${cases.length} cases) | prompt hash ${promptHash()}\n`);
   const rows = await runCases(env, cases, Number(values.pause ?? (model === "mock" ? 0 : 4)) * 1000);
   const judged = values["no-judge"] ? rows : await judgeWhereNeeded(model, rows);
   table(judged);
-  writeResults(values.out ?? defaultOut(), model, tag, judged, values.case ? `${model}.case-${values.case}` : undefined); // a --case run has a file of its own: it never replaces a full run
+  // a --case run has a file of its own: it never replaces a full run
+  writeResults(values.out ?? defaultOut(), model, tag, judged, values.case ? `${model}.case-${values.case}` : undefined);
   process.exitCode = judged.every((r) => r.pass) ? 0 : 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isEntryScript(import.meta.url)) await main();
