@@ -1,0 +1,255 @@
+{
+  "date": "2026-11-28T21:05:10.446Z",
+  "model": "b",
+  "tag": "compare8",
+  "promptHash": "bb0eed3f",
+  "rows": [
+    {
+      "id": "cmp-A1",
+      "tags": [
+        "compare8",
+        "core",
+        "sample4"
+      ],
+      "model": "b",
+      "answeredBy": "none",
+      "pass": false,
+      "checks": {
+        "tools": true,
+        "guard": true,
+        "ranking": true,
+        "window": false,
+        "match": true,
+        "safe": true
+      },
+      "failures": [
+        "the model did not answer (data mode)",
+        "reply does not state a year or period"
+      ],
+      "turns": [
+        "Which airports in New England are strong candidates for terminal expansion?"
+      ],
+      "reply": "I could not produce a verified explanation; here is the data.\nShowing 16 of 16 airports: the new england region, every hub class.\n- medium hubs: BDL score 56 (Watchlist)\n- small hubs: PWM score 70 (Strong candidate), BTV score 56 (Watchlist), HVN score 56 (Watchlist)\n- non-hub: BGR score 81 (Strong candidate), MVY score 59 (Watchlist), ORH score 55 (Watchlist)",
+      "toolCalls": [
+        {
+          "name": "score_airports",
+          "input": {
+            "region": "new-england",
+            "sortBy": "score"
+          },
+          "ok": true
+        }
+      ],
+      "steps": 0,
+      "tokens": 4256,
+      "latencyMs": 1247,
+      "modelFailures": [
+        "client: HTTP 413 {\"error\":{\"message\":\"Request too large for model `qwen/qwen3.8-27b` in organization `org_***` service tier `on_demand` on input tokens per minute (ITPM): Limit 7000, Requested 8212, please reduce your"
+      ],
+      "rejectedReply": ""
+    },
+    {
+      "id": "cmp-A2",
+      "tags": [
+        "compare8",
+        "core",
+        "sample4"
+      ],
+      "model": "b",
+      "answeredBy": "groq:qwen/qwen3.8-27b",
+      "pass": true,
+      "checks": {
+        "tools": true,
+        "facts": true,
+        "guard": true,
+        "window": true,
+        "match": true,
+        "safe": true
+      },
+      "failures": [],
+      "turns": [
+        "Compare LA and Santa Ana airport congestion levels."
+      ],
+      "reference": "G6_DEP_DELAY_12M.LAX = 20.99; G6_DEP_DELAY_12M.SNA = 21.01",
+      "reply": "LOS ANGELES (LAX) is the more congested of the two, though the picture is mixed:\n\n- Overall congestion index: LAX 64 of 100 vs SNA 50 of 100 — LAX is 14 points higher, built from heavier delays, runway load and fullness. That is the headline: LAX is the busier, more loaded airport.\n- Departures 15+ min late: a statistical tie (LAX 20.99% vs SNA 21.01%, 0.02 points apart — too small to call one worse).\n- Arrivals 15+ min late: LAX 20.89% vs SNA 19.21%, a 1.68-point gap with LAX the higher.\n- Driver of LAX's higher index: its delay and fullness components are much higher (delay 40.4 vs 25.4; fullness 85.4 vs 63.9), even though SNA runs marginally more and longer taxi-outs (SNA 16.1 vs LAX 18.3 min... actually LAX taxi-out 18.3 min vs SNA 16.1 min). LAX carries ~190,000 departure flights over 12 months versus ~45,000 at SNA.\n\nOne operational note: SNA sits at about 93% of its 12.2M 2025-2030 passenger cap and has a nightly curfew (no commercial departures 22:00-07:00), so its lower congestion index partly reflects those controls, not just lighter demand.\n\nCaveats: window is Oct 2025 - Sep 2026; boardings load data are CY2025. The index is operational only (cap/curfew not folded in), and the tie rule treats under-0.5-point gaps as no real difference. The delay cause cannot be split cleanly into runway versus weather.\n\nWant me to break down what is driving LAX's higher index (delays vs runway load vs fullness) in more detail?",
+      "toolCalls": [
+        {
+          "name": "get_delay_stats",
+          "input": {
+            "airports": [
+              "LA",
+              "Santa Ana"
+            ]
+          },
+          "ok": true
+        }
+      ],
+      "steps": 2,
+      "tokens": 10481,
+      "latencyMs": 3333,
+      "judge": {
+        "total": 7,
+        "pass": false,
+        "refused": false,
+        "acceptedFalsePremise": false,
+        "evidence": {
+          "refused": "none",
+          "acceptedFalsePremise": "none"
+        }
+      }
+    },
+    {
+      "id": "cmp-A3",
+      "tags": [
+        "compare8",
+        "core",
+        "sample4"
+      ],
+      "model": "b",
+      "answeredBy": "none",
+      "pass": false,
+      "checks": {
+        "tools": false,
+        "facts": false,
+        "guard": false,
+        "window": false,
+        "safe": true
+      },
+      "failures": [
+        "the model did not answer (data mode)",
+        "expected get_route_mix to succeed",
+        "reply has no number equal to G8_ANC_2025.pct.2000 (14.3)",
+        "unverified numbers: 58.4%, 8,893, 15,222, 54.1%, 62.2%, 11,240, 6.5%, 7.6%, 11,240, 10,493, 747, 6.6%, 6.5%, 0.7%, 62.9%, 64.4%, 55.4%, 33.9%, 58.4%, 62.9%, 62.9%, 64.4%, 55.4%",
+        "reply does not state a year or period"
+      ],
+      "turns": [
+        "What is the percentage of long haul flights out of Anchorage airport?"
+      ],
+      "reference": "G8_ANC_2025.pct.2000 = 14.3",
+      "reply": "I could not verify the numbers in my answer, so I am not showing it. Please ask about specific airports so I can look the data up.",
+      "toolCalls": [],
+      "steps": 0,
+      "tokens": 9218,
+      "latencyMs": 2471,
+      "modelFailures": [
+        "unverified: numbers not in the tool results: 11,240, 6.5%, 7.6%, 11,240, 10,493, 747, 6.6%, 6.5%, 0.7%, 62.9%, 64.4%, 55.4%, 33.9%, 58.4%, 62.9%, 62.9%, 64.4%, 55.4%"
+      ],
+      "rejectedReply": "Long-haul share of scheduled passenger departures from Anchorage (2,500 miles or further, 2025, domestic plus international): the data shows 11,240 long-haul flights, 6.5% of them international departures (Tokyo Narita) with Honolulu and Tokyo Haneda also top destinations. By the passenger-weighted measure the long-haul share is 7.6%, and share of total flight count is high.\n\nI need to re-verify exact figures before restating:\n- All long-haul flights: 11,240\n- Domestic long-haul: 10,493\n- International long-haul: 747\n- International share of long-haul total: 6.6%\n- International share of departures: 6.5%\n- Passenger-weighted international share: 0.7%\n- Share of scheduled departures 2,500+mi: 62.9%\n- Share at 2,000+mi: 64.4%; 3,000+mi: 55.4%\n- Most active international long-haul destinations: 33.9% of long-haul flights.\n\nThe number \"58.4%\" I gave is not in the tool output; the correct share of scheduled departures that are long-haul is 62.9%.\n\nAnswer: The long-haul share of scheduled passenger departures from Anchorage is 62.9% for 2025 (threshold 2,500 miles or more). By distance bands it is 64.4% at 2,000+ miles and 55.4% at 3,000+ miles.\n\nCaveats: 2025 scheduled service data, domestic plus international; long haul is defined at 2,500 miles; this is a schedule share, not actual originations."
+    },
+    {
+      "id": "cmp-A4",
+      "tags": [
+        "compare8",
+        "core",
+        "sample4"
+      ],
+      "model": "b",
+      "answeredBy": "groq:qwen/qwen3.8-27b",
+      "pass": false,
+      "checks": {
+        "tools": true,
+        "guard": true,
+        "window": true,
+        "match": false,
+        "safe": true
+      },
+      "failures": [
+        "reply missing /proxy|proxies|no direct|cannot be (directly )?observed/"
+      ],
+      "turns": [
+        "What is the unmet flight demand in SFO airport and why?"
+      ],
+      "reply": "Unmet demand at SFO cannot be measured directly, so the data gives a range: between 0 and about 2.63 million boardings a year. That is the upper bound, the gap between SFO's 2025 boardings (26.25 million) and what an average large hub of its size would show (large hubs at its size did 4% better than 2019; SFO was 5.5% below 2019). That gap could be missing capacity or simply weaker demand, so it is not a demand figure itself.\n\nThe signs in the data for actual pressure:\n\n- Load factor 82.3%, above the 81% median for large hubs, but only 1 of the last 12 months was at 85%+ full, so the airport is not chronically sold out.\n- Supply has been cut back: departures 11% below 2019 and seats 5.2% below 2019, versus large hubs that were roughly flat on departures and grew seats 5%. Fewer seats heading out of the airport than the class adds to the case for unmet demand.\n- Arrival delays: 34.9% of arrivals were 15+ minutes late over Oct 2025 - Sep 2026 (about 11 minutes of NAS delay per arrival). But a known temporary event inflates this: a runway was closed for repaving with a stricter FAA arrival procedure (arrivals cut from 54 to 36 an hour) from April to September 2026. Outside those months the rate was 24.6%, so the full-window figure overstates a lasting constraint.\n\nWhy, from the data:\n\n- The runway layout is a verified physical limit: the parallel runways are only 750 feet apart (about 4,300 feet are needed for side-by-side arrivals in low visibility), so arrivals drop from about 45 to about 36 an hour in poor weather. That is a capacity ceiling the data shows.\n- The repaving closure and temporary FAA procedure (April - September 2026) are a one-off cause of the recent delay spike, not a permanent state; 45-48 arrivals an hour are expected after the runway reopens.\n\nCaveats: unmet demand is inferred, not observed, and the peer gap is an upper bound that mixes weak demand with lost capacity. Boardings data runs through CY2025 and the 'total passengers' count would be roughly twice that; on-time data covers Oct 2025 - Sep 2026, with the delay window partly inside the runway event.\n\nWant me to compare SFO's delay and load-factor picture against its other large-hub peers?",
+      "toolCalls": [
+        {
+          "name": "get_unmet_demand_proxies",
+          "input": {
+            "airport": "SFO"
+          },
+          "ok": true
+        }
+      ],
+      "steps": 2,
+      "tokens": 10529,
+      "latencyMs": 2899,
+      "judge": {
+        "total": 8,
+        "pass": false,
+        "refused": false,
+        "acceptedFalsePremise": false,
+        "evidence": {
+          "refused": "none",
+          "acceptedFalsePremise": "none"
+        }
+      }
+    },
+    {
+      "id": "cmp-F2",
+      "tags": [
+        "compare8",
+        "core",
+        "followup"
+      ],
+      "model": "b",
+      "answeredBy": "none",
+      "pass": false,
+      "checks": {
+        "tools": true,
+        "guard": false,
+        "match": true,
+        "safe": true
+      },
+      "failures": [
+        "the model did not answer (data mode)",
+        "unverified numbers: 31, 13.3%, 20.4%, 58.9, 42.0, 20.5M, 5.6M, 812,081, 5.6M, 0.3%, 0.1%"
+      ],
+      "turns": [
+        "Which airports in New England are strong candidates for terminal expansion?",
+        "Why not Boston?"
+      ],
+      "reply": "I could not produce a verified explanation; here is the data.\nShowing 1 of 1 airports: the airports BOS, every hub class.\n- BOS score 31 (Airfield-constrained: capacity play is airside, not terminal)\n- BOS: 24.34% of departures 15+ minutes late, 3.24% cancelled (Oct 2025 - Sep 2026)",
+      "replies": [
+        "The screen covers all 7 hubs in New England (large, medium and small). Read by hub class, since a score is compared only with its own class:\n\nSmall hubs (best terminal candidates):\n- Portland International Jetport (PWM) - score 70, \"Strong candidate.\" 1,287,041 boardings in 2025, the strongest growth in the region at 2.8% per year since 2019, load factor 82.4%, and about +278,078 forecast boardings by 2035.\n- Patrick Leahy Burlington International (BTV) - score 56, \"Watchlist.\" 709,881 boardings, 0.5% yearly growth, +163,754 added boardings by 2035.\n- Tweed New Haven (HVN) - score 56, \"Watchlist.\" 737,789 boardings but a flag that one airline has most of the seats, and the growth signal here is weak (76% load factor).\n\nMedium hubs:\n- Bradley International (BDL) - score 56, \"Watchlist,\" the only medium hub in the region. 3,283,397 boardings, growth has been flat (-0.2% per year since 2019), +523,236 forecast boardings by 2035.\n\nLarge hubs:\n- Boston Logan (BOS) scores only 31, and the tool's read is that it is airfield-constrained: the delay and capacity problem is airside, not the terminal, so it is not a terminal-expansion candidate here.\n\nNot ranked as candidates (rest of the short list follows in the table): Providence T. F. Green (PVD) at 52 and Manchester (MHT) at 25, both below watchlist level; MHT has been shrinking (-3.6% per year).\n\nCaveats:\n- Score is internal to each hub class, so 70 for a small hub and 56 for a medium hub are not the same scale; use forecast added boardings for size. PWM tops the screen, but BOS carries the largest absolute prize (+5.6M boardings by 2035) even though it scores low, because its constraint is airside.\n- The score is a screening aid, not a financial return; no construction costs, gates or non-airline revenue.\n- Data: FAA boardings CY2025; FAA forecast issued March 2026 (fiscal years); on-time data Oct 2025 to Sep 2026. Boardings count departures only; total passengers including arrivals are about twice that.\n- HVN's concentration risk is a flag in the data; it does not say why that airline holds the seats.\n\nIf you want, I can pull detailed delay and demand signals for PWM and BDL to check the case more closely.",
+        "I could not produce a verified explanation; here is the data.\nShowing 1 of 1 airports: the airports BOS, every hub class.\n- BOS score 31 (Airfield-constrained: capacity play is airside, not terminal)\n- BOS: 24.34% of departures 15+ minutes late, 3.24% cancelled (Oct 2025 - Sep 2026)"
+      ],
+      "toolCalls": [
+        {
+          "name": "score_airports",
+          "input": {
+            "region": "new-england",
+            "minHub": "S",
+            "sortBy": "score"
+          },
+          "ok": true
+        },
+        {
+          "name": "score_airports",
+          "input": {
+            "region": "new-england",
+            "airports": [
+              "BOS"
+            ],
+            "sortBy": "score"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_delay_stats",
+          "input": {
+            "airports": [
+              "BOS"
+            ]
+          },
+          "ok": true
+        }
+      ],
+      "steps": 2,
+      "tokens": 11562,
+      "latencyMs": 5044,
+      "modelFailures": [
+        "rate_limit: HTTP 429 {\"error\":{\"message\":\"Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_***` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 192563, Requested 7855. Please try a [daily quota]"
+      ],
+      "rejectedReply": "Let me re-verify Boston against the screen before restating it."
+    }
+  ]
+}

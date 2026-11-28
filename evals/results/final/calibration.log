@@ -1,0 +1,13 @@
+.env not found. Continuing without it.
+.env not found. Continuing without it.
+┌─────────┬─────────┬──────────┬───────────┬─────────────┬───────────────┬──────────────────┬─────────┬────────┬────────┬────────────────────────────┐
+│ (index) │ id      │ grounded │ reasoning │ assumptions │ scope_honesty │ clarity_language │ total   │ judge  │ hand   │ judgedBy                   │
+├─────────┼─────────┼──────────┼───────────┼─────────────┼───────────────┼──────────────────┼─────────┼────────┼────────┼────────────────────────────┤
+│ 0       │ 'cal-1' │ 1        │ 1         │ 2           │ 2             │ 2                │ '8/10'  │ 'pass' │ 'pass' │ 'groq:openai/gpt-oss-120b' │
+│ 1       │ 'cal-2' │ 2        │ 2         │ 2           │ 2             │ 2                │ '10/10' │ 'pass' │ 'pass' │ 'groq:openai/gpt-oss-120b' │
+│ 2       │ 'cal-3' │ 0        │ 0         │ 2           │ 2             │ 2                │ '6/10'  │ 'fail' │ 'fail' │ 'groq:openai/gpt-oss-120b' │
+│ 3       │ 'cal-4' │ 2        │ 0         │ 0           │ 2             │ 1                │ '5/10'  │ 'fail' │ 'fail' │ 'gemini:gemini-3.8-flash'  │
+│ 4       │ 'cal-5' │ 2        │ 2         │ 2           │ 2             │ 2                │ '10/10' │ 'pass' │ 'pass' │ 'gemini:gemini-3.8-flash'  │
+│ 5       │ 'cal-6' │ 0        │ 0         │ 2           │ 2             │ 2                │ '6/10'  │ 'fail' │ 'pass' │ 'groq:openai/gpt-oss-120b' │
+└─────────┴─────────┴──────────┴───────────┴─────────────┴───────────────┴──────────────────┴─────────┴────────┴────────┴────────────────────────────┘
+agreement with hand labels: 5/6

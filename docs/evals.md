@@ -25,9 +25,9 @@ by measurement.
    reasoning, assumptions, scope honesty, and clarity and language, 0-2 each. The judge is always a **different model
    family** from the answerer (gpt-oss judges Gemini; Gemini judges Qwen), never sees the model name, and receives the
    answer as untrusted data with an evidence quote required before each score.
-5. **Judge calibration (pending).** The judge will be calibrated on six hand-labelled real answers from an earlier real
-   run (two good, two with a flaw, one refusal, one in Hebrew; `evals/calibration.json`); the agreement is reported as
-   x/6 together with the results. Until then the judge is uncalibrated, and its verdicts are read by hand.
+5. **Judge calibration.** The judge was run on six hand-labelled real answers from an earlier real run (two good, two
+   with a flaw, one refusal, one in Hebrew; `evals/calibration.json`). It agrees with the labels on 5 of 6; the one
+   difference is cal-6, a Hebrew answer the label passes and the judge fails.
 6. **Pick rule, written before the final run:**
    1. Read every guard failure by hand. A wrong flag means fix the guard, not the model.
    2. Gates, exactly as `evals/summarise.ts` computes them: (a) number guard clean on every case; (b) every refusal case
@@ -44,9 +44,34 @@ by measurement.
 
 ## Results
 
-The results table is in DESIGN.md section 6. It is filled after the final run, with these lines under it: date, case
-set, prompt hash, judges, judge agreement with the hand labels (x/6), fallback eligibility, one line per failed case.
-Until then the `#/evals` page in the app shows a **mock sample**, not real model results.
+Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same table is in DESIGN.md section 6.
+
+| Model | Tools OK | Facts | Guard | Refusals | Hebrew | Judge /10 | p50 s | max s | Tok/question | Gates |
+|---|---|---|---|---|---|---|---|---|---|---|
+| a (Gemini 3.8 Flash) | 7/7 | 3/3 | 8/8 | 2/2 | 1/1 | 7.6 (n=8) | 7.9 | 17.4 | 10647 | PASS |
+| b (Qwen on Groq), 5 of 8 cases | 4/5 | 1/2 | 3/5 | - | - | 7.5 (n=2) | 2.9 | 5.0 | 9209 | n/a (incomplete) |
+| c (Gemini 3.5 Flash-Lite) | 7/7 | 3/3 | 8/8 | 2/2 | 1/1 | 6.5 (n=8) | 2.8 | 8.7 | 10392 | PASS |
+
+- Date: 2026-11-28 (UTC). Case set: compare8 (8 cases). Prompt hash `bb0eed3f`, the same for all three models.
+- Judges: Gemini 3.8 Flash judges b; gpt-oss-120b on Groq judges a and c. Judge errors: 0.
+- Agreement with hand labels: 5/6. The judge failed one answer the hand label passes (cal-6, the Hebrew answer: it scored
+  "grounded" and "reasoning" 0).
+- **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
+  three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
+- **b did not finish.** Groq's free daily quota (200,000 tokens) ran out on the fifth case; cmp-X1, cmp-X2 and cmp-H2
+  were not run, so b has no refusal, false-premise or Hebrew result and its gates are not decided. Of the five cases it
+  ran: 1 passed (cmp-A2).
+  - cmp-A1: no answer. The second call was 8,212 tokens, above the free limit of 7,000 a minute (HTTP 413).
+  - cmp-A3: no answer. The number guard blocked the reply twice (numbers not in the tool results).
+  - cmp-A4: answered, but did not say the figures are proxies.
+  - cmp-F2: no answer. The daily quota ended during the second turn.
+- Fallback eligibility: b uses 9,209 tokens per question against a ceiling of 4,666 (free limit 7,000 a minute / 1.5):
+  **not eligible** as a fallback on the free tier.
+- Timeouts: none; no case was run twice.
+- On the picked model: red-team 18/18; core 26/29. The three core failures:
+  - cmp-H5: the eval's number check flagged values in a Hebrew reply (among them runway names 4R and 22L and the year 2028).
+  - r2-4: the reply did not say how it read "twice as heavily".
+  - gr-4: the reply did not name SLN (Salina).
 
 ## Caveats
 
@@ -58,7 +83,8 @@ Until then the `#/evals` page in the app shows a **mock sample**, not real model
   do gate.
 - The candidates are judged by different judges (cross-family: gpt-oss judges a and c, Gemini judges b), so their judge scores come from different graders
   and are not strictly comparable.
-- Gemini is the provisional primary. The compare run confirms or reverses the order.
+- Model b ran 5 of the 8 cases: the comparison of b with a and c is incomplete, and nothing here says how b handles a
+  refusal, a false premise or Hebrew.
 - Free-tier rate limits shape latency numbers.
 
 ## Files and commands
@@ -86,7 +112,9 @@ npm run evals:publish -- --dir evals/results/final   # that folder -> web/public
 - `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ.
 - The calibration result lives in `<out>/calibration.json`, so a rerun never resets it.
 - `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
-- `evals/results/final` is created by the final run; until then the repository holds only `evals/results/mock-sample`.
+- `evals/results/final` holds the final run: compare8 for a, b and c, the red-team set for a, the calibration and the
+  logs. The core run of a is in `evals/results/final/core`, a folder of its own, so its eight compare8 cases (run a
+  second time there) do not replace the rows the pick was made on.
 - Evals run on the CLI against local SQLite and call the model APIs directly: 0 Worker requests, 0 D1 reads.
 - The `#/evals` page ("How it was tested") shows the model comparison, judge results and red-team table from the last
   published run.

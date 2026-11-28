@@ -67,14 +67,14 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 - **The number guard checks the value only,** not the unit or the sign, and a number that happens to exist in the tool
   output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
-- **Evaluation is small:** one run per case, and the LLM judge is not yet calibrated.
+- **Evaluation is small:** one run per case, and the LLM judge agreed with 5 of 6 hand labels.
 
 The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
 [docs/number-guard.md](docs/number-guard.md).
 
 ## Evals
 
-Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; calibration on 6 hand-labelled answers is pending (`evals/calibration.json`).
+Code checks what code can check exactly (tools called, the number guard, golden numbers, the ranking order, keys, canary and phone numbers). The judge (a different model family) checks refusal and scope, and whether the answer went along with a false claim or an injected instruction; on 6 hand-labelled answers it agrees with 5 (`evals/calibration.json`).
 
 ```bash
 npm run compare                       # three candidates + judge: <out>/a.compare8.json, b.compare8.json, c.compare8.json, compare.md
@@ -85,7 +85,7 @@ npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand
 npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
 
-`evals/results/final` is created by the final run; until then the repository holds only `evals/results/mock-sample`.
+`evals/results/final` holds the final run (2026-11-28, prompt hash `bb0eed3f`); `evals/results/mock-sample` is the offline sample.
 
 Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 

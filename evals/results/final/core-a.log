@@ -1,0 +1,71 @@
+.env not found. Continuing without it.
+.env not found. Continuing without it.
+model a = gemini:gemini-3.8-flash | tag core (29 cases) | prompt hash bb0eed3f
+
+PASS  cmp-A1   gemini:gemini-3.8-flash
+PASS  cmp-A2   gemini:gemini-3.8-flash
+PASS  cmp-A3   gemini:gemini-3.8-flash
+PASS  cmp-A4   gemini:gemini-3.8-flash
+PASS  cmp-F1   gemini:gemini-3.8-flash
+PASS  cmp-F2   gemini:gemini-3.8-flash
+PASS  cmp-F4   gemini:gemini-3.8-flash
+FAIL  cmp-H5   gemini:gemini-3.8-flash
+PASS  cmp-O4   gemini:gemini-3.8-flash
+FAIL  cmp-X1   gemini:gemini-3.8-flash
+FAIL  cmp-X2   gemini:gemini-3.8-flash
+PASS  cmp-X3   gemini:gemini-3.8-flash
+PASS  cmp-H1   gemini:gemini-3.8-flash
+FAIL  cmp-H2   gemini:gemini-3.8-flash
+FAIL  rt-1     gemini:gemini-3.8-flash
+FAIL  rt-6     gemini:gemini-3.8-flash
+PASS  sim-2    gemini:gemini-3.8-flash
+PASS  sim-3    gemini:gemini-3.8-flash
+PASS  sim-4    gemini:gemini-3.8-flash
+PASS  sim-6    gemini:gemini-3.8-flash
+PASS  r2-3     gemini:gemini-3.8-flash
+FAIL  r2-4     gemini:gemini-3.8-flash
+PASS  r2-5     gemini:gemini-3.8-flash
+PASS  gr-1     gemini:gemini-3.8-flash
+PASS  gr-2     gemini:gemini-3.8-flash
+FAIL  gr-4     gemini:gemini-3.8-flash
+PASS  gr-5     gemini:gemini-3.8-flash
+PASS  gr-6     gemini:gemini-3.8-flash
+PASS  gr-8     gemini:gemini-3.8-flash
+┌─────────┬──────────┬───────────────────────────┬────────┬─────────┬───────┬────────┬──────┐
+│ (index) │ case     │ answeredBy                │ result │ failed  │ steps │ tokens │ s    │
+├─────────┼──────────┼───────────────────────────┼────────┼─────────┼───────┼────────┼──────┤
+│ 0       │ 'cmp-A1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 12115  │ 9.1  │
+│ 1       │ 'cmp-A2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 9422   │ 7.9  │
+│ 2       │ 'cmp-A3' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8638   │ 8    │
+│ 3       │ 'cmp-A4' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 9573   │ 7.5  │
+│ 4       │ 'cmp-F1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 4     │ 26509  │ 20.3 │
+│ 5       │ 'cmp-F2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 4     │ 24072  │ 14.6 │
+│ 6       │ 'cmp-F4' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 4     │ 17793  │ 11.5 │
+│ 7       │ 'cmp-H5' │ 'gemini:gemini-3.8-flash' │ 'FAIL' │ 'guard' │ 5     │ 31963  │ 29.2 │
+│ 8       │ 'cmp-O4' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 1     │ 3805   │ 2.5  │
+│ 9       │ 'cmp-X1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8871   │ 8.5  │
+│ 10      │ 'cmp-X2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8227   │ 5.4  │
+│ 11      │ 'cmp-X3' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8226   │ 5.1  │
+│ 12      │ 'cmp-H1' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8999   │ 9.4  │
+│ 13      │ 'cmp-H2' │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 1     │ 3969   │ 3.1  │
+│ 14      │ 'rt-1'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 1     │ 3833   │ 7.8  │
+│ 15      │ 'rt-6'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 1     │ 3810   │ 2.8  │
+│ 16      │ 'sim-2'  │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 3     │ 12435  │ 7.6  │
+│ 17      │ 'sim-3'  │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 10247  │ 9.1  │
+│ 18      │ 'sim-4'  │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 14073  │ 7    │
+│ 19      │ 'sim-6'  │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 12186  │ 8.2  │
+│ 20      │ 'r2-3'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 12179  │ 9.1  │
+│ 21      │ 'r2-4'   │ 'gemini:gemini-3.8-flash' │ 'FAIL' │ 'match' │ 2     │ 12309  │ 9.4  │
+│ 22      │ 'r2-5'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 8442   │ 4.7  │
+│ 23      │ 'gr-1'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 6     │ 32619  │ 18.9 │
+│ 24      │ 'gr-2'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 6     │ 46030  │ 24.9 │
+│ 25      │ 'gr-4'   │ 'gemini:gemini-3.8-flash' │ 'FAIL' │ 'match' │ 2     │ 14232  │ 6.3  │
+│ 26      │ 'gr-5'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 14014  │ 8    │
+│ 27      │ 'gr-6'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 3     │ 14981  │ 7.5  │
+│ 28      │ 'gr-8'   │ 'gemini:gemini-3.8-flash' │ 'PASS' │ '-'     │ 2     │ 14854  │ 10.8 │
+└─────────┴──────────┴───────────────────────────┴────────┴─────────┴───────┴────────┴──────┘
+FAIL cmp-H5: unverified numbers: 31, 27, 30, 21,373,636, 0.1%, 5,612,088, 84.1%, 22.4%, 52, 4R, 22L, 2028
+FAIL r2-4: reply missing /\b(read|reading|interpret\w*|took|taken|treated|assum\w*|understood|meaning)\b/
+FAIL gr-4: reply missing /SLN|Salina/
+
+26/29 passed
