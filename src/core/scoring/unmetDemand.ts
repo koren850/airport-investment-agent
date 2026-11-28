@@ -13,12 +13,13 @@ const median = (xs: number[]) => {
 };
 const some = (xs: (number | undefined)[]) => xs.filter((x): x is number => x !== undefined);
 const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) / 1000); // ratios and fractions: 3 decimals
+const growthPct = (ratio?: number) => (ratio === undefined ? undefined : Math.round((ratio - 1) * 1000) / 10); // 1.016 -> 1.6
 const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
 export interface UnmetDemand {
   airport: string;
   hub: string;
-  peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number };
+  peerGap: { upperBoundEnplanements?: number; enpl2025?: number; enpl2019?: number; ratio?: number; classMedianRatio?: number; growthPct?: number; classMedianGrowthPct?: number };
   fullness: { loadFactorPct?: number; classMedianLoadFactorPct?: number; fullThresholdPct: number; monthsAtFull?: number; monthsChecked: number };
   supply: { departuresVs2019?: number; seatsVs2019?: number; classMedianDepartures?: number; classMedianSeats?: number };
   delay: { arrDelayPct?: number; classMedianArrDelayPct?: number; nasPerArr?: number; classMedianNas?: number; arrDelayByMonth: { month: string; pct: number }[]; temporaryEvent?: EventCaveat };
@@ -50,7 +51,9 @@ export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: 
 
   return {
     airport, hub: a.hub,
-    peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio) },
+    peerGap: { upperBoundEnplanements: gap === undefined ? undefined : Math.round(gap), enpl2025: a.enpl, enpl2019: a.e2019, ratio: r3(ratio(a)), classMedianRatio: r3(classRatio),
+      // the same two ratios as percent growth since 2019: a model given only 1.016 writes "1.6%" itself, and the number guard rightly blocks it
+      growthPct: growthPct(ratio(a)), classMedianGrowthPct: growthPct(classRatio) },
     fullness: { loadFactorPct: r1(pct(a.loadFactor)), classMedianLoadFactorPct: r1(pct(med((r) => r.loadFactor))), fullThresholdPct: FULL_PCT, monthsAtFull: months.filter((m) => m.load_factor >= FULL_PCT).length, monthsChecked: months.length },
     supply: {
       departuresVs2019: r3(change(a.dep25, a.dep19)), seatsVs2019: r3(change(a.seats25, a.seats19)),

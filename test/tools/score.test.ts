@@ -70,6 +70,12 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect((await run(scoreAirports, { region: "new-england" }))).not.toHaveProperty("weightsAskedPct");
   });
 
+  it("growth since 2019 comes back as a percent too, so the answer need not convert the ratio itself (eval cmp-F2)", async () => {
+    const { full: _full, ...forModel } = (await run(getUnmetDemandProxies, { airport: "BOS" })) as unknown as { peerGap: Record<string, number>; full: unknown };
+    expect(forModel.peerGap).toMatchObject({ ratio: 1.016, growthPct: 1.6, classMedianRatio: 1.04, classMedianGrowthPct: 4 });
+    expect(checkAnswer("BOS grew 1.6% since 2019.", collectNumbers(dataOnly(forModel))).unverified).toEqual([]);
+  });
+
   it("a weight the model chose is not evidence: 42% passes only when the user typed it", async () => {
     const { full: _full, ...forModel } = (await run(scoreAirports, { region: "new-england", weights: { growth: 0.42 } })) as Record<string, unknown>;
     const answer = "Growth carries 42% of the score.";
