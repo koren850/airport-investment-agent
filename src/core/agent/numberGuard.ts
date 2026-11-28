@@ -1,10 +1,17 @@
 // The number guard: every number in the final answer must come from this turn's tool results, the user's message or the reference list.
-// It does not judge the text, it only looks at the digits. A number passes when a known number, rounded the way
-// the answer rounds it, gives the same value. Known = tool data values (not the model's tool arguments), the user's message, REFERENCE_NUMBERS.
+// It does not judge the text, it only looks at the digits.
 //
-// Two plain steps: find every digit run, then read what is glued behind it (the suffix).
-// Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the
-// tool output passes), and bare whole numbers up to SMALL_COUNT are not checked at all.
+// Known (what lets a number pass):
+//  - values in the tool results (not field names, not the model's tool arguments, not prose fields like sources and caveats),
+//  - numbers in the user's message,
+//  - REFERENCE_NUMBERS (years, scale and definitions) as plain numbers, and bare whole numbers up to SMALL_COUNT.
+// A number matches a known one when it equals it rounded the way the answer rounds ("21%" for 20.99, "5.6M" for 5,612,088);
+// "43%" also matches a fraction 0.43. Links the tools gave are skipped; any other link is checked digit by digit.
+//
+// Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
+// Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the tool
+// output passes); a zero-width space splits a number in two; CJK numerals are not read. Digits that NFKC does not fold to 0-9
+// (Arabic-Indic, Devanagari, ...) are not read: the answer is flagged with them as written (fail closed).
 
 import { REFERENCE_NUMBERS } from "../scoring/config.js";
 
@@ -14,52 +21,48 @@ export interface GuardResult {
 }
 
 const SMALL_COUNT = 12; // "top 3", "12 months": bare whole numbers up to this are not checked
-
-// A digit run: "5,612,088", "20.99", "2500". Commas count only as thousands groups.
-const DIGITS = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
-
-// What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
-const SCALE: Record<string, number> = { k: 1e3, thousand: 1e3, אלף: 1e3, m: 1e6, mn: 1e6, million: 1e6, מיליון: 1e6, b: 1e9, bn: 1e9, billion: 1e9, מיליארד: 1e9 };
-const scaleOf = (suffix: string): number => { const k = suffix.toLowerCase(); return Object.hasOwn(SCALE, k) ? SCALE[k]! : 1; }; // own keys only: "constructor" is not a scale
-const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
-
-// Accepted as plain numbers only (with a % they must come from a tool): the years, scale and definitions the tools talk about.
-// Years are otherwise ordinary numbers: "2021" must come from a tool.
 const REFERENCE = new Set(REFERENCE_NUMBERS);
 
+// A digit run: "5,612,088", "20.99", "2500", ".5". Commas count only as thousands groups.
+const DIGITS = /(?<![\w.])\.\d+|\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+
+// What multiplies the number when it follows it. Any other glued letters (mins, pax, ft, hrs, mi, x) are a plain number.
+const SCALE = new Map([["k", 1e3], ["thousand", 1e3], ["אלף", 1e3], ["m", 1e6], ["mn", 1e6], ["million", 1e6], ["מיליון", 1e6], ["b", 1e9], ["bn", 1e9], ["billion", 1e9], ["מיליארד", 1e9]]);
+const scaleOf = (suffix: string): number => SCALE.get(suffix.toLowerCase()) ?? 1;
+const PERCENT_WORDS = new Set(["percent", "pct", "אחוז"]);
+
+// What is behind the digits: letters or % glued to them ("5.6M", "21%", "mins"), else after spaces / ** / _ a % or a word ("9 %", "**9**%", "5 million"),
+// else a short scale ("8 M", "2 bn", "12 k"; case matters, "5 m" is not million).
+const GAP = String.raw`[^\S\n]*[*_]*[^\S\n]*`;
+const GLUED = /^(?:%|[A-Za-z]+)/;
+const SPACED_WORD = new RegExp(`^${GAP}(?:%|million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)`, "i");
+const SPACED_SHORT = new RegExp(`^${GAP}(?:[kMB]|mn|bn)(?![A-Za-z])`);
+const CODE_PREFIX = /\b([A-Z]{1,3})-?$/;
+
 interface Found {
+  shown: string; // as written in the answer: "5,612,088", "21 %", "5.6M"
   written: string; // "5,612,088"
   value: number; // 5612088, scaled when a suffix says so
   suffix: string; // "%", "M", "million", "ft", or ""
-  start: number;
-  end: number; // end of the digits plus the suffix
-}
-
-/** What is glued behind the digits: raw is the text it covers, suffix is the same without spaces ("percent" counts as "%"). */
-function readSuffix(after: string): { raw: string; suffix: string } {
-  const percentSign = /^%/.exec(after);
-  const gluedLetters = /^[A-Za-z]+/.exec(after); // k, M, bn, mins, ft, pct
-  const spacedWord = /^ ?(?:million|billion|thousand|percent|pct|מיליון|מיליארד|אלף|אחוז)/i.exec(after);
-  const raw = (percentSign ?? gluedLetters ?? spacedWord)?.[0] ?? "";
-  const word = raw.trim();
-  return { raw, suffix: PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word };
 }
 
 /** Every number in the text, with its suffix. */
 function numbersIn(text: string): Found[] {
   const out: Found[] = [];
   for (const m of text.matchAll(DIGITS)) {
-    const start = m.index!;
     const written = m[0];
-    const { raw, suffix } = readSuffix(text.slice(start + written.length));
-    const scale = scaleOf(suffix);
-    // A code is a short capital prefix with nothing that makes it a quantity: A320, B6, T-100 ("USD45m", "near-90%" are numbers).
-    const isCode = /\b[A-Z]{1,3}-?$/.test(text.slice(0, start)) && suffix !== "%" && scale === 1;
-    if (isCode) continue;
+    const after = text.slice(m.index! + written.length);
+    const raw = (GLUED.exec(after) ?? SPACED_WORD.exec(after) ?? SPACED_SHORT.exec(after))?.[0] ?? "";
+    const word = raw.replace(/^[\s*_]+/, "");
+    const suffix = PERCENT_WORDS.has(word.toLowerCase()) ? "%" : word;
+    // A code is a short capital prefix before 1-4 plain digits: A320, B6, T-100. A currency/period prefix, a comma or a decimal makes it a number:
+    // "USD4,500,000", "USD312.50", "FY2031", "A1,234,567", "LAX-5,612,088" are checked.
+    const prefix = CODE_PREFIX.exec(text.slice(0, m.index!))?.[1];
+    if (prefix && !/^(?:FY|CY|USD|EUR|GBP)$/.test(prefix) && /^\d{1,4}$/.test(written) && suffix !== "%" && scaleOf(suffix) === 1) continue;
     // "2020s" and "99th": the s or th is not a unit. The number is still checked (and small counts like "3rd" stay unchecked).
     const isEnding = /^(?:s|st|nd|rd|th)$/i.test(suffix);
-    const length = written.length + (isEnding ? 0 : raw.length);
-    out.push({ written, value: Number(written.replace(/,/g, "")) * scale, suffix: isEnding ? "" : suffix, start, end: start + length });
+    const unit = isEnding ? "" : suffix;
+    out.push({ shown: written + (isEnding ? "" : raw), written, value: Number(written.replace(/,/g, "")) * scaleOf(unit), suffix: unit });
   }
   return out;
 }
@@ -82,31 +85,20 @@ export function dataOnly(result: unknown): string[] {
 }
 
 /**
- * Digits in any script become 0-9 before anything is read: fullwidth "４３" (NFKC), Arabic-Indic "٤٣", Devanagari; Arabic % and separators too.
- * Unicode decimal digits come in runs of ten in order, so the value is the distance from the start of the run, modulo 10.
- * Other numeric signs (superscripts, subscripts, fractions, circled numbers) get a space in front first, so "21¹" reads as 21 and 1, not 211.
- * Applied to the answer, the tool data, the user's message and links alike, so both sides of the comparison are written the same way.
- * Known limits: a zero-width space inside a number splits it into two numbers, and CJK numerals (二十一) are not digits and are not read.
+ * Fullwidth and mathematical digits fold to 0-9 (NFKC). Other numeric signs (superscripts, subscripts, fractions, circled numbers)
+ * get a space in front first, so "21¹" reads as 21 and 1, not 211. Applied to the answer, the tool data, the user's message and links alike.
+ * Digits NFKC leaves alone (Arabic-Indic, Devanagari) stay as they are: see NON_ASCII_DIGITS.
  */
-function asciiDigits(text: string): string {
-  const isDigit = (cp: number) => /\p{Nd}/u.test(String.fromCodePoint(cp));
-  return text.replace(/\p{No}+/gu, " $&").normalize("NFKC").replace(/[\u066A\u066B\u066C]/g, (c) => ({ "\u066A": "%", "\u066B": ".", "\u066C": "," })[c]!).replace(/\p{Nd}/gu, (d) => {
-    const cp = d.codePointAt(0)!;
-    if (cp < 128) return d;
-    let zero = cp;
-    while (isDigit(zero - 1)) zero--;
-    return String((cp - zero) % 10);
-  });
-}
+const normalise = (text: string): string => text.replace(/\p{No}+/gu, " $&").normalize("NFKC");
+const NON_ASCII_DIGITS = /(?![0-9])\p{Nd}[\p{Nd}.,٫٬]*[%٪]?/gu;
 
 // A link: http(s)://... or a bare www. host, up to whitespace or a closing ) ] > " '. Sentence punctuation and markdown marks (* _ ` ~) at the end are not part of it.
 const URL = /(?:https?:\/\/|www\.)[^\s)\]>"']+/gi;
-const linksIn = (text: string): { url: string; start: number }[] =>
-  [...text.matchAll(URL)].map((m) => ({ url: m[0].replace(/[.,;:!?*_`~]+$/, ""), start: m.index! }));
+const bare = (link: string): string => link.replace(/[.,;:!?*_`~]+$/, "");
 
 /** Every link in a tool result or a message, prose fields (sources, url) included: these are the links an answer may quote. */
 export function collectUrls(value: unknown, into = new Set<string>()): Set<string> {
-  if (typeof value === "string") for (const l of linksIn(asciiDigits(value))) into.add(l.url);
+  if (typeof value === "string") for (const link of normalise(value).match(URL) ?? []) into.add(bare(link));
   else if (Array.isArray(value)) value.forEach((v) => collectUrls(v, into));
   else if (value && typeof value === "object") Object.values(value).forEach((v) => collectUrls(v, into));
   return into;
@@ -116,7 +108,7 @@ export function collectUrls(value: unknown, into = new Set<string>()): Set<strin
 export function collectNumbers(texts: string[]): Set<number> {
   const found = new Set<number>();
   for (const t of texts)
-    for (const n of numbersIn(asciiDigits(t).replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
+    for (const n of numbersIn(normalise(t).replace(URL, " "))) { // digits inside a link (a date in a path, "100-years") are not data
       found.add(Number(n.written.replace(/,/g, "")));
       found.add(n.value);
     }
@@ -125,16 +117,16 @@ export function collectNumbers(texts: string[]): Set<number> {
 
 /** knownUrls: links this turn's tool results (or the user) gave, exactly as written. Only those are skipped; any other link is checked digit by digit. */
 export function checkAnswer(answer: string, known: Set<number>, knownUrls: ReadonlySet<string> = new Set()): GuardResult {
-  let text = asciiDigits(answer).replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " "); // list numbering: "1. SFO", "13. **WST**"
-  // a quoted source link is not a claim: blank it (same length, so positions hold). An invented link stays, so "https://x.com/43%" is still checked.
-  for (const l of linksIn(text)) if (knownUrls.has(l.url)) text = text.slice(0, l.start) + " ".repeat(l.url.length) + text.slice(l.start + l.url.length);
+  const text = normalise(answer)
+    .replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " ") // list numbering: "1. SFO", "13. **WST**"
+    .replace(URL, (link) => (knownUrls.has(bare(link)) ? " " : link)); // a quoted source link is not a claim; an invented one stays, so "https://x.com/43%" is still checked
   const unverified: string[] = [];
   for (const n of numbersIn(text)) {
     const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
     const isReference = n.suffix !== "%" && REFERENCE.has(n.value);
-    if (isSmall || isReference) continue;
-    if (!isDerivable(n, known)) unverified.push(text.slice(n.start, n.end).trim());
+    if (!isSmall && !isReference && !isDerivable(n, known)) unverified.push(n.shown.trim());
   }
+  unverified.push(...(text.match(NON_ASCII_DIGITS) ?? []));
   return { ok: unverified.length === 0, unverified };
 }
 

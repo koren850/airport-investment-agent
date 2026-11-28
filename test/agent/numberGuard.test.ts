@@ -177,23 +177,21 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect([...collectUrls("see **https://e.org/a_b** and `www.e.org/c`")]).toEqual(["https://e.org/a_b", "www.e.org/c"]);
   });
 
-  it("digits in other scripts are checked like ASCII digits (fullwidth, Arabic-Indic, Devanagari)", () => {
-    // unknown numbers are caught
+  it("fullwidth digits fold to ASCII; Arabic-Indic and Devanagari digits fail closed (flagged as written)", () => {
     expect(unverified("Delays were ３５.５%.")).toEqual(["35.5%"]);
-    expect(unverified("Delays were ٣٥٫٥٪.")).toEqual(["35.5%"]);
-    expect(unverified("Delays were ۳۵.۵%.")).toEqual(["35.5%"]); // Extended Arabic-Indic (Persian)
-    expect(unverified("BOS had ७,३००,००० boardings.")).toEqual(["7,300,000"]);
-    // known numbers still pass
     expect(unverified("Delays were ２１.０% of departures.")).toEqual([]);
-    expect(unverified("٢١٫٠٪")).toEqual([]);
-    expect(unverified("BOS had ٥٬٦١٢٬٠٨٨ boardings.")).toEqual([]);
+    expect(unverified("Delays were ٣٥٫٥٪.")).toEqual(["٣٥٫٥٪"]);
+    expect(unverified("٢١٫٠٪")).toEqual(["٢١٫٠٪"]); // even when the value would be known
+    expect(unverified("BOS had ٥٬٦١٢٬٠٨٨ boardings.")).toEqual(["٥٬٦١٢٬٠٨٨"]);
+    expect(unverified("Delays were ۳۵.۵%.")).toEqual(["۳۵.۵%"]); // Extended Arabic-Indic (Persian)
+    expect(unverified("BOS had ७,३००,००० boardings.")).toEqual(["७,३००,०००"]);
   });
 
-  it("non-ASCII digits in the user's message or the tool data are known numbers; links are compared after the same normalisation", () => {
+  it("fullwidth digits in the user's message or the tool data are known numbers; other scripts are not; links are compared after folding", () => {
     const seen = collectNumbers(["compare with ٣٥٫٥٪ and ４３ flights", JSON.stringify({ n: "७७" })]);
-    expect([seen.has(35.5), seen.has(43), seen.has(77)]).toEqual([true, true, true]);
-    expect(checkAnswer("35.5% and 43 flights, 77 routes", seen).unverified).toEqual([]);
-    expect(checkAnswer("٣٥٫٥٪", seen).unverified).toEqual([]);
+    expect([seen.has(35.5), seen.has(43), seen.has(77)]).toEqual([false, true, false]);
+    expect(checkAnswer("43 flights", seen).unverified).toEqual([]);
+    expect(checkAnswer("٣٥٫٥٪", seen).ok).toBe(false);
     const urls = collectUrls({ sources: [{ url: "https://e.org/data/１９８７.zip" }] });
     expect([...urls]).toEqual(["https://e.org/data/1987.zip"]);
     expect(checkAnswer("https://e.org/data/1987.zip and https://e.org/data/１９８７.zip", known, urls).unverified).toEqual([]);
@@ -207,9 +205,9 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(unverified("35⁵% late")).toEqual(["35", "5%"]); // read as 35 and 5%, each checked on its own; neither is in the data
   });
 
-  it("a long run of digit blocks still maps each digit to 0-9", () => {
-    expect(unverified("𝟛𝟝.𝟝% and ３５.５%")).toEqual(["35.5%", "35.5%"]); // mathematical digits (NFKC) and fullwidth
-    expect(unverified("߃߅.߅%")).toEqual(["35.5%"]); // NKo
+  it("mathematical digits fold (NFKC); NKo digits fail closed", () => {
+    expect(unverified("𝟛𝟝.𝟝% and ３５.５%")).toEqual(["35.5%", "35.5%"]);
+    expect(unverified("߃߅.߅%")).toEqual(["߃߅.߅%"]);
   });
 
   it("an exact 1 in the data is not 100%; a real fraction and a real 100 still are", () => {
@@ -238,6 +236,31 @@ describe("number guard: suffixes, years and prose fields", () => {
     expect(bad("100% of SNA flights were late")).toBe(false);
     expect(bad("15% of LAX flights were cancelled")).toBe(false);
     expect(bad("LAX handled 2050 flights")).toBe(false);
+  });
+});
+
+describe("suffix and code reading", () => {
+  const k = new Set([0.43, 20.99, 5612088, 8_000_000, 2_000_000_000, 12_000]);
+  const un = (a: string) => checkAnswer(a, k).unverified;
+  it("G1: a space, NBSP or ** between the number and % or a short scale does not skip the suffix", () => {
+    expect(un("9 %")).toHaveLength(1);
+    expect(un("9\u00a0%")).toHaveLength(1);
+    expect(un("**9**%")).toHaveLength(1);
+    expect(un("43 %")).toEqual([]);
+    expect(un("**43**%")).toEqual([]);
+    expect(un("8 M")).toEqual([]);
+    expect(un("2 bn")).toEqual([]);
+    expect(un("12 k")).toEqual([]);
+    expect(un("9 M")).toHaveLength(1);
+  });
+  it("G2: a code is a capital prefix before 1-4 plain digits; currency, period prefixes, commas and decimals are numbers", () => {
+    for (const a of ["USD4,500,000", "USD312.50", "FY2031", "A1,234,567", "LAX-5,612,087"]) expect(un(a), a).toHaveLength(1);
+    expect(un("LAX-5,612,088")).toEqual([]);
+    expect(un("A320 and B6 and T-100")).toEqual([]);
+  });
+  it("G3: .5% is 0.5%", () => {
+    expect(checkAnswer(".5%", new Set([0.005])).ok).toBe(true);
+    expect(checkAnswer(".5%", new Set([5])).ok).toBe(false);
   });
 });
 
