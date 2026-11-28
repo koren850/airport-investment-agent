@@ -62,6 +62,18 @@ Scripts are idempotent: files in `data/raw/` and sources already in `source_meta
 T-100 `class`: F scheduled passenger, L non-scheduled passenger, G/P cargo. Passenger questions: filter `class='F'`
 (or F, L) and say so. Raw zips are deleted after aggregation.
 
+## Security and privacy
+
+- The site is private behind Cloudflare Access (email one-time PIN). The Worker also verifies the `Cf-Access-Jwt-Assertion`
+  token (RS256, audience, issuer, expiry) on every `/api/*` route except `GET /api/health`. With `ACCESS_AUD` empty the check is
+  off (local dev only).
+- **Logging.** Questions are stored with the reviewer's email for this demo review, in the D1 table `audit` (question cut to 1000
+  characters, language, model, latency, outcome, steps, tool names). Nothing else is stored: no answers, no history, no IP
+  address. The page footer says so: "Access is restricted. Questions are logged for this demo review." Worker logs
+  (`console`) never contain message text.
+- `/api/admin/audit` and the `#/admin` page are for `ADMIN_EMAIL` only.
+- Apply the table once: `npx wrangler d1 migrations apply airport-agent --remote`.
+
 ## Folder map
 
 ```

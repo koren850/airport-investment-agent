@@ -32,6 +32,7 @@ function verifier(published: () => JsonWebKey[]) {
 }
 const cfg = { teamDomain: TEAM, aud: AUD };
 
+const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
 describe("access verifier", () => {
   it("accepts a valid token and returns the lower-cased email", async () => {
     const { v, fetchFn } = verifier(() => [key1.jwk]);
@@ -121,12 +122,12 @@ describe("identify and the worker", () => {
 
   it("every /api route except /api/health is 403 JSON without an identity", async () => {
     for (const [method, path] of [["POST", "/api/ask"], ["GET", "/api/ask"], ["GET", "/api/me"], ["GET", "/api/admin/audit"], ["GET", "/api/nothing"]] as const) {
-      const res = await worker.fetch(new Request(`https://x${path}`, { method }), env());
+      const res = await worker.fetch(new Request(`https://x${path}`, { method }), env(), ctx);
       expect(res.status, path).toBe(403);
       expect(res.headers.get("content-type")).toContain("application/json");
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     }
-    expect((await worker.fetch(new Request("https://x/api/health"), env())).status).toBe(200);
+    expect((await worker.fetch(new Request("https://x/api/health"), env(), ctx)).status).toBe(200);
   });
 
   it("isAdmin only for the configured email and only for real users", () => {

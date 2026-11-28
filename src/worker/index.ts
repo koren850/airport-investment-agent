@@ -1,40 +1,59 @@
-import { airportTools, ask, buildSystemPrompt, makeProviders, type AgentEvent } from "../core/index.js";
-import { identify } from "./access.js";
+import { airportTools, ask, type AskResult, buildSystemPrompt, makeProviders, type AgentEvent } from "../core/index.js";
+import type { LlmProvider } from "../core/llm/provider.js";
+import { identify, isAdmin, type makeAccessVerifier } from "./access.js";
+import { readAudit, writeAudit } from "./audit.js";
 import { d1Store } from "./d1Store.js";
 import { gateChat, json } from "./gate.js";
 import { buildSafeResponse } from "./response.js";
 
+/** Tests replace the model chain; production uses the real one. */
+export interface Deps { providers?: (env: Env) => LlmProvider[]; verifier?: ReturnType<typeof makeAccessVerifier> }
+
+export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
+  const { pathname } = new URL(req.url);
+
+  // Health has no gate and calls no model: it answers even when the switch is off.
+  if (pathname === "/api/health" && req.method === "GET") {
+    const row = await env.DB.prepare("SELECT data_through AS dataThrough FROM source_meta WHERE source = 'faa_enplanements_cy2025'").first<{ dataThrough: string }>();
+    return json({ ok: true, commit: env.COMMIT, demo: env.DEMO_ENABLED === "true", ...row });
+  }
+
+  // Every other API route needs a verified Cloudflare Access identity.
+  const who = pathname.startsWith("/api/") ? await identify(req, env, deps.verifier) : null;
+  if (!who) return pathname.startsWith("/api/") ? json({ error: "forbidden", message: "Access is restricted." }, 403) : json({ error: "not_found" }, 404);
+
+  if (pathname === "/api/me" && req.method === "GET") return json({ email: who.email, admin: isAdmin(who, env) });
+
+  if (pathname === "/api/admin/audit" && req.method === "GET") {
+    if (!isAdmin(who, env)) return json({ error: "forbidden", message: "Admin only." }, 403);
+    return json(await readAudit(env.DB));
+  }
+
+  if (pathname === "/api/ask") {
+    const gate = await gateChat(req, env);
+    if (!gate.ok) return gate.res;
+
+    // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
+    let providers: LlmProvider[];
+    try { providers = deps.providers ? deps.providers(env) : makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }
+    catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
+
+    const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
+    const started = Date.now();
+    const audit = (row: { lang: string; model: string; outcome: string; steps: number; tools: string }) =>
+      ctx.waitUntil(writeAudit(env.DB, { email: who.email, question: gate.message, latency_ms: Date.now() - started, ...row }).catch((e) => console.error("audit write failed", e instanceof Error ? e.message : "error")));
+
+    let result: AskResult | undefined;
+    const store = d1Store(env.DB, env.COMMIT);
+    const run = async () => (result = await ask({ providers, tools: airportTools(), data: store, system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e)));
+    const body = await buildSafeResponse(gate.message, events, run); // never throws: a failed ask is answered with the fixed error line
+    audit({ lang: body.lang, model: body.model, outcome: result ? (result.stoppedBy ?? result.finish) : "error", steps: body.steps, tools: result?.toolCalls.map((t) => t.name).join(",") ?? "" });
+    return json({ ...body, d1Queries: store.queries }); // d1Queries: reads this request cost
+  }
+
+  return json({ error: "not_found" }, 404);
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
-    const { pathname } = new URL(req.url);
-
-    // Health has no gate and calls no model: it answers even when the switch is off.
-    if (pathname === "/api/health" && req.method === "GET") {
-      const row = await env.DB.prepare("SELECT data_through AS dataThrough FROM source_meta WHERE source = 'faa_enplanements_cy2025'").first<{ dataThrough: string }>();
-      return json({ ok: true, commit: env.COMMIT, demo: env.DEMO_ENABLED === "true", ...row });
-    }
-
-    // Every other API route needs a verified Cloudflare Access identity.
-    if (pathname.startsWith("/api/")) {
-      const who = await identify(req, env);
-      if (!who) return json({ error: "forbidden", message: "Access is restricted." }, 403);
-    }
-
-    if (pathname === "/api/ask") {
-      const gate = await gateChat(req, env);
-      if (!gate.ok) return gate.res;
-
-      // makeProviders throws when a key is missing: answer with a clear 503, not a crash.
-      let providers;
-      try { providers = makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }
-      catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
-
-      const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
-      const store = d1Store(env.DB, env.COMMIT);
-      const run = () => ask({ providers, tools: airportTools(), data: store, system: buildSystemPrompt() }, { message: gate.message, history: gate.history }, (e) => events.push(e));
-      return json({ ...(await buildSafeResponse(gate.message, events, run)), d1Queries: store.queries }); // d1Queries: reads this request cost
-    }
-
-    return json({ error: "not_found" }, 404);
-  },
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => handle(req, env, ctx),
 } satisfies ExportedHandler<Env>;

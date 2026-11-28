@@ -37,7 +37,8 @@
 		{
 			"binding": "DB",
 			"database_name": "airport-agent",
-			"database_id": "a94a7516-8317-407e-a944-fc3134fa6883"
+			"database_id": "a94a7516-8317-407e-a944-fc3134fa6883",
+			"migrations_dir": "migrations"
 		}
 	]
 }

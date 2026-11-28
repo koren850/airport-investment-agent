@@ -23,6 +23,7 @@ async function status(res: Response | { ok: boolean; res?: Response }) {
   return "status" in res ? res.status : res.ok ? 200 : res.res!.status;
 }
 
+const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
 describe("gateChat", () => {
   it("lets a good request through", async () => {
     const g = await gateChat(chat("Tell me about SFO"), makeEnv().env);
@@ -83,7 +84,7 @@ describe("gateChat", () => {
 
 describe("worker responses", () => {
   it("/api/health answers with the switch off, and says demo is false", async () => {
-    const res = await worker.fetch(new Request("https://x/api/health"), makeEnv({ demo: "false" }).env);
+    const res = await worker.fetch(new Request("https://x/api/health"), makeEnv({ demo: "false" }).env, ctx);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, demo: false });
   });
@@ -91,10 +92,10 @@ describe("worker responses", () => {
   it("no access-control headers, nosniff on every answer", async () => {
     const { env } = makeEnv();
     for (const res of [
-      await worker.fetch(new Request("https://x/api/health"), env),
-      await worker.fetch(new Request("https://x/api/ask"), env),
-      await worker.fetch(new Request("https://x/api/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), env),
-      await worker.fetch(new Request("https://x/api/nothing"), env),
+      await worker.fetch(new Request("https://x/api/health"), env, ctx),
+      await worker.fetch(new Request("https://x/api/ask"), env, ctx),
+      await worker.fetch(new Request("https://x/api/ask", { method: "OPTIONS", headers: { origin: "https://evil.example" } }), env, ctx),
+      await worker.fetch(new Request("https://x/api/nothing"), env, ctx),
     ]) {
       expect([...res.headers.keys()].filter((h) => h.startsWith("access-control"))).toEqual([]);
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");

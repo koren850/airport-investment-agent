@@ -1,0 +1,17 @@
+import { AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../limits.js";
+
+// The audit log of reviewer questions (D1 table `audit`, migrations/0001_audit.sql).
+export interface AuditRow { ts: string; email: string; question: string; lang: string; model: string; latency_ms: number; outcome: string; steps: number; tools: string }
+
+export async function writeAudit(db: D1Database, row: Omit<AuditRow, "ts"> & { ts?: string }): Promise<void> {
+  await db
+    .prepare("INSERT INTO audit (ts, email, question, lang, model, latency_ms, outcome, steps, tools) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(row.ts ?? new Date().toISOString(), row.email, row.question.slice(0, AUDIT_QUESTION_CHARS), row.lang, row.model, row.latency_ms, row.outcome, row.steps, row.tools)
+    .run();
+}
+
+export async function readAudit(db: D1Database) {
+  const rows = (await db.prepare("SELECT id, ts, email, question, lang, model, latency_ms, outcome, steps, tools FROM audit ORDER BY id DESC LIMIT ?").bind(AUDIT_ROWS).all()).results;
+  const counts = (await db.prepare("SELECT email, COUNT(*) AS n, MAX(ts) AS last FROM audit GROUP BY email ORDER BY n DESC").all()).results;
+  return { rows, counts };
+}

@@ -5,6 +5,9 @@ export const MAX_BODY_BYTES = 32 * 1024; // request body
 export const HISTORY_TURNS = 8; // history kept by the server
 export const HISTORY_CHARS = 6_000;
 
+export const AUDIT_QUESTION_CHARS = 1_000; // question text stored in the audit log
+export const AUDIT_ROWS = 200; // rows the admin page reads
+
 export const MAX_STEPS = 4; // model calls per model attempt (a tool round trip is one step)
 export const MAX_MODEL_CALLS = 8; // model calls per user turn, all attempts together
 export const MAX_TOOL_CALLS_PER_TURN = 6; // tool calls the model may make in one reply; the rest get an error result
