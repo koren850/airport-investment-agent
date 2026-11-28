@@ -1,0 +1,54 @@
+import type { LlmProvider, Message, ToolCall, Turn } from "./provider.js";
+
+// A rule-based stand-in for a model. The whole pipeline (tool loop, audit, evals) runs offline and free.
+// It is not smart: it maps keywords to tool calls. Real behaviour comes from a real model.
+
+let callSeq = 0;
+const zero = { inputTokens: 0, outputTokens: 0 };
+const done = (text: string): Turn => ({ message: { role: "assistant", content: text }, text, toolCalls: [], finish: "stop", usage: zero });
+function tools(calls: { name: string; input: unknown }[]): Turn {
+  const toolCalls: ToolCall[] = calls.map((c) => ({ id: `mock_${++callSeq}`, ...c }));
+  const tool_calls = toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input) } }));
+  return { message: { role: "assistant", content: null, tool_calls }, text: "", toolCalls, finish: "tool_calls", usage: zero };
+}
+
+const NOT_CODES = new Set(["THE", "AND", "FOR", "WHAT", "HOW", "WHY", "USA"]);
+const CITY = /\b(Anchorage|Boston|Santa Ana|San Francisco|Los Angeles|Providence|Manchester|Portland|Burlington|Hartford|London)\b/i;
+
+export class MockProvider implements LlmProvider {
+  readonly name = "mock";
+  readonly model = "mock";
+
+  async complete({ messages }: { messages: Message[] }): Promise<Turn> {
+    const last = messages.at(-1);
+    if (last?.role === "tool") return summarise(messages);
+    const text = String(last?.content ?? "");
+    const codes = [...new Set(text.match(/\b[A-Z]{3}\b/g) ?? [])].filter((c) => !NOT_CODES.has(c));
+    if (codes.length) return tools(codes.map((c) => ({ name: "lookup_airport", input: { query: c } })));
+    const city = text.match(CITY)?.[0];
+    if (city) return tools([{ name: "lookup_airport", input: { query: city } }]);
+    if (/\bLA\b/.test(text)) return tools([{ name: "lookup_airport", input: { query: "LA" } }]);
+    if (/airport/i.test(text)) return done("Which airport? Give me an IATA code (e.g. SFO) or a city. (mock model)");
+    return done("I answer questions about US airports and airport investment. (mock model)");
+  }
+}
+
+// The tool messages after the last assistant message are the results to put into words.
+function summarise(messages: Message[]): Turn {
+  const lastAssistant = messages.map((m) => m.role).lastIndexOf("assistant");
+  const parts = messages.slice(lastAssistant + 1).map((m) => {
+    const out = String(m.content ?? "");
+    if (out.startsWith("Error:") || out.startsWith("Invalid input:") || out.startsWith("Unknown tool:")) return `Sorry, I could not look that up (${out}).`;
+    const a = (safeJson(out) as { matches?: { iata: string; name: string; state: string; hub: string; enpl_2025: number }[] } | undefined)?.matches?.[0];
+    return a ? `${a.iata} is ${a.name} (${a.state}), FAA hub ${a.hub ?? "n/a"}, ${a.enpl_2025 ?? "n/a"} enplanements in CY2025. Source: FAA CY2025 enplanements.` : `Result: ${out}`;
+  });
+  return done(parts.join("\n"));
+}
+
+function safeJson(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return undefined;
+  }
+}

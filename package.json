@@ -5,30 +5,36 @@
   "type": "module",
   "description": "Airport Investment Intelligence Agent (home assignment)",
   "scripts": {
-    "chat": "tsx --env-file-if-exists=.env src/cli.ts",
-    "serve": "tsx --env-file-if-exists=.env src/server.ts",
-    "eval": "tsx --env-file-if-exists=.env src/evals/run.ts",
+    "airport": "tsx --env-file-if-exists=.env src/cli/main.ts",
+    "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "compare": "tsx --env-file-if-exists=.env evals/compare.ts",
+    "judge": "tsx --env-file-if-exists=.env evals/judge.ts",
+    "prompts:print": "tsx prompts/print.ts > prompts/README.md",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "data:small": "tsx scripts/fetch/airports.ts && tsx scripts/fetch/enplanements.ts && tsx scripts/fetch/taf.ts && tsx scripts/fetch/socrata.ts",
-    "data:t100": "tsx scripts/fetch/t100.ts",
-    "data:otp": "tsx scripts/fetch/otp.ts",
-    "data:all": "npm run data:small && npm run data:t100 && npm run data:otp",
-    "data:check": "tsx scripts/fetch/check.ts"
+    "typecheck": "tsc -p tsconfig.core.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "check": "npm run typecheck && npm test && npm run eval -- --model mock",
+    "data:serve": "tsx etl/build-serving.ts",
+    "data:sql": "sh scripts/dump-sql.sh",
+    "data:metrics-sql": "sh scripts/dump-sql.sh airport_metrics",
+    "types:worker": "wrangler types --strict-vars=false",
+    "dev:api": "wrangler dev",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build:web": "vite build --config web/vite.config.ts",
+    "deploy": "npm run build:web && wrangler deploy --var COMMIT:$(git rev-parse --short HEAD)",
+    "demo:off": "npm run build:web && wrangler deploy --var DEMO_ENABLED:false --var COMMIT:$(git rev-parse --short HEAD)",
+    "data:fetch": "tsx etl/fetch/airports.ts && tsx etl/fetch/enplanements.ts && tsx etl/fetch/taf.ts && tsx etl/fetch/socrata.ts && tsx etl/fetch/t100.ts && tsx etl/fetch/otp.ts",
+    "data:check": "tsx etl/fetch/check.ts"
   },
   "dependencies": {
-    "@google/genai": "^3.6.1",
-    "csv-parse": "^7.0.3",
-    "express": "^5.3.0",
-    "openai": "^7.65.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/express": "^5.0.6",
     "@types/node": "^26.6.10",
+    "csv-parse": "^7.0.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.169.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }
