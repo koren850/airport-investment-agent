@@ -104,7 +104,7 @@ export function AirportMap(props: MapProps) {
           className={shown ? "map-cover is-shown" : "map-cover"}
           inert={!shown}
           role="region"
-          aria-label={t.mapTitle}
+          aria-label={props.title ?? t.mapTitle}
           aria-describedby={`${id}-desc`}
         >
           <div ref={mount} className="map-host" />

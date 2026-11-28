@@ -18,6 +18,8 @@ export interface MapProps {
    * for screen readers (hundreds of dots are no way to pick an airport): the dots answer to the pointer only, and the page offers the action elsewhere.
    */
   action?: string;
+  /** The name of the map, when it is not the map of a ranking. */
+  title?: string;
   /** The text alternative of the map, when the default ("the table below lists the same airports") is not true. */
   desc?: string;
 }
@@ -32,7 +34,7 @@ interface Cover {
 }
 
 /** Dots on a plain SVG map. `onSelect` is given only when the rows can be opened; then the dots are buttons (Tab, Enter, Space) and the table buttons stay as well. */
-export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, desc, cover, covered, offLabel }: MapProps & Cover) {
+export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, title, desc, cover, covered, offLabel }: MapProps & Cover) {
   const id = useId();
   const [hover, setHover] = useState<string>();
   const [showAll, setShowAll] = useState(false);
@@ -81,7 +83,7 @@ export function UsMap({ rows, selected, onSelect, t = labelsFor("en"), action, d
             role={buttons ? "group" : "img"}
             aria-labelledby={`${id}-title ${id}-desc`}
           >
-            <title id={`${id}-title`}>{t.mapTitle}</title>
+            <title id={`${id}-title`}>{title ?? t.mapTitle}</title>
             <desc id={`${id}-desc`}>{desc ?? t.mapDesc}</desc>
             {REGIONS.map((region) => (
               <path key={region.name} className="map-land" d={region.d} strokeWidth={1} vectorEffect="non-scaling-stroke" />

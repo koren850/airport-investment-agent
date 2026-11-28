@@ -1,4 +1,6 @@
-import { FLAGS, type Flag, type Input, type Weights } from "../../src/core/scoring/config.js";
+import { DELAY_TIE_POINTS, FLAGS, type Flag, type Input, type Weights } from "../../src/core/scoring/config.js";
+import { DATA_YEAR, OTP_WINDOW_LABEL } from "../../src/core/data/period.js";
+import { BASE, NOTES } from "../../src/core/tools/baseNotes.js";
 
 // The static words around an answer, in the answer's language. The answer text itself comes from the model;
 // text that comes from the tools (source titles, most assumption lines) and codes (IATA) stay as they are.
@@ -89,6 +91,9 @@ const EN = {
   } as Record<GroupId, string>,
   mapTitle: "Map of the ranked airports",
   mapDesc: "Each dot is an airport, coloured by verdict and sized by added boardings to 2035. The table below lists the same airports.",
+  locatorTitle: "Where these airports are",
+  locatorDesc: (codes: string): string =>
+    `A map of the airports of this answer: ${codes}. Each dot is coloured by its verdict in the national ranking.`,
   score: "score",
   dotSize: "Dot size: added boardings to 2035",
   zoomIn: "Zoom to these airports",
@@ -180,7 +185,22 @@ const HE_VERDICTS: Record<string, string> = {
 };
 
 // Keyed by the exact text in src/core/tools. When a tool line changes, its key no longer matches and the line is shown in English: stale, never wrong.
+// The lines of baseNotes.ts are keyed by the constant itself, so those cannot go stale.
 const HE_ASSUMPTIONS: Record<string, string> = {
+  [BASE[0]!]: `תאריכי הנתונים: נוסעים עולים לפי ה-FAA לשנת ${DATA_YEAR}; טיסות T-100 לשנת ${DATA_YEAR}; נתוני עמידה בזמנים לתקופה ${OTP_WINDOW_LABEL}; תחזית ה-FAA פורסמה במרץ 2026 (שנות כספים).`,
+  [NOTES.delayTie]: `שיעורי עיכוב שההפרש ביניהם קטן מ-${DELAY_TIE_POINTS} נקודות אחוז נחשבים שוויון: פער קטן כזה אינו הבדל אמיתי. השוויון נבדק בזוגות: אם A שווה ל-B ו-B שווה ל-C, אין זה אומר ש-A שווה ל-C.`,
+  [NOTES.delayRate]:
+    "שיעור העיכוב = טיסות שהמריאו או נחתו באיחור של 15 דקות או יותר, חלקי הטיסות שלא בוטלו. רק חברות תעופה מדווחות; סיבת העיכוב אינה מפרידה במדויק בין מסלול למזג אוויר.",
+  [NOTES.congestionIndex]:
+    "מדד העומס הוא ערך בין 0 ל-100, שנבנה מאחוזונים בין השדות המרכזיים הגדולים והבינוניים. הוא תפעולי בלבד (עיכובים, טיסות למסלול, שיעור תפוסה). תקרות והגבלות טיסות לילה מוצגות לצדו, ולא בתוכו.",
+  [NOTES.unmetBound]:
+    "ביקוש שלא נענה אי אפשר למדוד ישירות. הפער מול שדות באותה קטגוריית גודל הוא גבול עליון: הוא כולל גם ביקוש חלש, ולא רק קיבולת חסרה.",
+  [NOTES.unmetFlags]:
+    "הדגלים וההערות מגיעים מהנתונים (עיכובים, מסלול) ומרשימה שנערכה ידנית; כל הערה מציינת אם היא מאומתת, ופריטים שסומנו כ'דווח' אינם מאומתים.",
+  [NOTES.temporaryEvent]:
+    "אירוע זמני: חלק מחלון 12 החודשים של נתוני העיכובים הוא אירוע חד-פעמי, ולכן נתוני העיכובים מציגים מגבלה מתמשכת כחמורה יותר משהיא.",
+  "Each airport has a place inside its hub class nationally under these weights (equal scores share a place), out of the airports of that class that have a score. Scores of different hub classes are not one scale: compare inside a class (the best of each class are listed), and use added boardings for size.":
+    "לכל שדה יש מקום ארצי בתוך קטגוריית הגודל שלו לפי המשקלות האלה (ציונים שווים חולקים מקום), מתוך שדות הקטגוריה שיש להם ציון. ציונים של קטגוריות שונות אינם על סולם אחד: השוו בתוך קטגוריה (המובילים בכל קטגוריה מפורטים), ולהשוואת גודל השתמשו בתוספת הנוסעים העולים.",
   "US airports only, passenger terminals only. The FAA counts boardings (enplanements): passengers getting on a plane. 'Total passengers' counts arrivals too and is about twice the boardings.":
     "שדות תעופה בארצות הברית בלבד, טרמינלים לנוסעים בלבד. ה-FAA סופר נוסעים עולים (מי שעולה למטוס). 'סך הנוסעים' כולל גם את הנוחתים, והוא בערך כפול ממספר הנוסעים העולים.",
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.":
@@ -274,6 +294,8 @@ const HE: Labels = {
   },
   mapTitle: "מפת שדות התעופה שדורגו",
   mapDesc: "כל נקודה היא שדה תעופה: הצבע לפי ההערכה והגודל לפי תוספת הנוסעים העולים עד 2035. הטבלה שמתחת מציגה את אותם שדות.",
+  locatorTitle: "מיקום שדות התעופה",
+  locatorDesc: (codes) => `מפה של שדות התעופה שבתשובה: ${codes}. צבע כל נקודה לפי ההערכה בדירוג הארצי.`,
   score: "ציון",
   dotSize: "גודל הנקודה: תוספת נוסעים עולים עד 2035",
   zoomIn: "התמקדות בשדות אלה",

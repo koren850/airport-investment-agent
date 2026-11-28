@@ -150,7 +150,11 @@ export const lookupAirport = defineTool({
         dataThrough: "2025-12",
         caveat: "boardings (enplanements); total passengers, arrivals included, are about twice that and are only estimated here",
       },
-      { source: "OurAirports airports + runways", dataThrough: toMonth((await sourceMeta(data, "ourairports_airports"))?.data_through) },
+      {
+        source: "OurAirports airports + runways",
+        url: "https://ourairports.com/data/",
+        dataThrough: toMonth((await sourceMeta(data, "ourairports_airports"))?.data_through),
+      },
     ];
     return { matches, assumed, assumptions: [...BASE, ...(assumed ? [assumed] : [])], sources };
   },

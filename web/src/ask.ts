@@ -1,8 +1,22 @@
 import { HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import type { Turn } from "./types.js";
 
+/** The terminal line in three pieces: the question is shown as text of its own direction, so a Hebrew question keeps its "?" at its end. */
+export const cliParts = (q: string): [before: string, question: string, after: string] => [
+  "npm run airport -- ask '",
+  q.replaceAll("'", "'\\''"),
+  "' --trace",
+];
+
 /** The terminal line for a question. Single quotes: the shell expands nothing inside them; a quote becomes '\'' (close, escaped quote, reopen). */
-export const cliLine = (q: string) => `npm run airport -- ask '${q.replaceAll("'", "'\\''")}' --trace`;
+export const cliLine = (q: string) => cliParts(q).join("");
+
+/**
+ * The steps shown while the agent works, after one more line. A line is listed once: the same line again (the server says
+ * "Working on the answer" after every round of tools) is not added twice, it becomes the newest step.
+ */
+export const addStep = (steps: string[], line: string): string[] =>
+  steps.at(-1) === line ? steps : [...steps.filter((s) => s !== line), line];
 
 /** What the page sends as history: the last few turns, each cut to the cap the server enforces too (on code points, so an emoji is never split). */
 export const clientHistory = (turns: Turn[]): Turn[] =>

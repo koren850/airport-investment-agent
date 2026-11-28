@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CopyIcon } from "./icons";
 
-/** A terminal line in a mono chip with a copy button. Without the clipboard API (old browser, plain http) the button selects the line instead, so Ctrl+C works. */
-export function CliChip({ line, copy = "Copy", copied = "Copied" }: { line: string; copy?: string; copied?: string }) {
+/**
+ * A terminal line in a mono chip with a copy button. `parts` is the same line in pieces, free text (a question) in the middle:
+ * that piece is isolated (<bdi>), so Hebrew inside the left-to-right line reads in its own direction and keeps its punctuation in place. Without the clipboard API (old browser, plain http) the button selects the line instead, so Ctrl+C works.
+ */
+export function CliChip({
+  line,
+  parts,
+  copy = "Copy",
+  copied = "Copied",
+}: {
+  line: string;
+  parts?: [before: string, text: string, after: string];
+  copy?: string;
+  copied?: string;
+}) {
   const [done, setDone] = useState(false);
   const code = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -21,7 +34,17 @@ export function CliChip({ line, copy = "Copy", copied = "Copied" }: { line: stri
 
   return (
     <span className="cli-chip" dir="ltr">
-      <code ref={code}>{line}</code>
+      <code ref={code}>
+        {parts ? (
+          <>
+            {parts[0]}
+            <bdi>{parts[1]}</bdi>
+            {parts[2]}
+          </>
+        ) : (
+          line
+        )}
+      </code>
       <button type="button" className="btn btn-sm" onClick={onCopy}>
         {done ? <CheckIcon /> : <CopyIcon />}
         <span aria-live="polite">{done ? copied : copy}</span>

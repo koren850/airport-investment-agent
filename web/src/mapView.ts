@@ -55,8 +55,13 @@ export function viewsOf(spots: Spot[]): Views {
 }
 
 const NARROW = 420; // under this width the credit line and the view buttons do not fit on one row
-/** Room around a fit, in pixels: a dot on the edge stays whole, and the view buttons sit at the bottom left and the credit at the bottom right, on two rows when the map is narrow. */
-export const paddingFor = (width: number) => ({ top: 18, left: 18, right: 18, bottom: width < NARROW ? 56 : 40 });
+/**
+ * Room around a fit, in pixels: a dot on the edge stays whole, and the view buttons sit at the bottom left and the credit at the bottom right,
+ * on two rows when the map is narrow. A narrow map is a phone: its buttons are 44 px (styles.css), so the view buttons need more room below
+ * and the zoom buttons a column on the right, or a dot would lie under them.
+ */
+export const paddingFor = (width: number) =>
+  width < NARROW ? { top: 18, left: 18, right: 62, bottom: 72 } : { top: 18, left: 18, right: 18, bottom: 40 };
 
 /** The radius of a dot before any scaling, as on the SVG map: the square root of the added boardings, so the area follows the number. */
 export const dotRadius = (added: number | undefined, maxAdded: number) =>

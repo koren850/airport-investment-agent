@@ -76,6 +76,7 @@ describe("live map: the view", () => {
   it("a narrow map keeps two rows free at the bottom: the view buttons and the credit line", () => {
     expect(paddingFor(324).bottom).toBeGreaterThan(paddingFor(480).bottom);
     expect(paddingFor(1000)).toEqual(paddingFor(480));
+    expect(paddingFor(324).right).toBeGreaterThanOrEqual(10 + 44 + 8); // the 44 px zoom buttons of a phone, with their margin
   });
 });
 

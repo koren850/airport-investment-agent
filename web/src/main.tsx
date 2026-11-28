@@ -72,7 +72,7 @@ function Shell() {
               <span className="user-avatar" aria-hidden="true">
                 {me.email[0]}
               </span>
-              <span>
+              <span className="user-email">
                 <span className="sr-only">Signed in as </span>
                 {me.email}
               </span>

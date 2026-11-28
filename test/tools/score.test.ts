@@ -318,7 +318,7 @@ describe.skipIf(!existsSync(FILE))("the four data tools on serving.sqlite", () =
     expect(o.assumptions.join(" ")).toContain("I took LA as LAX");
     const r = (await run(getRouteMix, { airport: "ANC", year: 2024 })) as unknown as { topDestinations: unknown[] };
     expect(r.topDestinations).toEqual([]);
-    expect((await run(getRouteMix, { airport: "ANC", year: 2024 })).assumptions.join(" ")).toContain("topDestinations is empty");
+    expect((await run(getRouteMix, { airport: "ANC", year: 2024 })).assumptions.join(" ")).toContain("so none are listed for 2024");
   });
 
   it("a nationwide note says small hubs and larger", async () => {

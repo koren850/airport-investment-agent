@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 import { HISTORY_TURN_CHARS, HISTORY_TURNS } from "../src/limits.js";
-import { clientHistory, cliLine, readAnswer, UNFINISHED } from "../web/src/ask.js";
+import { addStep, clientHistory, cliLine, cliParts, readAnswer, UNFINISHED } from "../web/src/ask.js";
 
 it("the page sends only the last HISTORY_TURNS turns, each cut to the cap", () => {
   const turns = Array.from({ length: 30 }, (_, i) => ({
@@ -60,4 +60,18 @@ it("a stream that ends without an answer, or with an error line, asks to try aga
   await expect(readAnswer(new Response("<html>login</html>", { headers: { "content-type": "text/html" } }), () => {})).rejects.toThrow(
     SyntaxError,
   );
+});
+
+it("the CLI line in pieces is the same line, with the question as the middle piece", () => {
+  for (const q of ["plain", "a'b", "מה הביקוש שלא נענה ב-SFO ולמה?"]) expect(cliParts(q).join("")).toBe(cliLine(q));
+  expect(cliParts("מה הביקוש?")).toEqual(["npm run airport -- ask '", "מה הביקוש?", "' --trace"]);
+});
+
+it("a progress step is listed once: a repeat right away is dropped, a later repeat becomes the newest step", () => {
+  const writing = "מכין את התשובה";
+  let steps: string[] = [];
+  for (const line of ["קורא את השאלה", "מאתר את SFO", writing, writing, "בודק סימני ביקוש ב-SFO", writing]) steps = addStep(steps, line);
+  expect(steps).toEqual(["קורא את השאלה", "מאתר את SFO", "בודק סימני ביקוש ב-SFO", writing]);
+  const same = ["a", "b"];
+  expect(addStep(same, "b")).toBe(same); // nothing new: the same list, so the page does not draw again
 });

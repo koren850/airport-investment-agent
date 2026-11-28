@@ -55,7 +55,8 @@
 
   /* type scale */
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, "Noto Sans Hebrew", "Arial Hebrew", sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* The Hebrew fonts come before the generic family: the code fonts have no Hebrew, and the browser's own choice for it is a wide, letter-spaced face. */
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "Arial Hebrew", "Noto Sans Hebrew", monospace;
   --t-xs: 12px; --t-sm: 13px; --t-md: 15px; --t-lg: 17px; --t-xl: 21px; --t-2xl: 26px;
 
   --content: 1100px;
@@ -194,6 +195,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .callout h3, .callout h4 { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); margin-bottom: var(--s-1); }
 .callout ul { margin: 0; padding-inline-start: 18px; }
 .callout li + li { margin-top: 2px; }
+/* A line left in English inside a Hebrew list reads left to right; its bullet stays inside the box. */
+[dir="rtl"] .callout li[dir="ltr"] { list-style-position: inside; }
 .callout-note { margin: 0 0 var(--s-1); font-size: var(--t-xs); }
 
 /* ---------- App header ---------- */
@@ -211,7 +214,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .app-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
 .user-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 3px 10px 3px 4px; border: 1px solid var(--border); border-radius: var(--r-pill); font-size: var(--t-xs); color: var(--text-2); }
 .user-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.user-avatar { width: 20px; height: 20px; border-radius: 50%; background: var(--surface-3); color: var(--text); display: grid; place-items: center; font-weight: 700; font-size: 11px; text-transform: uppercase; flex: none; }
+.user-avatar { width: 20px; height: 20px; border-radius: 50%; background: var(--surface-3); color: var(--text); display: grid; place-items: center; font-weight: 700; font-size: var(--t-xs); line-height: 1; text-transform: uppercase; flex: none; }
 
 .view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .page { width: 100%; max-width: var(--content); margin: 0 auto; padding: var(--s-5); }
@@ -239,7 +242,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 }
 .example:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--shadow-1); }
 .example:disabled { opacity: 0.6; cursor: not-allowed; }
-.example-tag { font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+.example-tag { font-size: var(--t-xs); font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
 .trust { display: flex; flex-direction: column; gap: var(--s-2); border-top: 1px solid var(--border); padding-top: var(--s-4); font-size: var(--t-sm); color: var(--text-2); }
 .trust-line { display: flex; gap: var(--s-2); align-items: flex-start; }
 .trust-line .icon { margin-top: 2px; color: var(--text-3); }
@@ -364,6 +367,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .weights .cli { margin-top: var(--s-3); }
 
 .map { margin: 0; display: flex; flex-direction: column; gap: var(--s-2); }
+/* The small map of an answer without a ranking table: where its airports are. */
+.locator { max-width: 560px; }
 .us-map { width: 100%; height: auto; max-height: 520px; background: var(--map-water); border: 1px solid var(--border); border-radius: var(--r-md); display: block; }
 /* The live map (MapLibre) lies over the SVG map, in the SVG's own box: nothing on the page moves when it fades in. */
 .map-frame { position: relative; container-type: inline-size; }
@@ -504,12 +509,19 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 }
 @media (max-width: 640px) {
   :root { --s-5: 16px; --s-6: 24px; --t-2xl: 22px; }
+  /* Everything a finger taps is at least 44 px high and wide (the header links, the map buttons, the list rows, the composer). */
+  /* The header is one row: the mark alone is the brand (its name stays for screen readers), then the links, then the avatar. */
   .app-header { position: static; }
-  .app-header-inner { padding: 8px var(--s-4); gap: var(--s-2) var(--s-3); }
-  .app-nav { order: 3; flex-basis: 100%; margin: 0 -4px; }
-  .app-nav a { padding: 5px 10px; }
-  .user-chip { margin-inline-start: auto; max-width: 150px; }
-  .brand-tag { display: none; }
+  .app-header-inner { padding: 6px var(--s-3); gap: var(--s-1); flex-wrap: nowrap; }
+  .brand { min-width: 44px; min-height: 44px; justify-content: center; flex: none; }
+  .brand-text, .user-email { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .app-nav { margin: 0; min-width: 0; }
+  .app-nav a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 10px; }
+  .user-chip { margin-inline-start: auto; padding: 3px; border: 0; flex: none; }
+  .user-avatar { width: 28px; height: 28px; }
+  .map-chips .btn { min-width: 44px; min-height: 44px; padding: 0 12px; font-size: var(--t-sm); }
+  .map-live .maplibregl-ctrl-group button { width: 44px; height: 44px; }
+  .legend .btn { min-height: 44px; padding: 0 12px; }
   .welcome { padding: var(--s-5) var(--s-4); }
   .welcome-lede { font-size: var(--t-md); }
   .examples { grid-template-columns: 1fr; }
@@ -517,7 +529,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   /* The four class lists side by side would be 90 px each: one row that scrolls sideways, the next list peeking in. */
   .tops-grid { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 78%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 2px; }
   .top-class { scroll-snap-align: start; }
-  .top-row { min-height: 36px; }
+  .top-row { min-height: 44px; }
   .bubble-q { font: inherit; letter-spacing: 0; max-width: 92%; }
   .answer { padding: var(--s-4); border-radius: var(--r-md); }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -526,7 +538,10 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .composer-meta .hint { display: none; }
   /* Kept for screen readers, hidden from the eye: the icon carries the button on a narrow screen. */
   .wide-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
-  .composer-actions .btn { width: 40px; min-height: 40px; padding: 0; }
+  .composer-actions .btn { width: 44px; min-height: 44px; padding: 0; }
+  .chip { min-height: 44px; padding: 0 14px; font-size: var(--t-sm); }
+  .composer-meta label, .composer-meta .btn { min-height: 44px; padding: 0 var(--s-2); }
+  .composer-meta { padding: 0; }
   .composer-actions .btn .icon { width: 18px; height: 18px; }
   .composer-dock { background: var(--bg); border-top: 1px solid var(--border); box-shadow: var(--shadow-up); padding-top: var(--s-2); }
   .composer-box { box-shadow: none; border-radius: var(--r-md); padding: 6px; }

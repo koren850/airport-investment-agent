@@ -11,7 +11,7 @@ import { congestion, delayStats, delayTies } from "../scoring/congestion.js";
 import { longHaulShare } from "../scoring/longHaul.js";
 import { classRanks, normaliseWeights, rankAirports, scoreAirport, SORTS, type AirportMetrics } from "../scoring/score.js";
 import { unmetDemand } from "../scoring/unmetDemand.js";
-import { BASE } from "./baseNotes.js";
+import { BASE, NOTES } from "./baseNotes.js";
 import { calculate } from "./calculate.js";
 import { aliasOf, lookupAirport, metroOf } from "./lookupAirport.js";
 
@@ -276,8 +276,7 @@ export const scoreAirports = defineTool({
     const wanted = metro ?? (airports && resolveCodes(airports, notes));
     const national = !states && !wanted;
     const floor = hubRank(minHub ?? (national ? "S" : "N"));
-    if (national && !minHub)
-      notes.push("A nationwide ranking shows small hubs and larger (minHub = S); ask for smaller classes if needed.");
+    if (national && !minHub) notes.push("A nationwide ranking shows small hubs and larger; ask for smaller classes if needed.");
 
     const all = await loadMetrics(data);
     for (const c of wanted ?? []) find(all, c); // every named airport must have metrics, or the whole call is refused
@@ -417,13 +416,7 @@ export const getDelayStats = defineTool({
     return result(
       { airports: round(forModel), ties, tiePoints: DELAY_TIE_POINTS },
       { airports: full, ties },
-      [
-        ...BASE,
-        `Delay rates less than ${DELAY_TIE_POINTS} percentage points apart are a tie (listed in \`ties\`): a gap that small is not a real difference. Ties are pairwise: A tied with B and B tied with C does not make A tied with C.`,
-        "Delay rate = flights that departed or arrived 15+ minutes late / flights not cancelled. Reporting carriers only; the delay cause cannot separate runway from weather exactly.",
-        "The congestion index is a value from 0 to 100 (write it as 'N of 100'), built from percentiles among the large and medium hubs. It is operational only (delays, flights per runway, load factor). Caps and curfews are listed next to it, never inside it.",
-        ...notes,
-      ],
+      [...BASE, NOTES.delayTie, NOTES.delayRate, NOTES.congestionIndex, ...notes],
       await sources(data, ["delay_12m"], ["airport_metrics"]),
     );
   },
@@ -451,8 +444,8 @@ export const getRouteMix = defineTool({
       ? []
       : [
           year === DATA_YEAR
-            ? `No scheduled passenger destination at ${thresholdMi.toLocaleString("en-US")}+ miles in ${year}, so topDestinations is empty.`
-            : `Top destinations exist for ${DATA_YEAR} only, so topDestinations is empty for ${year}.`,
+            ? `No scheduled passenger destination at ${thresholdMi.toLocaleString("en-US")}+ miles in ${year}, so no top destinations are listed.`
+            : `Top destinations exist for ${DATA_YEAR} only, so none are listed for ${year}.`,
         ];
     return result(
       r,
@@ -462,7 +455,7 @@ export const getRouteMix = defineTool({
         ...notes,
         ...noDestinations,
         `Long-haul = a non-stop segment of ${thresholdMi.toLocaleString("en-US")}+ statute miles, scheduled passenger flights (domestic + international), ${year}. Other definitions give a very different share, so three thresholds are shown.`,
-        "T-100 counts segments, not itineraries: connecting passengers are not visible. withCargoSharePct counts every T-100 class: scheduled passenger plus all-cargo (scheduled and non-scheduled) and non-scheduled passenger charters; every other figure is scheduled passenger only.",
+        "T-100 counts segments, not itineraries: connecting passengers are not visible. The share with cargo counts every T-100 class: scheduled passenger plus all-cargo (scheduled and non-scheduled) and non-scheduled passenger charters; every other figure is scheduled passenger only.",
       ],
       await sources(data, ["t100_distance_band", "Counts by distance band"], ["t100_route_year"]),
     );
@@ -487,17 +480,7 @@ export const getUnmetDemandProxies = defineTool({
     return result(
       { ...full, flags: flagLabels(s.flags), reported: flagLabels(s.reported) },
       full,
-      [
-        ...BASE,
-        "Unmet demand cannot be observed. The peer gap is an upper bound: it also contains weak demand, not only missing capacity.",
-        "Flags and notes come from the data (delays, runway) and from the hand-made seed list; each note says if it is verified, and 'reported' items are not.",
-        ...(u?.delay.temporaryEvent
-          ? [
-              "delay.temporaryEvent: part of the 12-month delay window is a one-off event, so the delay proxy overstates a lasting constraint.",
-            ]
-          : []),
-        ...notes,
-      ],
+      [...BASE, NOTES.unmetBound, NOTES.unmetFlags, ...(u?.delay.temporaryEvent ? [NOTES.temporaryEvent] : []), ...notes],
       await sources(data, ["airport_metrics"], ["t100_airport_month"], ["otp_airport_month"]),
     );
   },

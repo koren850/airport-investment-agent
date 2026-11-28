@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { nodeStore } from "../../src/cli/nodeStore.js";
+import { airportTools } from "../../src/core/index.js";
 import { FLAGS, WEIGHTS } from "../../src/core/scoring/config.js";
+import { BASE, NOTES } from "../../src/core/tools/baseNotes.js";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import { askError, charCount, clampChars, CLIENT_TIMEOUT_MS, isSendKey, requestError, timeoutSignal } from "../../web/src/ask.js";
 import { viewOf } from "../../web/src/view.js";
@@ -107,7 +110,26 @@ describe("labels", () => {
     const tools = ["airportTools.ts", "baseNotes.ts", "calculate.ts", "lookupAirport.ts"]
       .map((f) => readFileSync(join(import.meta.dirname, "../../src/core/tools", f), "utf8"))
       .join("\n");
-    for (const line of Object.keys(local.lines)) expect(tools, line).toContain(JSON.stringify(line));
+    // (the lines of baseNotes.ts are keyed by the constant, so they are that text by construction)
+    const fixed = new Set<string>([...BASE, ...Object.values(NOTES)]);
+    for (const line of Object.keys(local.lines)) if (!fixed.has(line)) expect(tools, line).toContain(JSON.stringify(line));
+    for (const line of [BASE[0]!, ...Object.values(NOTES)]) expect(local.lines[line], line).toMatch(/[\u0590-\u05FF]/);
+  });
+  it("no assumption line names a field of the tool result", async () => {
+    const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
+    const run = async (name: string, input: unknown) => {
+      const tool = airportTools().find((t) => t.name === name)!;
+      return ((await tool.run(tool.schema.parse(input) as never, { data })) as { assumptions: string[] }).assumptions;
+    };
+    const lines = [
+      ...(await run("get_delay_stats", { airports: ["LAX", "SNA"] })),
+      ...(await run("get_unmet_demand_proxies", { airport: "SFO" })), // SFO has a temporary event in the delay window
+      ...(await run("get_route_mix", { airport: "ANC", year: 2024 })),
+      ...(await run("score_airports", {})),
+    ];
+    expect(lines).toContain(NOTES.temporaryEvent);
+    // a backtick, a dotted path or a camelCase word is a name from the code, not a word for a reader
+    for (const line of lines) expect(line, line).not.toMatch(/`|\b[a-z]+\.[a-z]+[A-Z]|\b[a-z]+[A-Z][a-z]+[A-Z]?/);
   });
   it("sets the direction from the answer language", () => expect([dirFor("he"), dirFor("en")]).toEqual(["rtl", "ltr"]));
 });

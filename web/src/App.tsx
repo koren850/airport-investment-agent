@@ -1,14 +1,16 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { detectLang } from "../../src/core/lang";
 import { BASE } from "../../src/core/tools/baseNotes";
 import { MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits";
 import {
+  addStep,
   askError,
   charCount,
   clampChars,
   clientHistory,
   CLIENT_TIMEOUT_MS,
   cliLine,
+  cliParts,
   COUNTER_FROM,
   isSendKey,
   readAnswer,
@@ -16,13 +18,15 @@ import {
   STREAM_HEADERS,
   timeoutSignal,
 } from "./ask";
+import { AirportMap } from "./AirportMap";
 import { CliChip } from "./CliChip";
 import { AlertIcon, DatabaseIcon, MicIcon, PlaneIcon, SendIcon, ShieldIcon, SpeakerIcon, StopIcon } from "./icons";
 import { assumptionsIn, dirFor, labelsFor } from "./labels";
 import { createLock } from "./lock";
 import { Markdown } from "./markdown";
 import { Overview } from "./Overview";
-import { askAbout, fillQuestion } from "./national";
+import { locatorOf } from "./locator";
+import { askAbout, fillQuestion, nationalNow, overviewRows } from "./national";
 import { Ranking } from "./Ranking";
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
@@ -107,9 +111,7 @@ export function App({ active }: { active: boolean }) {
         signal: limit.signal,
       });
       // Parse defensively: a proxy or the Access login page answers with HTML, not our JSON.
-      const read = readAnswer<(Answer & { message?: string }) | null>(res, (line) =>
-        setProgress((lines) => (lines.at(-1) === line ? lines : [...lines, line])),
-      );
+      const read = readAnswer<(Answer & { message?: string }) | null>(res, (line) => setProgress((lines) => addStep(lines, line)));
       const body = await read.catch((e: unknown) => {
         if (e instanceof SyntaxError) return null; // not our JSON
         throw e; // out of time, or the connection broke while the answer was on its way
@@ -394,7 +396,11 @@ function Welcome({ busy, onAsk, onAirport }: { busy: boolean; onAsk: (q: string)
         <p className="trust-line">
           <DatabaseIcon />
           <span>
-            <strong>Sources:</strong> FAA enplanements and Terminal Area Forecast, BTS T-100 and on-time performance, OurAirports. {BASE[0]}
+            <strong>Sources:</strong> FAA enplanements and Terminal Area Forecast, BTS T-100 and on-time performance,{" "}
+            <a href="https://ourairports.com/data/" target="_blank" rel="noreferrer">
+              OurAirports
+            </a>
+            . {BASE[0]}
           </span>
         </p>
       </div>
@@ -453,6 +459,15 @@ interface ExchangeProps extends Item {
   anchor?: React.Ref<HTMLElement>;
 }
 
+// The national rows for the locator map: every hub airport with its verdict, scored once from the overview file the landing page loaded.
+let nationalRows: { from: object; rows: RankedRow[] } | undefined;
+function knownAirports(): RankedRow[] {
+  const data = nationalNow();
+  if (!data) return [];
+  if (nationalRows?.from !== data) nationalRows = { from: data, rows: overviewRows(data) };
+  return nationalRows.rows;
+}
+
 /** One question and its answer. Memoised with stable props, so typing in the question box does not parse and draw every earlier answer again. */
 const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead, reading, onToggleRead, anchor }: ExchangeProps) {
   const full = rankingOf(a);
@@ -461,6 +476,8 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
   const local = assumptionsIn(a.lang);
   const dir = dirFor(a.lang);
   const tokens = a.usage.inputTokens + a.usage.outputTokens;
+  // An answer without a ranking table (one airport's delays, long-haul share, unmet demand) still shows where its airports are.
+  const where = useMemo(() => (rows.length ? undefined : locatorOf(a.toolResults, knownAirports())), [a.toolResults, rows.length]);
   return (
     <article className="exchange" ref={anchor}>
       {/* The question is the heading of its exchange: a screen reader can jump from question to question. */}
@@ -486,6 +503,18 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
           <Markdown text={a.reply} lang={a.lang} />
         </div>
         {rows.length > 0 && <Ranking rows={rows} full={full} lang={a.lang} />}
+        {where && where.rows.length > 0 && (
+          <div className="locator" dir={dir}>
+            <h3 className="answer-label">{t.locatorTitle}</h3>
+            <AirportMap
+              rows={where.rows}
+              selected={where.focus}
+              t={t}
+              title={t.locatorTitle}
+              desc={t.locatorDesc(where.rows.map((r) => r.iata).join(", "))}
+            />
+          </div>
+        )}
         {a.assumptions.length > 0 && (
           <div className="callout" dir={dir}>
             <h3>{t.assumptions}</h3>
@@ -494,7 +523,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
               {a.assumptions.map((s, i) => {
                 const own = local?.lines[s];
                 return (
-                  <li key={`${i}-${s}`} dir={own ? dir : "auto"} lang={own ? a.lang : "en"}>
+                  <li key={`${i}-${s}`} dir={own ? dir : "ltr"} lang={own ? a.lang : "en"}>
                     {own ?? s}
                   </li>
                 );
@@ -527,7 +556,7 @@ const Exchange = memo(function Exchange({ question, answer: a, id: key, canRead,
         )}
         <div className="cli" dir={dir}>
           <span>{t.terminal}</span>
-          <CliChip line={cliLine(question)} copy={t.copy} copied={t.copied} />
+          <CliChip line={cliLine(question)} parts={cliParts(question)} copy={t.copy} copied={t.copied} />
         </div>
         <details className="trace" dir={dir}>
           <summary>
