@@ -1,6 +1,7 @@
-import { airportTools, ask, buildSystemPrompt, makeProviders, type ChatTurn } from "../core/index.js";
+import { airportTools, ask, buildSystemPrompt, makeProviders, type AgentEvent, type ChatTurn } from "../core/index.js";
 import { HISTORY_CHARS, HISTORY_TURNS, MAX_BODY_BYTES, MAX_MESSAGE_CHARS } from "../limits.js";
 import { d1Store } from "./d1Store.js";
+import { buildResponse } from "./response.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -34,8 +35,9 @@ export default {
       try { providers = makeProviders({ ...env, MODEL_CHAIN: "a,b" }); }
       catch (err) { return json({ error: "keys_not_configured", message: err instanceof Error ? err.message : "API keys are not configured." }, 503); }
 
-      const result = await ask({ providers, tools: airportTools(), data: d1Store(env.DB), system: buildSystemPrompt() }, { message: body.message, history });
-      return json(result);
+      const events: AgentEvent[] = []; // the attempts (model, ms, tokens, outcome) for the page's trace
+      const result = await ask({ providers, tools: airportTools(), data: d1Store(env.DB), system: buildSystemPrompt() }, { message: body.message, history }, (e) => events.push(e));
+      return json(buildResponse(body.message, result, events));
     }
 
     return json({ error: "not_found" }, 404);

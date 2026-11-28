@@ -1,0 +1,30 @@
+import { detectLang, type AgentEvent, type AskResult, type Lang } from "../core/index.js";
+
+// What /api/ask sends back: the answer plus everything the page draws from (never from the model's words).
+export interface Source { source: string; url?: string; dataThrough?: string; caveat?: string }
+export interface Attempt { model: string; ms: number; tokens: number; outcome: string; detail?: string }
+
+export function buildResponse(message: string, r: AskResult, events: AgentEvent[]) {
+  const attempts: Attempt[] = events.flatMap((e) =>
+    e.type === "attempt" ? [{ model: e.provider, ms: e.ms, tokens: e.tokens, outcome: e.outcome, detail: e.detail }]
+    : e.type === "skip" ? [{ model: e.provider, ms: 0, tokens: 0, outcome: "resting" }]
+    : []);
+  const results = r.toolResults.map((t) => t.result);
+  const assumptions = [...new Set(results.flatMap((x) => (x.assumptions as string[] | undefined) ?? []))];
+  const sources = new Map<string, Source>();
+  for (const s of results.flatMap((x) => (x.sources as Source[] | undefined) ?? [])) sources.set(s.url ?? s.source, s);
+  return {
+    reply: r.reply,
+    lang: detectLang(message) satisfies Lang,
+    model: r.provider,
+    attempts,
+    toolResults: r.toolResults, // full rows included
+    assumptions,
+    sources: [...sources.values()],
+    steps: r.steps,
+    finish: r.finish,
+    stoppedBy: r.stoppedBy,
+    usage: r.usage,
+    latencyMs: r.latencyMs,
+  };
+}

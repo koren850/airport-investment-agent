@@ -25,6 +25,12 @@ export interface AskDeps {
   guardMode?: "warn" | "block"; // default GUARD_MODE
 }
 
+export interface ToolResult {
+  name: string;
+  input: unknown;
+  result: Record<string, unknown>;
+}
+
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 export interface AskInput {
@@ -38,6 +44,7 @@ export interface AskResult {
   attempts: string[]; // every model tried, in order
   steps: number; // model calls in the answering attempt
   toolCalls: { name: string; outcome: "ok" | "error" }[];
+  toolResults: ToolResult[]; // every successful tool result in full (with `full`), for the table and the sources
   usage: Usage; // all attempts together
   finish: string;
   stoppedBy?: "step_limit" | "data_mode";
@@ -53,6 +60,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     modelCalls: 0,
     usage: { inputTokens: 0, outputTokens: 0 },
     toolCalls: [],
+    toolResults: [],
     toolOutputs: [],
     known: [input.message], // numbers the user typed are allowed in the answer
     deadline: started + (deps.timeoutMs ?? REQUEST_TIMEOUT_MS),
@@ -82,7 +90,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
     try {
       const r = await attempt(provider, messages, specs, tools, deps.data, run);
       report("ok");
-      return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, usage: run.usage, latencyMs: now() - started };
+      return { ...r, provider: provider.name, attempts, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, latencyMs: now() - started };
     } catch (err) {
       if (!shouldFallback(err)) throw err;
       if (err.kind === "rate_limit") rest(provider.name, now(), COOLDOWN_MS);
@@ -92,7 +100,7 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
 
   // Every model failed: show the data the tools already returned, never an unverified text.
   const reply = run.toolOutputs.length ? `${fixedReply("dataMode", lang)}\n${run.toolOutputs.join("\n")}` : fixedReply("noModel", lang);
-  return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
+  return { reply, provider: "none", attempts, steps: 0, toolCalls: run.toolCalls, toolResults: run.toolResults, usage: run.usage, finish: "data_mode", stoppedBy: "data_mode", latencyMs: now() - started };
 }
 
 interface Run {
@@ -100,6 +108,7 @@ interface Run {
   modelCalls: number;
   usage: Usage;
   toolCalls: AskResult["toolCalls"];
+  toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
   toolOutputs: string[]; // successful tool results, kept for data mode
   known: string[]; // every text whose numbers the answer may use: the question, tool inputs, tool results
   deadline: number; // the whole question must be done by then
@@ -172,7 +181,9 @@ async function execute(call: ToolCall, tools: Map<string, ToolDef>, data: DataSt
 
   try {
     // A tool may return a long `full` copy next to the short one; the model only gets the short one.
-    const { full: _full, ...forModel } = (await tool.run(parsed.data, { data, audit: run.audit })) as Record<string, unknown>;
+    const out = (await tool.run(parsed.data, { data, audit: run.audit })) as Record<string, unknown>;
+    const { full: _full, ...forModel } = out;
+    run.toolResults.push({ name: call.name, input: call.input, result: out });
     return finish("ok", JSON.stringify(forModel));
   } catch (err) {
     const msg = err instanceof ToolError ? err.message : "internal error";

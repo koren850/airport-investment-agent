@@ -1,34 +1,42 @@
 import { useState } from "react";
+import { Ranking } from "./Ranking";
+import type { Answer, Row, Turn } from "./types";
+import { useSpeechInput } from "./voice/useSpeechInput";
 
-type Turn = { role: "user" | "assistant"; content: string };
-
-// The four questions from the assignment, one click each.
+// The four questions of the assignment, a Hebrew one and a what-if. One click each.
 const EXAMPLES = [
-  "Which US airports are the best investment targets?",
-  "Compare JFK, EWR and LGA for long-haul growth.",
-  "Which airports have the worst congestion?",
-  "Tell me about SFO",
+  "Which airports in New England are strong candidates for terminal expansion?",
+  "Compare LA and Santa Ana airport congestion levels.",
+  "What is the percentage of long haul flights out of Anchorage airport?",
+  "What is the unmet flight demand in SFO airport and why?",
+  "תן לי איש קשר בשדה התעופה של לונדון",
+  "What if growth weighs 40%?",
 ];
+
+const cli = (q: string) => `npm run airport -- ask "${q.replaceAll('"', '\\"')}" --trace`;
+// The last score_airports result of the turn: the table is drawn from it.
+const rowsOf = (a: Answer): Row[] => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full?.rows ?? [];
+type Item = { question: string; answer: Answer };
 
 export function App() {
   const [input, setInput] = useState("");
-  const [history, setHistory] = useState<Turn[]>([]); // sent with every request so follow-ups work
+  const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [hebrew, setHebrew] = useState(true);
+  const mic = useSpeechInput(hebrew ? "he-IL" : "en-US", setInput);
+  // The server gets only the plain text of earlier turns, so follow-ups work.
+  const history: Turn[] = items.flatMap((i) => [{ role: "user", content: i.question }, { role: "assistant", content: i.answer.reply }]);
 
   async function send(message: string) {
     if (!message.trim() || busy) return;
     setBusy(true);
     setError("");
     try {
-      const res = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message, history }),
-      });
+      const res = await fetch("/api/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message, history }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message ?? `Request failed (${res.status})`);
-      setHistory([...history, { role: "user", content: message }, { role: "assistant", content: body.reply }]);
+      setItems([...items, { question: message, answer: body }]);
       setInput("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -38,26 +46,69 @@ export function App() {
   }
 
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: 16, fontFamily: "system-ui, sans-serif" }}>
+    <main style={{ maxWidth: 900, margin: "0 auto", padding: 16, fontFamily: "system-ui, sans-serif" }}>
       <h1>Airport Investment Agent</h1>
+      <p style={{ fontSize: 13, color: "#555" }}>Public data only. Voice audio goes to Chrome's speech service.</p>
       <div>
         {EXAMPLES.map((q) => (
-          <button key={q} disabled={busy} onClick={() => send(q)} style={{ margin: "0 8px 8px 0" }}>
-            {q}
-          </button>
+          <button key={q} disabled={busy} onClick={() => send(q)} style={{ margin: "0 8px 8px 0" }}>{q}</button>
         ))}
       </div>
-      {history.map((t, i) => (
-        <p key={i} style={{ whiteSpace: "pre-wrap", fontWeight: t.role === "user" ? 600 : 400 }}>
-          {t.content}
-        </p>
-      ))}
+
+      {items.map((it, i) => <Exchange key={i} {...it} />)}
       {busy && <p>Thinking...</p>}
       {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
-      <form onSubmit={(e) => { e.preventDefault(); send(input); }}>
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask about US airports" style={{ width: "75%" }} />
+
+      <form onSubmit={(e) => { e.preventDefault(); send(input); }} style={{ display: "flex", gap: 8, marginTop: 16 }}>
+        <input value={input} dir="auto" onChange={(e) => setInput(e.target.value)} placeholder="Ask about US airports" style={{ flex: 1 }} />
+        {mic.supported && (
+          <>
+            <button type="button" onClick={() => setHebrew(!hebrew)} title="Speech language">{hebrew ? "עב" : "EN"}</button>
+            <button type="button" onPointerDown={mic.start} onPointerUp={mic.stop} onPointerLeave={mic.stop} aria-label="Hold to speak">{mic.listening ? "Listening..." : "Hold to speak"}</button>
+          </>
+        )}
         <button disabled={busy}>Ask</button>
       </form>
+      {mic.error && <p role="alert" style={{ color: "crimson" }}>{mic.error}</p>}
     </main>
+  );
+}
+
+function Exchange({ question, answer: a }: Item) {
+  const rows = rowsOf(a);
+  return (
+    <section style={{ borderTop: "1px solid #ddd", marginTop: 16, paddingTop: 8 }}>
+      <p dir="auto" style={{ fontWeight: 600, whiteSpace: "pre-wrap" }}>{question}</p>
+      <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{a.reply}</p>
+      {rows.length > 0 && <Ranking rows={rows} />}
+      {a.assumptions.length > 0 && (
+        <>
+          <h3>Assumptions and limits</h3>
+          <ul>{a.assumptions.map((s) => <li key={s}>{s}</li>)}</ul>
+        </>
+      )}
+      <p style={{ fontSize: 13 }}>Same answer from the terminal: <code>{cli(question)}</code></p>
+      <details>
+        <summary>Sources, model and trace</summary>
+        <h4>Sources</h4>
+        <ul>
+          {a.sources.map((s) => (
+            <li key={s.url ?? s.source}>
+              {s.source}{s.url?.startsWith("https://") && <> - <a href={s.url} target="_blank" rel="noreferrer">{s.url}</a></>}
+              {s.dataThrough && <>, data through {s.dataThrough}</>}
+            </li>
+          ))}
+        </ul>
+        <h4>Model: {a.model} ({a.latencyMs} ms)</h4>
+        <table dir="ltr" style={{ fontSize: 13 }}>
+          <tbody>
+            {a.attempts.map((t, i) => <tr key={i}><td>{t.model}</td><td>{t.outcome}</td><td>{t.ms} ms</td><td>{t.tokens} tokens</td></tr>)}
+          </tbody>
+        </table>
+        <pre dir="ltr" style={{ overflowX: "auto", fontSize: 12 }}>
+          {JSON.stringify({ finish: a.finish, steps: a.steps, usage: a.usage, attempts: a.attempts, tools: a.toolResults.map((t) => ({ name: t.name, input: t.input })) }, null, 2)}
+        </pre>
+      </details>
+    </section>
   );
 }
