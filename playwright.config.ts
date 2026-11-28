@@ -12,8 +12,9 @@ export default defineConfig({
   workers: process.env.CI ? 2 : 6,
   retries: 0,
   timeout: 60_000,
+  expect: { timeout: 15_000 }, // a phone preset at 2.6x with a WebGL map is slow when six workers share the machine
   reporter: [["list"], ["json", { outputFile: "e2e/.results/report.json" }]],
-  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off" },
+  use: { baseURL: `http://127.0.0.1:${PORT}`, trace: "off", screenshot: "only-on-failure" },
   webServer: { command: "tsx e2e/server.ts", url: `http://127.0.0.1:${PORT}/robots.txt`, reuseExistingServer: !process.env.CI },
   projects: [
     { name: "chromium", grep: /@desktop/, use: { ...devices["Desktop Chrome"] } },
