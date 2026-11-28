@@ -29,9 +29,9 @@ const SQL = `SELECT a.iata, a.name, a.municipality, a.state, a.lat, a.lon, a.hub
 FROM airport a`;
 
 // Names people use that the LIKE search would get wrong.
-export const ALIASES: Record<string, string> = { la: "LAX", "l.a.": "LAX", "santa ana": "SNA", anchorage: "ANC" };
-/** The airport an alias stands for. Own keys only: "constructor" and "__proto__" are not aliases. */
-export const aliasOf = (text: string): string | undefined => { const k = text.toLowerCase(); return Object.hasOwn(ALIASES, k) ? ALIASES[k] : undefined; };
+const ALIASES = new Map([["la", "LAX"], ["l.a.", "LAX"], ["santa ana", "SNA"], ["anchorage", "ANC"]]);
+/** The airport an alias stands for, or undefined. */
+export const aliasOf = (text: string): string | undefined => ALIASES.get(text.toLowerCase());
 
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
 const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");

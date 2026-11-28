@@ -25,17 +25,24 @@ export function airportTools(): ToolDef[] {
 // The agent sends everything except `full` to the model.
 const result = (forModel: object, full: object, assumptions: string[], sources: SourceRef[]) => ({ ...forModel, assumptions, sources, full });
 
-/** Numbers rounded for the model: it needs 2 decimals, not 15. */
-const round = (x: unknown): unknown =>
-  typeof x === "number" ? Math.round(x * 100) / 100 : Array.isArray(x) ? x.map(round) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)])) : x;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Every number inside a value rounded for the model: it needs 2 decimals, not 15. */
+function round(x: unknown): unknown {
+  if (typeof x === "number") return round2(x);
+  if (Array.isArray(x)) return x.map(round);
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)]));
+  return x;
+}
 
 const RANKING = [
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.",
   "Confidence is how complete the data is, not the chance the investment works. Carrier share uses the operating airline, so regional partners hide some concentration.",
 ];
+const SEED_AIRPORTS = [...new Set(SEED_CONTEXT.map((r) => r.iata))];
 const seedLine = () =>
-  `Caps, curfews, slot control and recent projects come from a hand-made list of ${new Set(SEED_CONTEXT.map((r) => r.iata)).size} airports (${[...new Set(SEED_CONTEXT.map((r) => r.iata))].join(", ")}), each checked against its primary source; ` +
+  `Caps, curfews, slot control and recent projects come from a hand-made list of ${SEED_AIRPORTS.length} airports (${SEED_AIRPORTS.join(", ")}), each checked against its primary source; ` +
   `a row marked unverified is shown as "reported" and does not change a score. An airport not on the list may still have such a limit.`;
 
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
@@ -53,15 +60,14 @@ const code = z.string().trim().min(2).max(4).describe("IATA code like 'SFO' (or 
 const codes = (max: number) => z.array(code).min(1).max(max);
 
 /** "LA" -> LAX (said out loud); anything that is not 3 letters/digits is refused before it gets near SQL. */
-function resolveCodes(list: string[], notes: string[]): string[] {
-  return list.map((raw) => {
-    const alias = aliasOf(raw);
-    if (alias) notes.push(`I took ${raw} as ${alias}.`);
-    const c = (alias ?? raw).toUpperCase();
-    if (!/^[A-Z0-9]{3}$/.test(c)) throw new ToolError(`"${raw}" is not an airport code. Use a 3-letter IATA code (find one with lookup_airport).`);
-    return c;
-  });
+function resolveCode(raw: string, notes: string[]): string {
+  const alias = aliasOf(raw);
+  if (alias) notes.push(`I took ${raw} as ${alias}.`);
+  const c = (alias ?? raw).toUpperCase();
+  if (!/^[A-Z0-9]{3}$/.test(c)) throw new ToolError(`"${raw}" is not an airport code. Use a 3-letter IATA code (find one with lookup_airport).`);
+  return c;
 }
+const resolveCodes = (list: string[], notes: string[]): string[] => list.map((raw) => resolveCode(raw, notes));
 const find = (rows: MetricsRow[], c: string) => {
   const a = rows.find((r) => r.iata === c);
   if (!a) throw new ToolError(`${c} is not one of the ${rows.length} hub airports with metrics (FAA hub class L, M, S or N).`);
@@ -77,7 +83,8 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
 });
 
 // ---- score_airports ---------------------------------------------------------------------------------
-const weightsInput = z.object({ growth: z.number().min(0).max(1), pressure: z.number().min(0).max(1), scale: z.number().min(0).max(1), mix: z.number().min(0).max(1), size: z.number().min(0).max(1) })
+const share = z.number().min(0).max(1);
+const weightsInput = z.object({ growth: share, pressure: share, scale: share, mix: share, size: share })
   .partial().strict().refine((w) => { const merged = { ...WEIGHTS, ...w }; return (["growth", "pressure", "scale", "mix"] as const).some((k) => merged[k] > 0); }, "at least one of growth, pressure, scale, mix must be above 0");
 
 const TOP_PER_CLASS = 5; // nationwide: rows per hub class sent to the model
@@ -137,7 +144,7 @@ export const scoreAirports = defineTool({
     if (national && !minHub) notes.push("A nationwide ranking shows small hubs and larger (minHub = S); ask for smaller classes if needed.");
 
     const all = await loadMetrics(data);
-    if (wanted) wanted.forEach((c) => find(all, c));
+    for (const c of wanted ?? []) find(all, c); // every named airport must have metrics, or the whole call is refused
     const subset = all.filter((r) => hubRank(r.hub) <= floor && (!states || states.includes(r.state ?? "")) && (!wanted || wanted.includes(r.iata)));
     if (!subset.length) throw new ToolError("no hub airports match these filters");
 
@@ -145,7 +152,7 @@ export const scoreAirports = defineTool({
     const byIata = new Map(subset.map((s) => [s.iata, s]));
     const ranked = rankAirports(subset, w, NOW_YEAR, sortBy).map((r) => ({ ...r, name: byIata.get(r.iata)?.name }));
     const line = (r: (typeof ranked)[number]) => ({
-      iata: r.iata, name: r.name, hub: r.hub, score: r.score, range: r.low === undefined ? null : `${r.low}-${r.high}`, confidence: Math.round(r.confidence * 100) / 100,
+      iata: r.iata, name: r.name, hub: r.hub, score: r.score, range: r.low === undefined ? null : `${r.low}-${r.high}`, confidence: round2(r.confidence),
       verdict: r.verdict, type: r.opportunityType, flags: r.flags, reported: r.reported, boardings2025: r.enpl, addedBoardingsTo2035: r.addedEnplanements,
       parts: round(r.subs),
     });
@@ -213,7 +220,7 @@ export const getRouteMix = defineTool({
   }).strict(),
   async run({ airport, thresholdMi, year }, { data }) {
     const notes: string[] = [];
-    const [c] = resolveCodes([airport], notes) as [string];
+    const c = resolveCode(airport, notes);
     const r = await longHaulShare(data, c, year, thresholdMi);
     if (!r) throw new ToolError(`no scheduled passenger departures for ${c} in ${year}`);
     const noDestinations = r.topDestinations.length
@@ -238,7 +245,7 @@ export const getUnmetDemandProxies = defineTool({
   schema: z.object({ airport: code }).strict(),
   async run({ airport }, { data }) {
     const notes: string[] = [];
-    const [c] = resolveCodes([airport], notes) as [string];
+    const c = resolveCode(airport, notes);
     const all = await loadMetrics(data);
     const a = find(all, c);
     const u = await unmetDemand(data, all, c);
