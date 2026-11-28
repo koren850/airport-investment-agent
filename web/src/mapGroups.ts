@@ -5,7 +5,7 @@ export const GROUPS = [
   { id: "watch", label: "Watchlist", color: "#e8a200" },
   { id: "low", label: "Low priority", color: "#8a8f98" },
   { id: "airside", label: "Airside constrained", color: "#7b3fa0" },
-  { id: "law", label: "Cap or curfew", color: "#d1242f" },
+  { id: "law", label: "Cap, curfew or slots", color: "#d1242f" },
   { id: "other", label: "Not now or not ranked", color: "#c4c9d0" },
 ];
 

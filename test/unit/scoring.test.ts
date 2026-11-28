@@ -78,6 +78,16 @@ describe("constraints and verdict text (C5, C6)", () => {
     expect(r.multiplier).toBeCloseTo(0.57375, 6);
     expect(r.opportunityType).toBe("constrained-by-law");
   });
+  it("one legal x0.75 flag (slots, or a cap at 85-95%) is constrained by law at exactly 0.75; unverified, a curfew alone or a non-legal 0.7 is not", () => {
+    const law = { multiplier: 0.75, opportunityType: "constrained-by-law", rule: "law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" };
+    expect(scoreAirport({ ...C, facts: { slot: true } })).toMatchObject(law);
+    expect(scoreAirport({ ...C, facts: { capUtil: 0.9 } })).toMatchObject(law);
+    expect(scoreAirport({ ...C, facts: { slot: true }, unverified: ["slot"] })).toMatchObject({ multiplier: 1, opportunityType: "terminal", reported: ["slot_controlled"] });
+    expect(scoreAirport({ ...C, facts: { curfew: true } })).toMatchObject({ multiplier: 0.9, opportunityType: "terminal" });
+    expect(scoreAirport({ ...C, facts: { projectYear: 2025 } })).toMatchObject({ multiplier: 0.7, rule: "recent_project" });
+    // airside wins over slots when both apply
+    expect(scoreAirport({ ...C, hub: "L", nasPerArr: 11, arrDelayPct: 0.349, facts: { slot: true } })).toMatchObject({ rule: "airside", opportunityType: "airside" });
+  });
   it("T18 over 95% of the cap: cap_binds, 0.3825", () => {
     const r = scoreAirport(sna(0.96));
     expect(r.flags).toContain("cap_binds");

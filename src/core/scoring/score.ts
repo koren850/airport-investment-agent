@@ -99,9 +99,12 @@ function blend(subs: Record<Part, number | undefined>, hub: Hub, w: Weights) {
 /** C6: first matching rule wins. The text follows the kind of opportunity, so SNA never reads "airside". */
 function verdict(score: number | null, conf: number, mult: number, applied: Flag[]): { text: string; type: OpportunityType; rule: VerdictRule } {
   if (conf < VERDICT.minConfidence || score === null) return { text: "Insufficient data - not ranked", type: "insufficient", rule: "insufficient_data" };
-  if (mult < VERDICT.notTerminalBelow) {
-    if (applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
-    if (applied.some((f) => FLAGS[f].law)) return { text: "Constrained by cap or curfew: not a terminal play", type: "constrained-by-law", rule: "law" };
+  const dampened = mult < VERDICT.notTerminalBelow;
+  // Airside comes first: an airport with both problems (LGA, DCA: delays and slots) reads "airside", the larger cut.
+  if (dampened && applied.includes("airside_delay")) return { text: "Airfield-constrained: capacity play is airside, not terminal", type: "airside", rule: "airside" };
+  // A legal limit decides at 0.75 or under, so ONE verified x0.75 flag (slots, or a cap at 85-95%) is enough. A curfew alone (0.9) is not.
+  if (mult <= VERDICT.notTerminalBelow && applied.some((f) => FLAGS[f].law)) return { text: "Constrained by law (cap, curfew or slots): not a terminal play", type: "constrained-by-law", rule: "law" };
+  if (dampened) {
     if (applied.includes("recent_project")) return { text: "Capacity just added", type: "terminal", rule: "recent_project" };
     return { text: `Not now: ${applied.filter((f) => FLAGS[f].x < 1).map((f) => FLAGS[f].reason).join("; ")}`, type: "terminal", rule: "not_now" };
   }

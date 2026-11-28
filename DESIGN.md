@@ -167,7 +167,7 @@ So legal constraints now move five scores: SNA 43 to 19, JFK 62 to 46, BOS 44 to
 
 **ORD, LAX, EWR and SFO are not slot-controlled.** The same FAA page lists them as schedule-reviewed (IATA Level 2), so they get no flag.
 
-A single legal flag (factor 0.75, for example `cap_near` or `slot_controlled`) leaves the multiplier at 0.75, which is not under 0.75. The verdict then reads Watchlist at best, not "constrained by law". It takes a binding cap (0.50) or two flags together to reach that verdict. JFK is the live case: `slot_controlled` alone takes it from 62 to 46, and it reads "Low priority" with the flag listed, not "constrained by law".
+A single verified legal flag at 0.75 (`slot_controlled`, or `cap_near`) is enough for the verdict "constrained by law": the legal rule fires at a multiplier of 0.75 or under, the others only under 0.75 (section 4.5). JFK is the live case: `slot_controlled` alone takes it from 62 to 46 and it reads "Constrained by law", not "Low priority". A curfew alone (0.90) does not reach it.
 
 The airside thresholds were set after looking at the data: 6.0 minutes is twice the large-hub median (3.0) and 25% is just above the large-hub median (22.5%). That is a judgement and it is stated as one.
 
@@ -183,14 +183,14 @@ The airside thresholds were set after looking at the data: 6.0 minutes is twice 
 |---|---|---|---|
 | 1 | Confidence under 0.5 | Insufficient data, not ranked | insufficient |
 | 2 | Multiplier under 0.75 and `airside_delay` applies | Airfield-constrained: capacity play is airside, not terminal | airside |
-| 3 | Multiplier under 0.75 and a legal flag applies (cap, slot, curfew) | Constrained by cap or curfew: not a terminal play | constrained-by-law |
+| 3 | Multiplier **0.75 or under** and a legal flag applies (`cap_binds`, `cap_near`, `slot_controlled`, `curfew`) | Constrained by law (cap, curfew or slots): not a terminal play | constrained-by-law |
 | 4 | Multiplier under 0.75 and `recent_project` | Capacity just added | terminal |
 | 5 | Multiplier under 0.75, other | "Not now" plus the plain-language reasons | terminal |
 | 6 | Score 65 or more and multiplier 0.85 or more | Strong candidate | terminal |
 | 7 | Score 50 or more | Watchlist | terminal |
 | 8 | Otherwise | Low priority | terminal |
 
-Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal. The verdict text follows the *kind* of problem, so an airport held back by a curfew never reads "airside". Airside airports are flagged, not ranked as terminal plays, because public data has no runway-capacity figure.
+Rules 2-5 in words: if constraints remove more than a quarter of the score, the fix is not the terminal. A legal limit is the one exception to "more than": a quarter is enough, so a single verified x0.75 legal flag (slots, or a cap at 85-95%) reads "constrained by law" and not Watchlist or Low priority. **Airside comes before law.** LGA and DCA have both `airside_delay` and `slot_controlled` (0.70 x 0.75 = 0.525) and read "airside": rule 2 is first, and the delay is the larger cut. The slot flag is still listed on the row. The verdict text follows the *kind* of problem, so an airport held back by a curfew never reads "airside". Airside airports are flagged, not ranked as terminal plays, because public data has no runway-capacity figure.
 
 ### 4.6 Worked example: Bangor (BGR), score 81
 
@@ -210,7 +210,7 @@ No constraint flag applies, so the multiplier is 1.0 and the score is **81** (ra
 Two contrasts show the multiplier at work:
 
 - **SFO** has a base of about 60, but arrivals are delayed 34.9% of the time with 11.0 NAS minutes per arrival (large-hub median 3.0). `airside_delay` applies (x0.70), the score is **42**, and the verdict is "airside, not terminal". Demand is real; the terminal is not what limits it. A caveat travels with it: six of the 12 months fall in the 2026 runway closure. In the other six (Oct 2025 - Mar 2026) arrivals were late 24.64% of the time with 7.14 NAS minutes, just under the 25% threshold, so the flag would not apply. The tools state both figures; the score still uses the full window.
-- **SNA** has a base of about 50. It carried 96.4% of its legal passenger cap in 2025 (`cap_binds`, x0.50), has a night curfew (x0.90) and a 5,700 ft runway (`short_runway`, x0.85). All three are live: 0.50 x 0.90 x 0.85 = 0.3825, the score is **19**, and the verdict is "Constrained by cap or curfew: not a terminal play". Demand is real here too; a law, not the building, limits it. A test pins this, and pins that the same rows marked unverified would leave only the short runway (0.85, score 43).
+- **SNA** has a base of about 50. It carried 96.4% of its legal passenger cap in 2025 (`cap_binds`, x0.50), has a night curfew (x0.90) and a 5,700 ft runway (`short_runway`, x0.85). All three are live: 0.50 x 0.90 x 0.85 = 0.3825, the score is **19**, and the verdict is "Constrained by law (cap, curfew or slots): not a terminal play". Demand is real here too; a law, not the building, limits it. A test pins this, and pins that the same rows marked unverified would leave only the short runway (0.85, score 43).
 
 ### 4.7 What each of the four example questions uses
 

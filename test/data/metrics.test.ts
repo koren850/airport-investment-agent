@@ -54,7 +54,7 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
     expect(r.flags).toEqual(["cap_binds", "short_runway", "curfew"]);
     expect(r.reported).toEqual([]);
     expect(r.multiplier).toBeCloseTo(0.3825, 6);
-    expect(r).toMatchObject({ score: 19, opportunityType: "constrained-by-law", verdict: "Constrained by cap or curfew: not a terminal play" });
+    expect(r).toMatchObject({ score: 19, opportunityType: "constrained-by-law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" });
   });
 
   it("the SNA cap ratio is 2025 passengers over the 2025 cap (11.8M); against the 2026-2030 caps it would be cap_near", () => {
@@ -77,9 +77,10 @@ describe.skipIf(!existsSync(FILE))("airport_metrics pins", async () => {
   });
 
   it("slot control: JFK, LGA and DCA are flagged (x0.75); the schedule-reviewed airports ORD, LAX, EWR and SFO are not", () => {
-    expect(scoreAirport(get(live, "JFK"))).toMatchObject({ score: 46, multiplier: 0.75, flags: ["slot_controlled"], verdict: "Low priority" });
-    expect(scoreAirport(get(live, "LGA"))).toMatchObject({ score: 27, opportunityType: "airside" });
-    expect(scoreAirport(get(live, "DCA"))).toMatchObject({ score: 18, opportunityType: "airside" });
+    expect(scoreAirport(get(live, "JFK"))).toMatchObject({ score: 46, multiplier: 0.75, flags: ["slot_controlled"], rule: "law", verdict: "Constrained by law (cap, curfew or slots): not a terminal play" });
+    // airside and slots together: the airside rule comes first
+    expect(scoreAirport(get(live, "LGA"))).toMatchObject({ score: 27, opportunityType: "airside", flags: ["slot_controlled", "airside_delay"] });
+    expect(scoreAirport(get(live, "DCA"))).toMatchObject({ score: 18, opportunityType: "airside", flags: ["slot_controlled", "airside_delay"] });
     for (const c of ["ORD", "LAX", "EWR", "SFO"]) expect(scoreAirport(get(live, c)).flags, c).not.toContain("slot_controlled");
   });
 

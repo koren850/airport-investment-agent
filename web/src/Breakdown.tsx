@@ -17,7 +17,8 @@ function why(r: ScoreResult): string {
   const m = r.multiplier.toFixed(2);
   switch (r.rule) {
     case "insufficient_data": return `confidence ${Math.round(r.confidence * 100)}% is under ${VERDICT.minConfidence * 100}%: not ranked`;
-    case "airside": case "law": case "recent_project": case "not_now": return `multiplier ${m} is under ${VERDICT.notTerminalBelow}: constraints decide the verdict`;
+    case "law": return `a legal limit applies and multiplier ${m} is ${VERDICT.notTerminalBelow} or under: the constraint decides the verdict`;
+    case "airside": case "recent_project": case "not_now": return `multiplier ${m} is under ${VERDICT.notTerminalBelow}: constraints decide the verdict`;
     case "strong": return `score ${r.score} is at least ${VERDICT.strong} and multiplier ${m} at least ${VERDICT.strongMinMultiplier}`;
     case "strong_dampened": return `score ${r.score} is at least ${VERDICT.strong}, but multiplier ${m} is under ${VERDICT.strongMinMultiplier}, so it is not called strong`;
     case "watch": return `score ${r.score} is ${VERDICT.watch}-${VERDICT.strong - 1}`;
