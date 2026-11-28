@@ -1,4 +1,6 @@
-// Which period the shipped data covers. One place: the ETL builds on it, the tools describe it.
+// Which period the shipped data covers. The ETL queries, the delay tool's description and the data-dates note read these values.
+// It is not the only place the year is written: column and field names (enpl_2025, boardings2025, dep25, seats25) and some
+// tool descriptions (score_airports, lookup_airport) still say 2025, so a new data year also means renaming those.
 // Changing a value here means rebuilding the data (npm run data:serve); test/golden.ts pins the same window by hand.
 
 /** The latest full calendar year in the data: FAA boardings and the T-100 route tables. */

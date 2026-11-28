@@ -1,5 +1,7 @@
 web/src/styles.css
-data/
+/data/
+# the seed rows are written one fact per line or two on purpose: prettier would put every property on its own line
+src/core/data/context.ts
 evals/results/
 web/dist
 worker-configuration.d.ts

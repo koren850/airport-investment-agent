@@ -124,6 +124,7 @@ function metricsOf(hub: SqlRow): MetricsRecord {
 const scored = toPercentiles(hubs.map(metricsOf));
 
 // ---- 3. write ----------------------------------------------------------------------------------------
+// The columns are the keys of the first row, so metricsOf must list every key on every row (undefined when a value is missing).
 const valueColumns = (Object.keys(scored[0]!) as (keyof MetricsRecord | "pct")[]).filter((k) => k !== "iata" && k !== "hub" && k !== "pct");
 const inputs = Object.values(PARTS).flat();
 const columns = [...valueColumns, ...inputs.map((k) => `pct_${k}`)];

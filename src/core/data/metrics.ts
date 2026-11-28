@@ -66,6 +66,19 @@ export interface DelayWindow {
 export const delayWindows = (data: DataStore): Promise<DelayWindow[]> =>
   cachedAll<DelayWindow>(data, "delay_windows", "SELECT airport, window_from, window_to FROM delay_12m WHERE dir = 'arr'");
 
+/**
+ * The arrival delay rate (a fraction) of one airport_metrics row. The column is arrDelayRate; a table built before the rename
+ * calls it arrDelayPct, with the same values. Both are read, so the Worker and the D1 table can be updated one after the other.
+ * A table with neither is refused: without this column no airport would get an airside flag, silently.
+ */
+export function arrDelayRateOf(row: SqlRow): number | undefined {
+  if (!("arrDelayRate" in row) && !("arrDelayPct" in row))
+    throw new Error(
+      "airport_metrics has neither an arrDelayRate nor an arrDelayPct column: rebuild it (npm run data:serve) or load data/airport_metrics.sql",
+    );
+  return ((row.arrDelayRate ?? row.arrDelayPct) as number | null) ?? undefined;
+}
+
 type OutsideEventInputs = Pick<AirportMetrics, "monthsOutsideEvent" | "arrDelayRateOutsideEvent" | "nasPerArrOutsideEvent">;
 
 export async function loadMetrics(
@@ -85,12 +98,15 @@ export async function loadMetrics(
   for (const iata of new Set(events.map((e) => e.iata))) {
     const w = windows.find((x) => x.airport === iata);
     const o = w && (await delayOutsideEvents(data, iata, w.window_from, w.window_to, events));
-    if (o) outside.set(iata, { monthsOutsideEvent: o.months, arrDelayRateOutsideEvent: o.arrDelayRate, nasPerArrOutsideEvent: o.nasPerArr });
+    if (o)
+      outside.set(iata, { monthsOutsideEvent: o.months, arrDelayRateOutsideEvent: o.arrDelayRate, nasPerArrOutsideEvent: o.nasPerArr });
   }
   const inputs = Object.values(PARTS).flat();
   return rows.map((r) => {
     const fields: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r)) if (v !== null && !k.startsWith("pct_")) fields[k] = v;
+    fields.arrDelayRate = arrDelayRateOf(r);
+    delete fields.arrDelayPct; // the old column name never reaches a MetricsRow
     const pct = Object.fromEntries(inputs.map((k) => [k, r[`pct_${k}`]]).filter(([, v]) => v !== null && v !== undefined));
     return { ...fields, ...outside.get(r.iata as string), pct, ...factsFor(context, r.iata as string) } as unknown as MetricsRow;
   });

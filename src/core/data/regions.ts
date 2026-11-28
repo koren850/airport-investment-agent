@@ -29,28 +29,84 @@ export const REGIONS: Record<string, string[]> = {
   ...INFORMAL,
 };
 
-const SPELLINGS = new Map([["south-east", "southeast"], ["north-east", "northeast"], ["mid-west", "midwest"], ["pnw", "pacific-northwest"]]);
+const SPELLINGS = new Map([
+  ["south-east", "southeast"],
+  ["north-east", "northeast"],
+  ["mid-west", "midwest"],
+  ["pnw", "pacific-northwest"],
+]);
 
 /** "New England", "new_england" and "the new-england" all mean the same region; "Mid-West" is midwest. */
 export function regionKey(text: string): string {
-  const key = text.trim().toLowerCase().replace(/^the\s+/, "").replace(/[\s_]+/g, "-");
+  const key = text
+    .trim()
+    .toLowerCase()
+    .replace(/^the\s+/, "")
+    .replace(/[\s_]+/g, "-");
   return SPELLINGS.get(key) ?? key;
 }
 
-export const statesOf = (region: string): string[] | undefined => Object.hasOwn(REGIONS, regionKey(region)) ? REGIONS[regionKey(region)] : undefined; // own keys only: "constructor" is not a region
+export const statesOf = (region: string): string[] | undefined =>
+  Object.hasOwn(REGIONS, regionKey(region)) ? REGIONS[regionKey(region)] : undefined; // own keys only: "constructor" is not a region
 /** True for a name like "southeast" that has no official state list. */
 export const isInformalRegion = (region: string): boolean => Object.hasOwn(INFORMAL, regionKey(region));
 
 // State names, for "Portland Maine" and "Portland, ME".
-const STATE_NAMES = new Map(Object.entries({
-  alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA", colorado: "CO", connecticut: "CT", delaware: "DE",
-  florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY",
-  louisiana: "LA", maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO",
-  montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
-  "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI",
-  "south carolina": "SC", "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT", virginia: "VA", washington: "WA",
-  "west virginia": "WV", wisconsin: "WI", wyoming: "WY", "puerto rico": "PR",
-}));
+const STATE_NAMES = new Map(
+  Object.entries({
+    alabama: "AL",
+    alaska: "AK",
+    arizona: "AZ",
+    arkansas: "AR",
+    california: "CA",
+    colorado: "CO",
+    connecticut: "CT",
+    delaware: "DE",
+    florida: "FL",
+    georgia: "GA",
+    hawaii: "HI",
+    idaho: "ID",
+    illinois: "IL",
+    indiana: "IN",
+    iowa: "IA",
+    kansas: "KS",
+    kentucky: "KY",
+    louisiana: "LA",
+    maine: "ME",
+    maryland: "MD",
+    massachusetts: "MA",
+    michigan: "MI",
+    minnesota: "MN",
+    mississippi: "MS",
+    missouri: "MO",
+    montana: "MT",
+    nebraska: "NE",
+    nevada: "NV",
+    "new hampshire": "NH",
+    "new jersey": "NJ",
+    "new mexico": "NM",
+    "new york": "NY",
+    "north carolina": "NC",
+    "north dakota": "ND",
+    ohio: "OH",
+    oklahoma: "OK",
+    oregon: "OR",
+    pennsylvania: "PA",
+    "rhode island": "RI",
+    "south carolina": "SC",
+    "south dakota": "SD",
+    tennessee: "TN",
+    texas: "TX",
+    utah: "UT",
+    vermont: "VT",
+    virginia: "VA",
+    washington: "WA",
+    "west virginia": "WV",
+    wisconsin: "WI",
+    wyoming: "WY",
+    "puerto rico": "PR",
+  }),
+);
 const STATE_CODES = new Set(Object.values(DIVISIONS).flat());
 
 /** The 2-letter code for a state name or code ("Maine", "me", "ME"), or undefined. */
