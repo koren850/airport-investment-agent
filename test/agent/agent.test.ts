@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runScenario } from "../../evals/run.js";
-import { SCENARIOS } from "../../evals/cases.js";
+import { runCases, type Env } from "../../evals/run.js";
+import { casesByTag } from "../../evals/cases.js";
 import { ask, AuditLog, airportTools, buildSystemPrompt, type AskDeps } from "../../src/core/index.js";
 import { MockProvider } from "../../src/core/llm/mock.js";
 import { LlmError, type LlmProvider, type Turn } from "../../src/core/llm/provider.js";
@@ -11,11 +11,12 @@ import { nodeStore } from "../../src/cli/nodeStore.js";
 const data = nodeStore(join(import.meta.dirname, "../../data/serving.sqlite"));
 const baseDeps = (providers: LlmProvider[], audit?: AuditLog): AskDeps => ({ providers, tools: airportTools(), data, system: buildSystemPrompt(), audit });
 
-describe("eval scenarios (mock model)", () => {
-  for (const sc of SCENARIOS) {
-    it(sc.name, async () => {
-      const r = await runScenario(baseDeps([new MockProvider()]), sc);
-      expect(r.failures).toEqual([]);
+describe("smoke eval cases (mock model)", () => {
+  for (const sc of casesByTag("smoke")) {
+    it(sc.id, async () => {
+      const env: Env = { model: "mock", deps: baseDeps([new MockProvider()]), waitMs: 0 };
+      const [r] = await runCases(env, [sc]);
+      expect(r!.failures).toEqual([]);
     });
   }
 });

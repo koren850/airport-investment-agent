@@ -1,0 +1,93 @@
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import { buildJudgePrompt, JUDGE_CRITERIA, judgePass } from "../prompts/judge.js";
+import { makeProviders } from "../src/core/index.js";
+import { OpenAiCompatProvider } from "../src/core/llm/openaiCompat.js";
+import type { LlmProvider } from "../src/core/llm/provider.js";
+import { REASONING_EFFORT } from "../src/limits.js";
+
+// LLM judge for what code cannot grade. The judge is always another model family than the answerer:
+// Groq gpt-oss-120b judges Gemini answers, Gemini judges qwen answers. The judge never sees the model name.
+
+export type Family = "a" | "b" | "hand"; // who wrote the answer: Gemini, qwen, or a person (calibration)
+export interface JudgeItem {
+  id: string;
+  by: Family;
+  question: string;
+  reference?: string;
+  answer: string;
+  label?: { pass: boolean; note?: string } | null; // the author's hand label
+}
+export interface Judged {
+  scores: number[]; // one per criterion, in JUDGE_CRITERIA order
+  total: number;
+  pass: boolean;
+  evidence: string[];
+  judge: string;
+}
+
+const Reply = z.object({ criteria: z.array(z.object({ id: z.string(), evidence: z.string().default(""), score: z.number().int().min(0).max(2) })).length(JUDGE_CRITERIA.length) });
+
+/** The judge for an answer written by this family. A person's text goes to gpt-oss, unless `override` says otherwise. */
+export function judgeFor(by: Family, override?: string, env: NodeJS.ProcessEnv = process.env): LlmProvider {
+  const gemini = () => makeProviders({ ...env, MODEL_CHAIN: "a" })[0]!;
+  const gptoss = () => {
+    if (!env.GROQ_API_KEY) throw new Error("GROQ_API_KEY is not set (the judge for Gemini answers is gpt-oss on Groq)");
+    return new OpenAiCompatProvider({ name: "groq", model: "openai/gpt-oss-120b", url: "https://api.groq.com/openai/v1/chat/completions", apiKey: env.GROQ_API_KEY, effort: REASONING_EFFORT.gptoss });
+  };
+  return (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? gemini() : gptoss();
+}
+
+/** One judge call, one retry on bad JSON. Throws when the judge stays invalid (the caller marks the row judge_error). */
+export async function judgeAnswer(judge: LlmProvider, item: Pick<JudgeItem, "question" | "reference" | "answer">): Promise<Judged> {
+  const prompt = buildJudgePrompt(item);
+  let lastErr = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const turn = await judge.complete({ messages: [{ role: "user", content: prompt }], tools: [] });
+    try {
+      const json = JSON.parse(turn.text.replace(/^[^{]*|[^}]*$/g, ""));
+      const { criteria } = Reply.parse(json);
+      if (criteria.some((c, i) => c.id !== JUDGE_CRITERIA[i]!.id)) throw new Error("criteria out of order");
+      const scores = criteria.map((c) => c.score);
+      return { scores, total: scores.reduce((a, b) => a + b, 0), pass: judgePass(scores), evidence: criteria.map((c) => c.evidence), judge: `${judge.name}:${judge.model}` };
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : String(err);
+    }
+  }
+  throw new Error(`judge_error: ${lastErr}`);
+}
+
+/** Items from a calibration file (an array) or from a results file ({ rows }). */
+export function loadItems(file: string): JudgeItem[] {
+  const j = JSON.parse(readFileSync(file, "utf8"));
+  if (Array.isArray(j)) return j;
+  return j.rows.map((r: { id: string; model: string; turns: string[]; reference?: string; reply: string }) => ({ id: r.id, by: r.model === "b" ? "b" : "a", question: r.turns.join("\n"), reference: r.reference, answer: r.reply }));
+}
+
+async function main() {
+  const { values } = parseArgs({ options: { in: { type: "string" }, judge: { type: "string" } } });
+  if (!values.in) throw new Error("usage: npm run judge -- --in evals/calibration.json [--judge gptoss|gemini]");
+  const items = loadItems(values.in).filter((i) => i.answer && !i.answer.startsWith("PASTE"));
+  const rows: Record<string, unknown>[] = [];
+  let agree = 0, labelled = 0;
+  for (const it of items) {
+    try {
+      const j = await judgeAnswer(judgeFor(it.by, values.judge), it);
+      const mine = it.label ? (it.label.pass ? "pass" : "fail") : "-";
+      if (it.label) {
+        labelled++;
+        if (it.label.pass === j.pass) agree++;
+      }
+      rows.push({ id: it.id, ...Object.fromEntries(JUDGE_CRITERIA.map((c, i) => [c.id, j.scores[i]])), total: `${j.total}/10`, judge: j.pass ? "pass" : "fail", hand: mine, judgedBy: j.judge });
+    } catch (err) {
+      rows.push({ id: it.id, judge: String(err instanceof Error ? err.message : err).slice(0, 80) });
+    }
+  }
+  console.table(rows);
+  if (labelled) console.log(`agreement with hand labels: ${agree}/${labelled}`);
+  else console.log("no hand labels yet: fill \"label\" in the file and run again");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

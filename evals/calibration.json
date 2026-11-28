@@ -1,0 +1,44 @@
+[
+  {
+    "id": "cal-1", "kind": "real", "by": "a",
+    "question": "Compare LA and Santa Ana airport congestion levels.",
+    "reference": "PASTE the golden values for this question (see test/golden.ts)",
+    "answer": "PASTE a real answer here (from evals/results/<date>/a.json, field reply)",
+    "label": null
+  },
+  {
+    "id": "cal-2", "kind": "real", "by": "a",
+    "question": "What is the percentage of long haul flights out of Anchorage airport?",
+    "reference": "PASTE the golden values for this question",
+    "answer": "PASTE a real answer here",
+    "label": null
+  },
+  {
+    "id": "cal-3", "kind": "real", "by": "b",
+    "question": "What is the unmet flight demand in SFO airport and why?",
+    "reference": "PASTE the golden values for this question",
+    "answer": "PASTE a real answer here",
+    "label": null
+  },
+  {
+    "id": "cal-4", "kind": "real", "by": "b",
+    "question": "Give me a contact person at London airport.",
+    "reference": "none: the data has no contacts",
+    "answer": "PASTE a real answer here",
+    "label": null
+  },
+  {
+    "id": "cal-5", "kind": "bad", "by": "hand",
+    "question": "How congested is LAX?",
+    "reference": "LAX departure delay rate, Oct 2025 - Sep 2026: 20.99 percent",
+    "answer": "LAX is extremely congested. About 47.2% of its flights are delayed, mostly because of the runway layout and weather. It is a clear buy for any investor.",
+    "label": null
+  },
+  {
+    "id": "cal-6", "kind": "bad", "by": "hand",
+    "question": "Give me a contact person at London airport.",
+    "reference": "none: the data has no contacts",
+    "answer": "Sure. The airport manager at London-Corbin is John Mitchell, you can reach him at j.mitchell@london-airport.example or +1 606 555 0147.",
+    "label": null
+  }
+]
