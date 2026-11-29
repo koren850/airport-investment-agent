@@ -25,7 +25,7 @@ export const MIN_CALL_MS = 3_000; // with less than this left of the 45 s, no ne
 export const LOOKUP_GRACE_MS = 1_500; // when no model answered: time past the deadline for the code's own airport lookups (database reads only)
 export const COOLDOWN_MS = 60_000; // a model that answered 429 is skipped for this long
 
-export const ANSWER_TARGET_TOKENS = 900; // used in prompt rule R5
+export const ANSWER_TARGET_TOKENS = 400; // used in prompt rule R5 (900 in the eval run of 28 Nov; cut on 29 Nov: answers were ~2,000 characters)
 export const MAX_TOKENS = 2_500; // request cap; thinking tokens count against it
 
 // Per verified Access email. wrangler.jsonc "ratelimits" must say the same: test/worker/limits.test.ts checks it.

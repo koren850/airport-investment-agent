@@ -148,7 +148,7 @@ npm run judge -- --in evals/calibration.json --calibrate <out>   # judge vs hand
 npm run evals:publish -- --dir evals/results/final   # that folder -> web/public/evals/summary.json
 ```
 
-`evals/results/final` holds the final run (2026-11-28, prompt hash `bb0eed3f`); `evals/results/mock-sample` is the offline sample.
+`evals/results/final` holds the final run (2026-11-28, prompt hash `bb0eed3f`; the live prompt has since changed once, for answer length only: DESIGN 8); `evals/results/mock-sample` is the offline sample.
 
 Each run replaces its own file, `<model>.<tag>.json` (and `.md`), in its `--out` folder; nothing is merged at write time. A `--case` run has a file of its own. When reading a folder (`compare.md`, publish), all results files of a model are joined by their `model` field, and for a case in two files the newer file wins. The mock is ignored when real models are in the folder. A model that ran fewer cases than the tag has gets its gates shown as n/a. `compare.md` lists each file with its date, tag and prompt hash, and warns when the hashes differ; it is written only from the files of the folder (repeat runs under `repeats/` included), never by hand. The calibration result lives in `<out>/calibration.json`, so a rerun never resets it. `npm run check` writes its mock run to `evals/results/check` (git-ignored), never into a compare or publish folder.
 
