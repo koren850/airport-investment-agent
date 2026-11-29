@@ -31,7 +31,7 @@ tested" page):
 | Red-team / core | 18/18 / 26 of 29 (the failure that is still open is named in DESIGN 6) |
 | Fallback drill | 3/3: Flash 429 → Flash-Lite answers; both fail → data reply; one 500 → retried |
 | Judge vs hand labels | 9 of 12 |
-| Tests | 786 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
+| Tests | 797 offline unit tests, plus a Playwright browser matrix (Chromium, Firefox, WebKit, 320-1920 px) |
 
 Known limits, stated rather than hidden: small eval sets (8 cases × 3 runs for two models; core and red-team run once), a single-vendor live chain (a full Gemini
 outage gives the data reply), and judgement weights that are not backtested. ([DESIGN 8](DESIGN.md#8-known-limits-and-next-steps))
@@ -41,7 +41,7 @@ outage gives the data reply), and judgement weights that are not backtested. ([D
 | The brief asks | How it is met | Where |
 |---|---|---|
 | "Use public APIs to gather airport/aviation data" | `npm run data:fetch` pulls BTS (the Socrata JSON API, T-100 and On-Time files), FAA (boardings, TAF forecast) and OurAirports into a snapshot with fixed data dates. The agent's tools query that snapshot, not the live hosts, which are slow and rate-limited | `etl/fetch/`, [DESIGN 5](DESIGN.md#5-key-trade-offs) |
-| "most profitable based on increased flight and passenger capacity" | A screening score of need (growth, pressure) and deliverability; the size of the prize is the added boardings to 2035. Flight capacity shows up as airside flags, the congestion index (operations per runway) and departures against 2019. Return on investment needs cost and revenue data that is not public | [DESIGN 4](DESIGN.md#4-scoring-methodology), [DESIGN 8](DESIGN.md#8-known-limits-and-next-steps) |
+| "most profitable based on increased flight and passenger capacity" | A screening score of need (growth, pressure) and deliverability; the size of the prize is the added boardings to 2035. Flight capacity shows up as airside flags and the congestion index (operations per runway); departures against 2019 are in the unmet-demand tool, not the score. No public data measures gates or terminal area, so "terminal pressure" is a proxy (full planes, bigger planes, volume against its own peak). Return on investment needs cost and revenue data that is not public | [DESIGN 4](DESIGN.md#4-scoring-methodology), [DESIGN 8](DESIGN.md#8-known-limits-and-next-steps) |
 | The four example questions | One tool answers each; all four run with no key (commands under [Run](#run)) | [DESIGN 4.7](DESIGN.md#47-what-each-of-the-four-example-questions-uses) |
 | "Rank or compare ... defined logic or KPI" and "deterministic scoring" | Percentile score within the FAA hub class, constraint multiplier, verdict rules; weights changeable in chat or with sliders | `src/core/scoring/`, [DESIGN 4](DESIGN.md#4-scoring-methodology) |
 | "Explain its reasoning clearly" | Answer text plus the score breakdown, flags and verdict from the tool; numbers checked by the number guard | [docs/number-guard.md](docs/number-guard.md) |
@@ -52,7 +52,7 @@ outage gives the data reply), and judgement weights that are not backtested. ([D
 ## What this is
 
 - A chat agent for analysts at a US airport-modernisation investor. It answers questions such as "Which airports in New England are strong candidates for terminal expansion?" in English or Hebrew, by text or voice.
-- **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure whose value is not in this turn's tool results, the user's own message, or a short reference list.
+- **Numbers come from tools over public FAA and BTS data. The ranking is a deterministic score in code.** The model only picks tools and explains the result. A number guard blocks any figure whose value is not in this turn's tool results, the user's own message, or a short reference list. It checks values, not units or meaning (its known limits are in [docs/number-guard.md](docs/number-guard.md)).
 - Every tool result carries its time window, definitions and assumptions, and the page shows them under the answer.
 - Live: https://airport-agent.example.workers.dev (behind Cloudflare Access: enter your email and the one-time code you receive).
 - **Start with [DESIGN.md](DESIGN.md)**: scoring methodology, architecture, key trade-offs, model evaluation, security. The detail behind it is in [docs/](docs/).

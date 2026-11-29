@@ -184,8 +184,11 @@ the Strong candidates, and BOS is flagged airside.
   would carry had it grown like its class median since 2019); (2) fullness, load factor and months at 85% or more; (3)
   supply, departures and seats vs 2019 against the class median; (4) delay, arrivals late and NAS minutes against the
   class median, by month.
-- For SFO the evidence points one way: departures are down 11% vs 2019 (class median -2.4%), and arrival delay is 34.9%
-  against a 22.5% median, rising from April 2026.
+- For SFO the signals do not all point one way. Departures are down 11% vs 2019 (class median -2.4%), and arrival delay
+  is 34.9% against a 22.5% median, rising from April 2026. But planes are not unusually full (load factor 82.3% against
+  a class median of 81%, 1 of 12 months at 85% or more), so the 2025 data does not show a seat-limited airport.
+- The top of the range is the shortfall against the median large hub's recovery, not a hard bound: an airport that
+  recovered like a faster peer would show a larger gap. It mixes weak demand with missing capacity.
 - That rise has a known, temporary cause: Runway 1 Right was closed from 30 Mar 2026 and arrivals were cut from 54 to 36
   an hour. The tool returns `delay.temporaryEvent` with both figures (34.86% over the full window, 24.64% in the six
   months outside the event), so the "why" names the closure and does not read the 12-month delay as a lasting limit.
