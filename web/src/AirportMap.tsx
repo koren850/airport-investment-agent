@@ -306,13 +306,22 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
         groups.length > 0 && (
           <div className="stage-legend">
             <span className="stage-legend-title">{t.legendTitle}</span>
+            {/* Each name explains itself on hover, keyboard focus or a tap (the tooltip is its accessible description). */}
             {groups.map((g) => (
-              <span key={g.id} className="stage-legend-item">
+              <span key={g.id} className="stage-legend-item has-tip" tabIndex={0} aria-describedby={`tip-${g.id}`}>
                 <span className={`swatch swatch-${g.id}`} aria-hidden="true" />
-                {t.groups[g.id]}
+                <span className="tip-term">{t.groups[g.id]}</span>
+                <span id={`tip-${g.id}`} role="tooltip" className="tip">
+                  {t.groupHelp[g.id]}
+                </span>
               </span>
             ))}
-            <span className="stage-legend-note">{t.dotSize}</span>
+            <span className="stage-legend-note has-tip" tabIndex={0} aria-describedby="tip-dot-size">
+              <span className="tip-term">{t.dotSize}</span>
+              <span id="tip-dot-size" role="tooltip" className="tip">
+                {t.dotSizeHelp}
+              </span>
+            </span>
           </div>
         )
       )}

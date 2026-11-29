@@ -114,6 +114,16 @@ const EN = {
     "Each dot is a US hub airport, coloured by verdict and sized by added boardings to 2035. The lists and tables next to the map name the same airports.",
   score: "score",
   dotSize: "Dot size: added boardings to 2035",
+  /** The legend's tooltips: what each verdict means, in plain words (the rules are in src/core/scoring/score.ts, verdict()). */
+  groupHelp: {
+    strong: "Score 65 or more, and its limits cut it by less than 15%. Look at these first.",
+    watch: "Score 50 to 64, or a higher score held back by a limit. Worth watching.",
+    low: "Score under 50: other airports of its size look better.",
+    airside: "Runways and air traffic are the bottleneck, not the terminal. A bigger terminal would not add flights.",
+    law: "A legal cap, a night curfew or slot rules limit the flights, so a bigger terminal would not add passengers.",
+    other: "New capacity opened recently, another limit holds it back for now, or there is too little data to score it.",
+  } as Record<GroupId, string>,
+  dotSizeHelp: "A bigger dot means more extra passengers boarding by 2035, from the FAA forecast.",
   offMap: "Not on this map:",
   // the map pane and its link with the answers
   mapPane: "Airport map",
@@ -371,6 +381,15 @@ const HE: Labels = {
     "כל נקודה היא שדה תעופה: הצבע לפי ההערכה והגודל לפי תוספת הנוסעים העולים עד 2035. הרשימות והטבלאות שלצד המפה מציגות את אותם שדות.",
   score: "ציון",
   dotSize: "גודל הנקודה: תוספת נוסעים עולים עד 2035",
+  groupHelp: {
+    strong: "ציון 65 ומעלה, והמגבלות מורידות ממנו פחות מ-15%. כדאי לבדוק אותם קודם.",
+    watch: "ציון 50 עד 64, או ציון גבוה יותר שמגבלה מעכבת. שווה מעקב.",
+    low: "ציון מתחת ל-50: שדות אחרים בגודל שלו נראים טוב יותר.",
+    airside: "צוואר הבקבוק הוא המסלולים ותנועת המטוסים, לא הטרמינל. טרמינל גדול יותר לא יוסיף טיסות.",
+    law: "תקרה חוקית, איסור טיסות בלילה או חלוקת סלוטים מגבילים את הטיסות, אז טרמינל גדול יותר לא יוסיף נוסעים.",
+    other: "נפתחה קיבולת חדשה לאחרונה, מגבלה אחרת מעכבת כרגע, או שאין מספיק נתונים לציון.",
+  },
+  dotSizeHelp: "נקודה גדולה יותר פירושה יותר נוסעים עולים נוספים עד 2035, לפי תחזית ה-FAA.",
   offMap: "לא על המפה הזו:",
   mapPane: "מפת שדות התעופה",
   nationalView: "תצוגה ארצית",
