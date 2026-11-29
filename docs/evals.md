@@ -46,8 +46,8 @@ by measurement.
 ## Results
 
 Final run, 2026-11-28 (UTC), prompt hash `bb0eed3f`. The same tables are in DESIGN.md section 6.
-On 29 Nov the live prompt changed once, for answer length only (rule R5: about 400 tokens instead of 900, caveats in 2
-lines); these results are from the earlier prompt and were not re-run ([DESIGN 8](../DESIGN.md#8-known-limits-and-next-steps)).
+On 29 Nov the live prompt changed once, for answer length only (R5: about 400 tokens instead of 900, a ranking up to
+about 700; R4: caveats in 2 short lines, the tools' assumptions left to the page); these results are from the earlier prompt and were not re-run ([DESIGN 8](../DESIGN.md#8-known-limits-and-next-steps)).
 
 ### Run 1 (n = 1 per case): the run the pick was made on
 
