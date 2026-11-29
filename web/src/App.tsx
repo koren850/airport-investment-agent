@@ -79,7 +79,6 @@ const smooth = (): ScrollBehavior => (calm() ? "auto" : "smooth");
 /** Shared empty lists, so an empty value is the same object on every render and never looks like a change. */
 const NO_ROWS: RankedRow[] = [];
 const NO_CODES: readonly string[] = [];
-/** A model that could not word the answer: the code wrote plain data lines instead (src/core/agent/dataSummary.ts). */
 /** The response that is a page, not our JSON: the sign-in page of the access gate, most likely. */
 const NOT_OURS = "The server sent a page instead of an answer. Your sign-in may have expired: reload the page and try again.";
 

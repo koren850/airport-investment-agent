@@ -41,7 +41,7 @@ const flagChips = (flags: string[], t: Labels) =>
   });
 /** Class names joined, the false ones left out; undefined when none is left, so no empty class attribute is written. */
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
-/** True while `el` is narrower than NARROW_PX. The table follows its own box, not the window: the panel beside the map is narrow on a wide screen. */
+/** How wide `el` is, as a tier (wide, narrow or tight), kept up to date as it resizes. The table follows its own box, not the window: the panel beside the map is narrow on a wide screen. */
 function useTier(el: React.RefObject<HTMLElement | null>): Tier {
   const [tier, setTier] = useState<Tier>("tight");
   useEffect(() => {
