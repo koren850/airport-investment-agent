@@ -154,7 +154,8 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
       await slider.press("ArrowRight");
       await expect(page.locator(".weights .cli-chip")).toBeVisible();
       const [card, panel] = await Promise.all([answer.boundingBox(), page.locator(".weights").boundingBox()]);
-      if (card && panel && panel.x + panel.width > card.x + card.width + 1)
+      // Either side: in Hebrew it would run out to the left.
+      if (card && panel && (panel.x < card.x - 1 || panel.x + panel.width > card.x + card.width + 1))
         issues.push("weights: the slider panel is wider than the answer card");
       // Only the Hebrew answer is ordered by something other than score: it says so, and can switch to score order.
       const note = page.locator(".sort-note");
@@ -164,7 +165,7 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
         await expect(note.locator("button")).toHaveAttribute("aria-pressed", "true");
         // In score order the # column (the score's place) never goes down the table.
         for (const table of await page.locator(".hub-table").all()) {
-          const ranks = (await table.locator("tbody tr.row td.rank").allInnerTexts()).map(Number);
+          const ranks = (await table.locator("tbody tr.row td.rank").allInnerTexts()).filter((x) => x.trim()).map(Number); // a row with no score has no #
           if (ranks.some((r, i) => i > 0 && r < ranks[i - 1]!)) issues.push(`sort: in score order the # column is ${ranks.join(",")}`);
         }
       } else await expect(note).toHaveCount(0);

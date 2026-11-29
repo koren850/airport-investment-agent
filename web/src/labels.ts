@@ -151,17 +151,15 @@ const EN = {
 
   // weight sliders
   weightsLegend: "Score weights",
-  sortNote: {
-    growth2019:
-      "Ordered by boardings growth since 2019, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
-    enplanements:
-      "Ordered by boardings, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
-    addedEnplanements:
-      "Ordered by boardings added, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
+  sortNote: (by: string) =>
+    `Ordered by ${by}, as asked. # is the score's place in its class, so the weights move # and the verdicts, not this order.`,
+  sortNames: {
+    growth2019: "boardings growth since 2019",
+    enplanements: "boardings",
+    addedEnplanements: "boardings added by 2035",
   } as Record<string, string>,
   sortedByScore: "Ordered by score.",
   sortByScore: "Order by score",
-  sortAsAsked: "Order as asked",
   weights: { growth: "Growth", pressure: "Terminal pressure", scale: "Scale", mix: "Carrier mix", size: "Size prior" } as Record<
     keyof Weights,
     string
@@ -397,14 +395,14 @@ const HE: Labels = {
   mapZoomOut: "התרחקות",
 
   weightsLegend: "משקלות הציון",
-  sortNote: {
-    growth2019: "מסודר לפי צמיחת הנוסעים מאז 2019, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
-    enplanements: "מסודר לפי מספר הנוסעים, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
-    addedEnplanements: "מסודר לפי תוספת הנוסעים, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
-  } as Record<string, string>,
+  sortNote: (by) => `מסודר לפי ${by}, כפי שביקשתם. # הוא מקום הציון בקטגוריית הגודל, ולכן המשקלות משנים את # ואת ההערכה, לא את הסדר.`,
+  sortNames: {
+    growth2019: "צמיחת הנוסעים העולים מאז 2019",
+    enplanements: "מספר הנוסעים העולים",
+    addedEnplanements: "תוספת הנוסעים העולים עד 2035",
+  },
   sortedByScore: "מסודר לפי הציון.",
   sortByScore: "סידור לפי ציון",
-  sortAsAsked: "סידור כפי שנשאל",
   weights: { growth: "צמיחה", pressure: "עומס על הטרמינל", scale: "היקף", mix: "תמהיל חברות תעופה", size: "מקדם גודל" },
   weightDefault: (pct) => `ברירת מחדל ${pct}%`,
   weightAsked: (asked, pct) => `מהשאלה שלכם: ${asked}% (ברירת מחדל ${pct}%)`,

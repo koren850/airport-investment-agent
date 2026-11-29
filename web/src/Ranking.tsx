@@ -157,6 +157,7 @@ export function Ranking({
   // An answer sorted by something other than score (growth since 2019, boardings) keeps that order when the weights move: only the
   // scores, # and verdicts change. The reader can switch the table to score order; the sort is stable, so ties keep the asked order.
   const [byScore, setByScore] = useState(false);
+  const sortName = t.sortNames[sortBy];
   const rows = useMemo(() => {
     const scored = canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights, national) : serverRows;
     return byScore && sortBy !== "score" ? [...scored].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity)) : scored;
@@ -214,11 +215,11 @@ export function Ranking({
           </div>
         </div>
       )}
-      {sortBy !== "score" && t.sortNote[sortBy] && rows.length > 1 && (
+      {sortBy !== "score" && sortName && tunable && (
         <p className="sort-note">
-          <span>{byScore ? t.sortedByScore : t.sortNote[sortBy]}</span>
+          <span>{byScore ? t.sortedByScore : t.sortNote(sortName)}</span>
           <button type="button" className="btn btn-sm" aria-pressed={byScore} onClick={() => setByScore(!byScore)}>
-            {byScore ? t.sortAsAsked : t.sortByScore}
+            {t.sortByScore}
           </button>
         </p>
       )}
