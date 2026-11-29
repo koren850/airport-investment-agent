@@ -43,7 +43,7 @@ export const TOPICS: Topic[] = [
   },
   {
     topic: "Long haul",
-    help: "Flights of 2,000 miles or more. They use bigger planes and need more terminal space per flight.",
+    help: "Flights of 2,500 miles or more by default (2,000 and 3,000 are also shown). They use bigger planes and need more terminal space per flight.",
     metrics: "Long-haul share at 2,000 / 2,500 / 3,000 miles, top long-haul destinations",
     source: "BTS T-100",
     through: "2025",

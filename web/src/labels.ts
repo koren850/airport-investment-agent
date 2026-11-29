@@ -116,7 +116,7 @@ const EN = {
   dotSize: "Dot size: added boardings to 2035",
   /** The legend's tooltips: what each verdict means, in plain words (the rules are in src/core/scoring/score.ts, verdict()). */
   groupHelp: {
-    strong: "Score 65 or more, and its limits cut it by less than 15%. Look at these first.",
+    strong: "Score 65 or more, and its limits cut it by 15% at most. Look at these first.",
     watch: "Score 50 to 64, or a higher score held back by a limit. Worth watching.",
     low: "Score under 50: other airports of its size look better.",
     airside: "Runways and air traffic are the bottleneck, not the terminal. A bigger terminal would not add flights.",
@@ -382,7 +382,7 @@ const HE: Labels = {
   score: "ציון",
   dotSize: "גודל הנקודה: תוספת נוסעים עולים עד 2035",
   groupHelp: {
-    strong: "ציון 65 ומעלה, והמגבלות מורידות ממנו פחות מ-15%. כדאי לבדוק אותם קודם.",
+    strong: "ציון 65 ומעלה, והמגבלות מורידות ממנו 15% לכל היותר. כדאי לבדוק אותם קודם.",
     watch: "ציון 50 עד 64, או ציון גבוה יותר שמגבלה מעכבת. שווה מעקב.",
     low: "ציון מתחת ל-50: שדות אחרים בגודל שלו נראים טוב יותר.",
     airside: "צוואר הבקבוק הוא המסלולים ותנועת המטוסים, לא הטרמינל. טרמינל גדול יותר לא יוסיף טיסות.",
