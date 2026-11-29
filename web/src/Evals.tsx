@@ -5,7 +5,9 @@ import type { CaseResult, EvalSummary, Frac } from "../../evals/summaryTypes";
 // "How it was tested": reads /evals/summary.json (made by `npm run evals:publish`) and draws plain tables.
 const REPO = "https://github.com/koren850/airport-investment-agent";
 
+/** A count as "passed/total"; a dash when the summary has none. */
 const frac = (f: Frac | null) => (f ? `${f.ok}/${f.of}` : "-");
+/** A number to `d` decimals; a dash when the summary has none. */
 const num = (x: number | null, d = 1) => (x === null ? "-" : x.toFixed(d));
 // [heading, a number column]
 const MODEL_HEADS: [string, boolean][] = [
@@ -22,6 +24,11 @@ const MODEL_HEADS: [string, boolean][] = [
   ["Tokens/question", true],
 ];
 
+/**
+ * The "How it was tested" page. It loads the published summary when it mounts and draws it as tables: the model comparison, the
+ * repeated runs when there are any, every case, the red-team cases and the fallback drill. A summary that is not published yet is
+ * a calm note, not an error.
+ */
 export function Evals() {
   const [data, setData] = useState<EvalSummary | null>(null);
   const [error, setError] = useState("");
@@ -273,10 +280,15 @@ export function Evals() {
   );
 }
 
+/** A small pass or fail mark around its text. */
 function Badge({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <span className={`badge ${ok ? "badge-ok" : "badge-bad"}`}>{children}</span>;
 }
 
+/**
+ * One case for one model: pass or fail, the checks that failed and the judge's score; the failure texts are the tooltip.
+ * A dash when the model has no result for the case.
+ */
 function CaseCell({ r }: { r?: CaseResult }) {
   if (!r) return <td>-</td>;
   return (

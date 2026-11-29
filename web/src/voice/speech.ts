@@ -2,13 +2,16 @@ import { spokenSummary } from "../../../src/core/lang.js";
 
 // Pure helpers for reading an answer aloud. The browser part is in useSpeechOutput.ts.
 
+/** The two speech locales the page uses. */
 export type SpeechLang = "he-IL" | "en-US";
+/** The part of a SpeechSynthesisVoice that pickVoice reads, so plain objects will do. */
 export interface VoiceLike {
   lang: string;
   name: string;
   localService?: boolean;
 }
 
+/** Symbols that are said as words, in each language. */
 const WORDS: Record<SpeechLang, { plus: string; gt: string; lt: string }> = {
   "en-US": { plus: " plus ", gt: " greater than ", lt: " less than " },
   "he-IL": { plus: " פלוס ", gt: " גדול מ ", lt: " קטן מ " },
@@ -65,7 +68,9 @@ export function currentUtterance<T>() {
   };
 }
 
+/** The speech locale for an answer's language. */
 export const speechLangOf = (lang: "he" | "en"): SpeechLang => (lang === "he" ? "he-IL" : "en-US");
 
+/** The note noVoiceNote gives. */
 const NO_HEBREW_NOTE =
   "No Hebrew voice is installed in this browser, so the answer is read with a default voice and may sound wrong. Add a Hebrew voice in the system speech settings.";

@@ -1,6 +1,8 @@
+// The animated figure of the landing statistics (Overview.tsx) and of the summary tiles above a ranking (Ranking.tsx).
 import { useEffect, useRef, useState } from "react";
 import { countAt, countText } from "./stage";
 
+/** How long a figure takes to reach its value. */
 const COUNT_MS = 700;
 const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 

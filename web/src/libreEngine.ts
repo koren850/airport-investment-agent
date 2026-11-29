@@ -15,7 +15,9 @@ setWorkerUrl(workerUrl);
 const HIT_TOUCH = 12; // the same targets as the SVG map: 24 px across for a finger, 18 px for a mouse
 const HIT_MOUSE = 9;
 
+/** The value of a CSS variable of the page, as it is right now (light or dark). */
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** The map's colours, read from the page's CSS variables. */
 const palette = (): Palette => ({
   land: token("--map-land"),
   accent: token("--accent"),
@@ -26,7 +28,9 @@ const palette = (): Palette => ({
   dotStroke: token("--dot-stroke"),
   groups: Object.fromEntries(GROUPS.map((g) => [g.id, token(`--v-${g.id}-dot`)])),
 });
+/** True when the reader asked the system for less motion: the map then jumps instead of flying. */
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A box in the shape MapLibre takes: south-west corner, north-east corner. */
 const bounds = (b: Box): LngLatBoundsLike => [
   [b[0], b[1]],
   [b[2], b[3]],
@@ -35,6 +39,10 @@ const bounds = (b: Box): LngLatBoundsLike => [
 const locale = (t: Labels) => ({ "Map.Title": t.mapTitle });
 const FLY_MS = 900;
 
+/**
+ * The card of a hovered airport, built from DOM nodes with textContent (never HTML): code, name, score and group, place in its
+ * class, and the `action` line when there is one.
+ */
 function card(row: RankedRow, t: Labels, action?: string): HTMLElement {
   const el = document.createElement("div");
   el.dir = "auto";
@@ -52,6 +60,10 @@ function card(row: RankedRow, t: Labels, action?: string): HTMLElement {
   return el;
 }
 
+/**
+ * The live map behind the Engine interface (mapHost.ts). One MapLibre map in an element of its own: it is created on the first
+ * show() and moved from host to host after that, so the map and its WebGL context are made once.
+ */
 export function createEngine(): Engine {
   const el = document.createElement("div"); // the map's own element: it moves from host to host, the map inside it stays
   el.className = "map-live";
@@ -72,12 +84,15 @@ export function createEngine(): Engine {
   const popup = new Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "map-pop", maxWidth: "260px" });
   const scheme = matchMedia("(prefers-color-scheme: dark)");
 
+  /** The whole style for a view, in the colours the page has now. */
   const style = (v: MapView) => styleFor(palette(), collection(v.spots, v.focus), v.selected, width);
+  /** Write the radii of the dots and rings again: they depend on the width of the map. */
   const radii = () => {
     if (!map?.getLayer(DOTS)) return;
     for (const id of [DOTS, CHOSEN]) map.setPaintProperty(id, "circle-radius", radiusExpression(width) as never);
     map.setPaintProperty(RINGS, "circle-radius", radiusExpression(width, 4) as never);
   };
+  /** Frame `box`, with room for the controls that float on the map. A fit clears `moved`: the view counts as untouched by the reader again. */
   const fit = (box: Box | undefined, animate: boolean) => {
     if (!map || !box) return;
     moved = false;
@@ -113,6 +128,7 @@ export function createEngine(): Engine {
     }
     return best;
   };
+  /** Move the `hover` feature state (the thick outline) from the airport that had it to this one. */
   const setHover = (iata?: string) => {
     if (hover === iata) return;
     const there = !!map?.getSource(AIRPORTS);
@@ -136,6 +152,7 @@ export function createEngine(): Engine {
       .setDOMContent(card(spot.row, view.t, view.action))
       .addTo(map);
   };
+  /** Tell the page which airport the pointer is on, once per change. */
   const tell = (iata: string | undefined) => {
     if (told === iata) return;
     told = iata;
@@ -147,6 +164,7 @@ export function createEngine(): Engine {
     mark(undefined);
     map.setStyle(style(view), { diff: false });
   };
+  /** Follows the size of the map's element: the canvas is resized, the radii follow the width, and the home view is framed again unless the reader moved the map. */
   const resized = new ResizeObserver(() => {
     const now = el.clientWidth;
     const high = el.clientHeight;
@@ -159,6 +177,10 @@ export function createEngine(): Engine {
     if (!moved) fit(view?.views.home, false);
   });
 
+  /**
+   * Build the map and wire it: no rotation or pitch, hover and click on the dots, a note of the reader's own pans and zooms, the
+   * dark-mode restyle and the resize observer.
+   */
   const create = (v: MapView) => {
     const m = new MapLibre({
       container: el,

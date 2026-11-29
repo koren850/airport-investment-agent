@@ -1,3 +1,4 @@
+// The national overview on the landing page (the Welcome section of App.tsx): three figures and the top candidates of each hub class.
 import { type KeyboardEvent, useMemo, useRef, useState } from "react";
 import { CountUp } from "./CountUp";
 import { labelsFor } from "./labels";
@@ -7,6 +8,7 @@ import type { RankedRow } from "./types";
 
 const TOP = 5; // candidates listed per hub class
 const t = labelsFor("en"); // the landing page is in English: no question has set a language yet
+/** The short names on the hub class tabs; the full name of the class is the tab's accessible name. */
 const SHORT: Record<string, string> = { L: "Large", M: "Medium", S: "Small", N: "Non-hub" };
 
 /**

@@ -1,5 +1,6 @@
 // Push-to-talk without React: one recognition at a time. The hook in useSpeechInput.ts wraps this; tests drive it with a fake.
 // Minimal types: not every TypeScript DOM library ships these.
+/** The part of the browser's SpeechRecognition that is used here. */
 export interface Recognition {
   lang: string;
   interimResults: boolean;
@@ -10,8 +11,10 @@ export interface Recognition {
   stop(): void;
   abort(): void;
 }
+/** The browser's SpeechRecognition constructor, or a fake one in tests. */
 export type RecognitionCtor = new () => Recognition;
 
+/** Plain words for the error codes of the speech API. Any other code gets a general message. */
 const ERRORS: Record<string, string> = {
   "not-allowed": "The microphone is blocked. Allow it in the browser settings, or type the question.",
   "service-not-allowed": "The microphone is blocked. Allow it in the browser settings, or type the question.",
@@ -20,6 +23,7 @@ const ERRORS: Record<string, string> = {
   network: "The speech service is not reachable. Type the question instead.",
 };
 
+/** What the recognizer reports back. An empty error text clears the last error. */
 export interface RecognizerEvents {
   /** The words heard so far (interim, then final). */
   text(text: string): void;
@@ -27,10 +31,12 @@ export interface RecognizerEvents {
   listening(on: boolean): void;
 }
 
+/** A push-to-talk recognizer over `Api`. Without the API (a browser with no speech recognition) start() does nothing. */
 export function createRecognizer(Api: RecognitionCtor | undefined, on: RecognizerEvents) {
   let current: Recognition | null = null; // set in the same tick as start(), so a second start() in that tick does nothing
 
   return {
+    /** Start listening in `lang`. Does nothing while a recognition is already running. The last error is cleared first. */
     start(lang: string) {
       if (!Api || current) return;
       on.error("");

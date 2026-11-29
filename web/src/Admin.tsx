@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 // #/admin: the audit log of reviewer questions and answers. Plain tables, refreshed every 30 s. The server refuses anyone but the admin.
 // Rows written before migration 0002 have null in the answer fields.
+/** One question in the audit log, as /api/admin/audit sends it. */
 interface AuditRow {
   id: number;
   ts: string;
@@ -19,10 +20,12 @@ interface AuditRow {
   attempts: string | null; // JSON [{model, ms, tokens, outcome}]
   history_len: number | null;
 }
+/** The parsed `guard` column of a row. */
 interface Guard {
   result: string;
   flagged: string[];
 }
+/** One try of one model, from the `attempts` column. */
 interface Attempt {
   model: string;
   ms: number;
@@ -37,6 +40,7 @@ function parsed<T>(text: string | null): T | null {
     return null;
   }
 }
+/** How many questions one person asked, and when the last one was. */
 interface Count {
   email: string;
   n: number;
@@ -57,6 +61,10 @@ const HEADS: [string, boolean][] = [
   ["Tools", false],
 ];
 
+/**
+ * The audit log page. It loads the log when it opens and every 30 seconds after, for everyone or for the one email picked. A failed
+ * load shows its error and keeps the last rows on screen; a 403 from the server reads "Admin only.".
+ */
 export function Admin() {
   const [data, setData] = useState<{ rows: AuditRow[]; counts: Count[] } | null>(null);
   const [error, setError] = useState("");

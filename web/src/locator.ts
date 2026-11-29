@@ -4,6 +4,7 @@ import type { RankedRow } from "./types.js";
 // the map of the page goes to them and marks them. Everything comes from the answer itself and from the overview file the landing page
 // has already loaded: no request is made for it.
 
+/** An airport as a tool result names it: a code, and whatever else that tool happens to send. */
 interface Place {
   iata: string;
   name?: string;
@@ -45,6 +46,7 @@ const merge = (a: Place | undefined, b: Place): Place => ({
   lon: b.lon ?? a?.lon,
 });
 
+/** What an answer without a ranking puts on the map. */
 export interface Locator {
   rows: RankedRow[];
   /** The one airport the answer is about, when there is exactly one: its dot is marked. */

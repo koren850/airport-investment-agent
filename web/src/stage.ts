@@ -12,6 +12,7 @@ export interface Store<T> {
   set: (next: T) => void;
   subscribe: (heard: () => void) => () => void;
 }
+/** A store that starts at `first`. Setting a value that is `same` as the current one tells nobody. Listeners are called in the order they subscribed. */
 export function createStore<T>(first: T, same: (a: T, b: T) => boolean = Object.is): Store<T> {
   let value = first;
   const listeners = new Set<() => void>();
@@ -31,6 +32,7 @@ export function createStore<T>(first: T, same: (a: T, b: T) => boolean = Object.
 
 /** The airport under the pointer, and where the pointer is: a dot of the map, or a row of a list or table. */
 export type Hover = { iata: string; from: "map" | "list" } | undefined;
+/** Two hovers are the same when the airport and the side it came from are: staying on one dot or row is then not a change. */
 export const sameHover = (a: Hover, b: Hover) => a?.iata === b?.iata && a?.from === b?.from;
 
 /** The view of one answer on the map. */
@@ -46,6 +48,7 @@ export interface MapEntry {
   rows: RankedRow[];
 }
 
+/** "new-england" as "New England": a region id as a label. */
 const titleCase = (s: string) =>
   s
     .split(/[-_ ]+/)
@@ -119,6 +122,7 @@ export function stageRows(national: RankedRow[], own: RankedRow[] = []): RankedR
   ];
 }
 
+/** The top and bottom edges of a box on screen. */
 interface Span {
   top: number;
   bottom: number;

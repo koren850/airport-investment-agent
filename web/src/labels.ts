@@ -5,8 +5,10 @@ import { BASE, NOTES } from "../../src/core/tools/baseNotes.js";
 // The static words around an answer, in the answer's language. The answer text itself comes from the model;
 // text that comes from the tools (source titles, most assumption lines) and codes (IATA) stay as they are.
 // A flag is shown by a plain label; its id appears only in a tooltip and in the score breakdown.
+/** The languages an answer can be in. */
 export type Lang = "he" | "en";
 
+/** The colour group ids, as in mapGroups.ts. */
 type GroupId = "strong" | "watch" | "low" | "airside" | "law" | "other";
 /** The verdict rule ids of the scoring (VerdictRule), as plain strings: a row from the server may carry none. */
 type Rule = string | undefined;
@@ -218,8 +220,13 @@ const EN = {
   whyWatch: (score: number | null, from: number, to: number) => `score ${score} is ${from}-${to}`,
   whyLow: (score: number | null, under: number) => `score ${score} is under ${under}`,
 };
+/**
+ * Every fixed word of the page, by key: plain strings, and functions where a number or a name goes inside the sentence. The English
+ * object is the definition; the Hebrew one is typed as Labels, so a key it lacks is a type error.
+ */
 export type Labels = typeof EN;
 
+/** The Hebrew verdict by rule id. */
 const HE_VERDICTS: Record<string, string> = {
   insufficient_data: "אין מספיק נתונים - לא דורג",
   airside: "מגבלה בצד האווירי: לא הזדמנות לטרמינל",
@@ -464,5 +471,7 @@ const HE: Labels = {
 export const assumptionsIn = (lang: Lang): { note: string; lines: Record<string, string> } | undefined =>
   lang === "he" ? { note: "(חלק מהערות הנתונים מופיעות באנגלית)", lines: HE_ASSUMPTIONS } : undefined;
 
+/** The labels of a language. Both objects are constants, so the same language always gives the same object: safe as a memo or effect dependency. */
 export const labelsFor = (lang: Lang): Labels => (lang === "he" ? HE : EN);
+/** The text direction of a language: Hebrew is right-to-left, English left-to-right. */
 export const dirFor = (lang: Lang): "rtl" | "ltr" => (lang === "he" ? "rtl" : "ltr");

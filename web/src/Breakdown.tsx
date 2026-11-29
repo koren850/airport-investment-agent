@@ -1,3 +1,5 @@
+// The score breakdown that opens under a row of the ranking table: each part's inputs, sub-score, weight and contribution,
+// then the multiplier and the flags behind it. Scored in the browser, at the weights the sliders now hold.
 import { FLAGS, PARTS, SIZE_PRIOR, VERDICT, type Flag, type Hub, type Input, type Part, type Weights } from "../../src/core/scoring/config";
 import type { Labels } from "./labels";
 import { safeWeights, scoreRow } from "./rerank";
@@ -5,7 +7,9 @@ import type { ScoreResult } from "../../src/core/scoring/score";
 import { groupOf } from "./mapGroups";
 import type { RankedRow } from "./types";
 
+/** The inputs that are stored as fractions and shown as percentages. */
 const PERCENT: Input[] = ["cagr19", "cagr2y", "tafCagr", "loadFactor", "upgauge", "topShare"];
+/** One raw input as text: boardings with thousands separators, a PERCENT input as a percentage, anything else to two decimals; `na` when it is missing. */
 const raw = (k: Input, v: number | undefined, na: string) =>
   v === undefined ? na : k === "enpl" ? v.toLocaleString("en-US") : PERCENT.includes(k) ? `${(v * 100).toFixed(1)}%` : v.toFixed(2);
 const parts = Object.keys(PARTS) as Part[];
@@ -32,6 +36,7 @@ function why(r: ScoreResult, t: Labels): string {
   }
 }
 
+/** A bar filled to `value` out of `max`, never past full. For the eye only: the number next to it is what is read. */
 const Bar = ({ value, max = 100 }: { value: number; max?: number }) => (
   <div className="bar" aria-hidden="true">
     <div className="bar-fill" style={{ width: `${Math.min(100, (value / max) * 100)}%` }} />

@@ -1,3 +1,4 @@
+// The weight sliders of a ranking (Ranking.tsx): the reader moves a weight and the table is scored again in the browser.
 import { useId } from "react";
 import type { Weights } from "../../src/core/scoring/config";
 import { WEIGHTS } from "../../src/core/scoring/config";
@@ -7,6 +8,11 @@ import { cliLine, safeWeights, type Scope, WEIGHT_KEYS, weightNote } from "./rer
 
 const pct = (x: number) => Math.round(x * 100);
 
+/**
+ * One slider per weight. The percentages shown are the weights scaled to sum 1; with no part weight above 0 nothing can be scored,
+ * so the server's weights are shown and a note is added. The note under each slider gives the production weight, or what the
+ * question asked for. Once a weight has changed, the CLI line that gives the same ranking is offered for copying.
+ */
 export function WeightSliders({
   weights,
   serverWeights,

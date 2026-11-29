@@ -15,6 +15,7 @@ export interface OverviewAirport {
   lon?: number;
   metrics: AirportMetrics;
 }
+/** The whole static file. */
 export interface OverviewData {
   airports: OverviewAirport[];
 }
@@ -45,8 +46,10 @@ export const overviewRows = (data: OverviewData): RankedRow[] =>
     data.airports.map((a) => a.metrics),
   );
 
+/** The FAA hub classes from large to non-hub: the order of the tabs and of the tables. */
 export const HUB_ORDER = ["L", "M", "S", "N"];
 
+/** The top candidates of one hub class, for one tab of the landing overview. */
 export interface ClassTop {
   hub: string;
   total: number; // airports of this class that have a score: what classRank is out of
@@ -85,7 +88,9 @@ export const addToQuestion = (current: string, code: string): string => {
 export const fillQuestion = (current: string, last: string | undefined, next: string): string =>
   current.trim() === "" || current === last ? next : current;
 
+/** What the reader is told when the file cannot be used. */
 const MISSING = "The national overview could not be loaded. You can still ask a question below.";
+/** The least a body must have to be the overview file: a list of airports, each with a code and metrics. */
 const isData = (x: unknown): x is OverviewData =>
   Array.isArray((x as OverviewData | null)?.airports) &&
   (x as OverviewData).airports.every((a) => typeof a?.iata === "string" && a.metrics);

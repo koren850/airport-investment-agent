@@ -1,3 +1,4 @@
+// The "same thing in the terminal" chip: used in an answer card (App.tsx) and under changed weight sliders (WeightSliders.tsx).
 import { useEffect, useRef, useState } from "react";
 import { CheckIcon, CopyIcon } from "./icons";
 

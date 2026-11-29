@@ -12,6 +12,7 @@ export const opened = createStore<{ answer: number; iata: string; n: number } | 
 
 /** The rows of an answer after its weight sliders moved, by the answer's place: the map draws the verdicts the table shows. */
 export const reranked = createStore<ReadonlyMap<number, RankedRow[]>>(new Map());
+/** Store the re-ranked rows of an answer, or forget them (`undefined`). A new Map each time, so listeners see a change; forgetting what is not stored tells nobody. */
 export function setReranked(answer: number, rows: RankedRow[] | undefined) {
   const now = reranked.get();
   if (!rows && !now.has(answer)) return;

@@ -1,3 +1,4 @@
+// The SVG map of the United States: the first paint of the map pane and its fallback. AirportMap.tsx lays the live map over it.
 import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Labels } from "./labels";
 import { hover } from "./links";
@@ -10,6 +11,7 @@ const HIT_PX = 12; // radius of the touch target in screen pixels: 24 px across,
 const HIT_PX_MOUSE = 9; // with a mouse, a smaller target keeps neighbouring dots apart
 const GLIDE_MS = 520;
 
+/** What the SVG map draws: the airports, which of them the answer marks and frames, and the one whose card is open. */
 export interface MapProps {
   rows: RankedRow[];
   /** The airports of the answer on show: larger, ringed and named; the others step back. */
@@ -30,6 +32,7 @@ interface Cover {
 }
 
 const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** A box as the text of an SVG viewBox attribute. */
 const boxText = (b: ViewBox) => `${b.x.toFixed(1)} ${b.y.toFixed(1)} ${b.w.toFixed(1)} ${b.h.toFixed(1)}`;
 
 /**

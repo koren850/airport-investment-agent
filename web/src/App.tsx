@@ -1,3 +1,5 @@
+// The ask page: the map pane on one side, the conversation and the question box on the other. It holds the whole conversation in
+// state, sends each question to /api/ask and gives every answer a view on the map. main.tsx keeps it mounted behind the other pages.
 import { memo, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { detectLang } from "../../src/core/lang";
 import { BASE, forReader } from "../../src/core/tools/baseNotes";
@@ -66,11 +68,15 @@ const EXAMPLES: { tag: string; q: string }[] = [
 
 // The last score_airports result of the turn: the table is drawn from it.
 const rankingOf = (a: Answer) => a.toolResults.findLast((t) => t.name === "score_airports")?.result.full;
+/** One finished exchange of the conversation: the question as it was sent, and the server's answer to it. */
 type Item = { question: string; answer: Answer };
+/** A failed request as the error card shows it: the words, and the kind that picks its title and icon. */
 type Failure = { text: string; kind: FailureKind };
 
+/** True when the reader asked the system for less motion: scrolling then jumps instead of gliding. */
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const smooth = (): ScrollBehavior => (calm() ? "auto" : "smooth");
+/** Shared empty lists, so an empty value is the same object on every render and never looks like a change. */
 const NO_ROWS: RankedRow[] = [];
 const NO_CODES: readonly string[] = [];
 /** A model that could not word the answer: the code wrote plain data lines instead (src/core/agent/dataSummary.ts). */
@@ -79,6 +85,19 @@ const NOT_OURS = "The server sent a page instead of an answer. Your sign-in may 
 
 /** `active` is false while another view (evals, admin) is on screen; this page stays mounted but hidden. */
 export function App({ active }: { active: boolean }) {
+  // A map of this function, top to bottom:
+  // 1. State: the question box, the conversation (`items`), the request in progress, the last failure; the refs to the elements
+  //    that are scrolled or focused; the voice hooks (`voice` reads aloud, `mic` listens); `history` is what the server gets.
+  // 2. The map pane: the national overview rows, the view on show (`shownId`, `target`), the picked airport, and the callbacks
+  //    that move the map (showView, showAnswer, pick, flyTo).
+  // 3. The ask flow: send() posts the question, reads the streamed steps and the answer, and handles every failure.
+  // 4. Effects around the conversation: the height of the box, the scroll place, bringing the newest exchange into view, giving the
+  //    focus back to the box, and the hover link between table rows and map dots.
+  // 5. Voice and the airport card: toggleRead for the Read aloud buttons; write() and airportAction() put a question in the box
+  //    ("Ask about", "Add to my question", "Compare with").
+  // 6. The language and direction of the page, taken from the open question or the last answer.
+  // 7. Layout: the map pane (its toggle and MapStage), then the panel: the conversation (Welcome, the exchanges, the open question
+  //    with its progress or its error), and the composer dock (example chips, the box, the voice buttons, the notes under the box).
   const [input, setInput] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -154,6 +173,7 @@ export function App({ active }: { active: boolean }) {
     setPickedCode(undefined);
     setTarget((was) => ({ box: e?.box ?? NATIONAL_BOX, frame: e?.focus ?? NO_CODES, n: was.n + 1 }));
   }, []);
+  /** A view was asked for by the place of its answer (a chip, an answer card), or the national view (`undefined`). A folded map pane opens. */
   const showAnswer = useCallback(
     (id: number | undefined) => {
       showView(id === undefined ? undefined : now.current.entries.find((e) => e.id === id));
@@ -175,6 +195,11 @@ export function App({ active }: { active: boolean }) {
     setTarget((was) => ({ box: [row.lon!, row.lat!, row.lon!, row.lat!], frame: [row.iata], n: was.n + 1 }));
   }, []);
 
+  /**
+   * Ask one question. The lock lets only one request run at a time. The question shows as a bubble with the server's steps while
+   * the answer is on its way; on success the exchange is added and the map goes to its view; on failure the error card is shown and
+   * a typed question goes back into the box.
+   */
   async function send(message: string) {
     if (!message.trim() || !lock.current.acquire()) return;
     mic.abort(); // a late result from the microphone must not refill the box; `spoken` is left as it is
@@ -308,6 +333,7 @@ export function App({ active }: { active: boolean }) {
     };
   }, []);
 
+  /** A Read aloud button: stops the answer if it is the one being read, otherwise reads it. Stable, so the memoised answer cards are not drawn again. */
   const toggleRead = useCallback((key: string, reply: string, lang: Answer["lang"]) => {
     const v = voiceNow.current;
     if (v.playing === key) v.stop();
@@ -590,6 +616,7 @@ export function App({ active }: { active: boolean }) {
   );
 }
 
+/** The icon of each kind of failure, and the label that is its title. "other" has no title of its own. */
 const FAILURES: Record<
   FailureKind,
   { icon: () => React.ReactNode; title?: keyof Pick<Labels, "errRate" | "errAuth" | "errNetwork" | "errTimeout"> }
@@ -643,6 +670,7 @@ function ErrorCard({
   );
 }
 
+/** The landing content, shown until the first question: the hero text, the national overview, the example questions and the notes on the data. */
 function Welcome({
   busy,
   rows,
@@ -757,6 +785,7 @@ function Thinking({ lang, steps }: { lang: Answer["lang"]; steps: string[] }) {
   );
 }
 
+/** What one exchange needs besides its question and answer: its read-aloud state, and whether its view is the one on the map. */
 interface ExchangeProps extends Item {
   /** The place of the exchange in the conversation. */
   n: number;

@@ -42,6 +42,7 @@ export interface Engine {
 
 export const KEEP_MS = 120_000; // with no map on the page (a question is on its way), the live map waits this long before it is disposed
 
+/** What the host needs from the browser. Passed in, so the tests run the host with fakes and no MapLibre. */
 export interface HostDeps {
   /** The engine's chunk. A rejection means the SVG map stays. */
   load: () => Promise<Engine>;
@@ -53,6 +54,10 @@ export interface HostDeps {
   mark?: (name: string) => void;
 }
 
+/**
+ * The owner of the one live map. It fetches the engine once, lends it to the map that came on screen last, and tells each map
+ * whether it has it. After a failed load or a failed draw it gives up for the rest of the page: every map keeps its SVG.
+ */
 export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
   const clients = new Set<MapClient>();
   const seen: MapClient[] = []; // the maps on screen, the latest last
@@ -64,7 +69,9 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
   let marked = false;
   let turns = 0;
 
+  /** Whether the live map may still be tried. The `usable` check runs on the first call only. */
   const alive = () => (dead ??= !usable()) === false;
+  /** The live map failed: it is not tried again, the map that had it goes back to its SVG, and the engine is disposed. */
   const giveUp = () => {
     dead = true;
     owner?.shown(false);
@@ -91,11 +98,13 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
     );
     return (engine = mine);
   };
+  /** Dispose the engine and forget its load. */
   const drop = () => {
     ready?.dispose();
     ready = undefined;
     engine = undefined;
   };
+  /** Give the live map to `client`, or to nobody. The map that had it is told at once; the new one only when the map has drawn there. */
   const lend = async (client: MapClient | undefined) => {
     if (client === owner) return;
     const turn = ++turns; // a later lend makes this one stale, even when the map comes back to the same client (A, B, A)
@@ -114,6 +123,7 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
 
   return {
     start,
+    /** A map joined the page: a waiting dispose is called off, and the engine's fetch is asked for when the browser is idle. */
     add(client: MapClient) {
       cancelDispose?.();
       cancelDispose = undefined;
@@ -121,6 +131,7 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
       clients.add(client);
       whenIdle(start);
     },
+    /** A map left the page. If it had the live map, the latest map still on screen gets it; with no map left, the engine is disposed after KEEP_MS. */
     remove(client: MapClient) {
       clients.delete(client);
       const at = seen.indexOf(client);
@@ -142,6 +153,7 @@ export function createHost({ load, usable, whenIdle, later, mark }: HostDeps) {
     changed(client: MapClient) {
       if (client === owner && ready) ready.update(client.view);
     },
+    /** go, point and zoom reach the engine only from the map that has it now. */
     go(client: MapClient, box: Box) {
       if (client === owner) ready?.go(box);
     },

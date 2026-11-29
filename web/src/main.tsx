@@ -1,3 +1,4 @@
+// The entry of the web app: mounts the shell, which picks the page (ask, evals, admin) from the location hash.
 import { type MouseEvent, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Admin } from "./Admin";

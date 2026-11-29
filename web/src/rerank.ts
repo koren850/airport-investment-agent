@@ -1,3 +1,5 @@
+// Re-ranking in the browser: the same scoring code the agent's tool runs (src/core/scoring), applied to the metrics each row carries.
+// Used by the weight sliders, the score breakdown and the landing overview. No model call and no request.
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config.js";
 import {
   type AirportMetrics,
@@ -11,7 +13,9 @@ import {
 import { type Labels, labelsFor } from "./labels.js";
 import type { RankedRow } from "./types.js";
 
+/** The name of one weight of the scoring config. */
 export type WeightKey = keyof Weights;
+/** The weights in the order of the scoring config: the order of the sliders and of the CLI line. */
 export const WEIGHT_KEYS = Object.keys(WEIGHTS) as WeightKey[];
 
 const PART_KEYS = WEIGHT_KEYS.filter((k) => k !== "size");
@@ -19,6 +23,7 @@ const PART_KEYS = WEIGHT_KEYS.filter((k) => k !== "size");
 export const safeWeights = (w: Weights, fallback: Weights = WEIGHTS): Weights =>
   PART_KEYS.some((k) => w[k] > 0) ? normaliseWeights(w) : fallback;
 
+/** A row with the fields of a new score laid over it: everything the table, the map and the breakdown read from a result. */
 const merge = (row: RankedRow, r: ScoreResult): RankedRow => ({
   ...row,
   score: r.score,
@@ -102,4 +107,5 @@ export function weightNote(k: WeightKey, fromServer: Weights, production: Weight
 
 /** Fewer ranked rows than this and the summary tiles and sliders say nothing worth showing. */
 export const MIN_ROWS_FOR_SUMMARY = 3;
+/** Whether a ranking has enough scored rows for the summary tiles and the sliders. */
 export const hasSummary = (rows: RankedRow[]) => rows.filter((r) => r.score !== null).length >= MIN_ROWS_FOR_SUMMARY;

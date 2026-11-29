@@ -5,7 +5,9 @@ import type { RankedRow } from "./types.js";
 // What the live map (MapLibre) shows, as plain functions: which airports, which view, how big a dot, and when the SVG map stays instead.
 // Nothing here touches MapLibre or the DOM, so the tests run it as it is.
 
+/** A box on the globe, in degrees. */
 export type Box = [west: number, south: number, east: number, north: number];
+/** The fixed views of the map: the lower 48 and the three places outside it that have a button of their own. */
 export const LOWER_48: Box = [-124.8, 24.4, -66.9, 49.4];
 export const ALASKA: Box = [-170, 53, -129.5, 71.5];
 export const HAWAII: Box = [-160.6, 18.6, -154.5, 22.5];
@@ -15,14 +17,17 @@ export const MAX_ZOOM = 10; // a metro area; closer is of no use for airports an
 export const FIT_MAX_ZOOM = 7; // a fit never goes closer than a state, even for one airport
 export const LOAD_TIMEOUT_MS = 4000; // no map after this long: the SVG map stays
 
+/** A row that can be drawn: it has coordinates. */
 export interface Spot {
   row: RankedRow;
   lat: number;
   lon: number;
 }
+/** The rows that have coordinates, each with them; the others are left out. */
 export const spotsOf = (rows: RankedRow[]): Spot[] =>
   rows.flatMap((row) => (row.lat !== undefined && row.lon !== undefined ? [{ row, lat: row.lat, lon: row.lon }] : []));
 
+/** Whether a spot lies in a box, edges included. */
 const inside = (b: Box, s: Spot) => s.lon >= b[0] && s.lon <= b[2] && s.lat >= b[1] && s.lat <= b[3];
 /** East of the date line (Guam, Saipan) counts as far west, so a box around US airports spans the Pacific and not the whole globe. */
 const westward = (lon: number) => (lon > 0 ? lon - 360 : lon);
@@ -35,6 +40,7 @@ export function boxOf(spots: Spot[]): Box | undefined {
   return [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)];
 }
 
+/** Where the map opens for a set of airports, and which region buttons that set needs. */
 export interface Views {
   /** Where the map opens, and where it returns when the airports change. */
   home: Box | undefined;
@@ -91,6 +97,7 @@ export function radiusExpression(width: number, plus = 0): unknown[] {
 }
 
 export const FOCUS_MIN_RADIUS = 6.5; // a marked airport is never a speck, however few boardings it adds
+/** A marked airport's dot is this much larger than its boardings alone would make it. */
 export const FOCUS_GROW = 1.2;
 /**
  * The airports as GeoJSON. Big dots first, so the small ones are drawn on top of them.
@@ -121,6 +128,7 @@ export function collection(spots: Spot[], focus: readonly string[] = []): Featur
   };
 }
 
+/** Which map the page asks for. */
 export type MapMode = "live" | "svg";
 /** `?map=svg` keeps the SVG map: a switch for a demo on a bad network, and for comparing the two. */
 export const mapMode = (search: string): MapMode => (new URLSearchParams(search).get("map") === "svg" ? "svg" : "live");

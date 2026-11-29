@@ -5,6 +5,10 @@ import { currentUtterance, noVoiceNote, pickVoice, speechLangOf, speechText } fr
 // a network voice (some Chrome "Google" voices) sends the text to the browser vendor's speech service.
 const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
 
+/**
+ * Read-aloud for the ask page: which answer is being read (`playing`), the voice-mode switch, and a note when a Hebrew answer has
+ * no Hebrew voice. Reading stops when the component using the hook unmounts and when the evals or admin page opens.
+ */
 export function useSpeechOutput() {
   const [playing, setPlaying] = useState<string>(); // which answer is being read, if any
   const [voiceMode, setVoiceMode] = useState(false);
@@ -36,6 +40,7 @@ export function useSpeechOutput() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  /** Stop reading now. The utterance is forgotten first, so its late "end" event changes nothing. */
   function stop() {
     now.current.clear();
     synth?.cancel();

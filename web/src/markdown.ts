@@ -6,12 +6,14 @@ import { createElement as h, type ReactNode } from "react";
 // Every search looks only a fixed distance ahead (MAX_SPAN, MAX_URL), so the cost grows with the length of the text
 // times that distance, never with its square.
 
+/** A piece of text inside a block. Bold and link labels hold pieces of their own; `bare` is a link written as a plain address. */
 export type Inline =
   | { t: "text"; v: string }
   | { t: "bold"; c: Inline[] }
   | { t: "code"; v: string }
   | { t: "link"; href: string; c: Inline[]; bare: boolean };
 
+/** One block of an answer. */
 export type Block =
   | { t: "p"; c: Inline[] }
   | { t: "h"; level: number; c: Inline[] }
@@ -126,6 +128,10 @@ const BULLET = /^[ \t]*[-*+•][ \t]+(\S.*)$/;
 const NUMBERED = /^[ \t]*(\d{1,3})[.)][ \t]+(\S.*)$/;
 const RULE = /^(?:-{3,}|\*{3,}|_{3,})$/;
 
+/**
+ * The text as blocks, read line by line. A fence, a blank line, a rule, a heading or a list item ends the paragraph before it; an
+ * indented line under a list item joins that item. A fence that is never closed takes the rest of the text.
+ */
 export function parseMarkdown(src: string): Block[] {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
@@ -195,6 +201,7 @@ export function parseMarkdown(src: string): Block[] {
   return blocks;
 }
 
+/** Inline pieces as React nodes. Links open in a new tab with rel="noopener noreferrer"; code and bare addresses are always left-to-right. */
 function inlineNodes(nodes: Inline[]): ReactNode[] {
   return nodes.map((x, i) => {
     switch (x.t) {
@@ -214,9 +221,11 @@ function inlineNodes(nodes: Inline[]): ReactNode[] {
   });
 }
 
+/** The text of inline pieces without the markup: what the direction of a block is judged on. */
 const plain = (nodes: Inline[]): string => nodes.map((x) => (x.t === "text" || x.t === "code" ? x.v : plain(x.c))).join("");
 const HEADING_TAG = ["h3", "h3", "h4", "h5", "h5", "h5"] as const; // the page already has h1 and h2
 
+/** The `dir` attribute of a block. */
 export type Dir = "ltr" | "rtl" | "auto";
 const RTL_LETTER = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 /** The direction of one block. In a Hebrew answer a block with any Hebrew letter is right-to-left even when it starts with "BOS"; a block with none (codes, numbers, English data) stays left-to-right. Elsewhere the browser decides from the first strong letter. */

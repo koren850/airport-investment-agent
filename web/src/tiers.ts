@@ -1,3 +1,4 @@
+// Which columns of the ranking table (Ranking.tsx) are on screen at which width. Plain values and functions, no React.
 /** How much room the ranking table has: "wide" (all columns), "narrow" (the conversation panel), "tight" (a phone). */
 export type Tier = "wide" | "narrow" | "tight";
 /** Under this width of the ranking itself (the conversation panel, a phone) the Range, Confidence and Flags columns give way. */

@@ -1,3 +1,5 @@
+// The ranking table of an answer, drawn from the score_airports tool result: one table per hub class, with summary tiles, weight
+// sliders that re-rank in the browser, and a score breakdown that opens under a row. App.tsx puts it inside the answer card.
 import { Fragment, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { WEIGHTS, type Weights } from "../../src/core/scoring/config";
 import type { AirportMetrics } from "../../src/core/scoring/score";
@@ -13,6 +15,7 @@ import type { RankedRow, ScoreFull } from "./types";
 import { COLUMN_HIDES, columnCount, type Hides, type Tier, tierOf } from "./tiers";
 import { WeightSliders } from "./WeightSliders";
 
+/** A number with thousands separators, or `na` when there is none. */
 const num = (n: number | undefined, na: string) => (n === undefined ? na : n.toLocaleString("en-US"));
 // [heading, the tier it gives way at, a number column]: Verdict stays next to Score; Range, Confidence and Flags give way when narrow
 // (the flags move under the airport name), Added boardings too on a phone. COLUMN_HIDES (tiers.ts) holds the same order.
@@ -26,6 +29,7 @@ const columns = (t: Labels): [string, Hides, boolean][] => [
   [t.colAdded, COLUMN_HIDES[6], true],
   [t.colFlags, COLUMN_HIDES[7], false],
 ];
+/** The flags of a row as chips: the plain label is shown, the reason and the flag id are in the tooltip. */
 const flagChips = (flags: string[], t: Labels) =>
   flags.map((f) => {
     const { label, why } = flagText(t, f);
@@ -35,6 +39,7 @@ const flagChips = (flags: string[], t: Labels) =>
       </span>
     );
   });
+/** Class names joined, the false ones left out; undefined when none is left, so no empty class attribute is written. */
 const cls = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ") || undefined;
 /** True while `el` is narrower than NARROW_PX. The table follows its own box, not the window: the panel beside the map is narrow on a wide screen. */
 function useTier(el: React.RefObject<HTMLElement | null>): Tier {
@@ -81,6 +86,7 @@ function ScrollBox({ children, hint }: { children: ReactNode; hint: string }) {
 }
 
 // Everything here comes from the score_airports tool result, never from the model's text.
+/** The three tiles above a ranking: the rows of the answer, the strong candidates among them, and the boardings those add by 2035. */
 function Dashboard({ rows, t }: { rows: RankedRow[]; t: Labels }) {
   const strong = rows.filter((r) => r.verdict === "Strong candidate");
   const tiles: [string, number, string][] = [
@@ -111,6 +117,11 @@ export const Score = ({ value, na }: { value: number | null; na: string }) => (
   </div>
 );
 
+/**
+ * The ranking of one answer, grouped by hub class, large hubs first. `rows` are the server's. When every row carries its metrics,
+ * the reader can move the weights and the table is scored again here, with no request; a click on an airport code, or on its dot
+ * on the map, then opens its breakdown. With fewer than three scored rows the tiles and the sliders are left out.
+ */
 export function Ranking({
   rows: serverRows,
   full,

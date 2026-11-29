@@ -1,3 +1,5 @@
+// The plain logic of asking a question, with no React: the limits on the text, the history that is sent, reading the streamed
+// answer, and the words for each way a request can fail. App.tsx uses it around its call to /api/ask.
 import { HISTORY_TURN_CHARS, HISTORY_TURNS, MAX_MESSAGE_CHARS, REQUEST_TIMEOUT_MS } from "../../src/limits.js";
 import type { Turn } from "./types.js";
 

@@ -7,7 +7,9 @@ import { MAX_ZOOM, radiusExpression } from "./mapView.js";
 // it has no sprite, and its labels use one font in Latin script. From OpenFreeMap come the tile index, the tiles and one glyph file.
 
 export const TILES = "https://tiles.openfreemap.org/planet"; // TileJSON: it names the current tile set and carries the credit line
+/** Where the label font comes from. */
 export const GLYPHS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+/** The id of the airports source; the ids below are its layers. The engine uses them to update the data, the filter and the radii. */
 export const AIRPORTS = "airports";
 export const DOTS = "airport-dots";
 export const CHOSEN = "airport-chosen";
@@ -30,6 +32,7 @@ export interface Palette {
   groups: Record<string, string>;
 }
 
+/** A layer of place names from the base tiles: `filter` picks the places, `o` gives the zoom range, the size and the tone. */
 const label = (id: string, filter: unknown, p: Palette, o: { min?: number; max?: number; size: number; soft?: boolean; caps?: boolean }) =>
   ({
     id,
@@ -167,4 +170,5 @@ export function styleFor(p: Palette, airports: FeatureCollection, selected: stri
   };
 }
 
+/** The filter of the CHOSEN layer: the selected airport only. With none selected it asks for an empty code. */
 export const chosenFilter = (selected: string | undefined) => ["==", ["get", "iata"], selected ?? ""] as never;

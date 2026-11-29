@@ -6,6 +6,7 @@ export const MAP_WIDTH = 960;
 export const MAP_HEIGHT = 600;
 const rad = Math.PI / 180;
 
+/** The parts the SVG map draws, each with its own projection: lower48, alaska, hawaii. */
 export type Region = keyof typeof BOUNDS;
 interface Box {
   x: number;
@@ -35,6 +36,7 @@ const BOX: Record<Region, Box> = {
 
 type Point = [number, number];
 
+/** An Albers equal-area conic projection: degrees in, unscaled x and y out, with y growing downwards as on a page. */
 function albers({ parallel1, parallel2, lon0, lat0 }: Conic) {
   const n = (Math.sin(parallel1 * rad) + Math.sin(parallel2 * rad)) / 2;
   const c = Math.cos(parallel1 * rad) ** 2 + 2 * n * Math.sin(parallel1 * rad);
@@ -54,6 +56,7 @@ function fitToBox(ext: { x0: number; x1: number; y0: number; y1: number }, box: 
 const parseRing = (s: string) => s.split(" ").map((p) => p.split(",").map(Number) as Point);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** Each region ready to draw: its projection, `place` (a projected point to page coordinates, kept inside the region's box) and its outline as an SVG path. */
 export const REGIONS = (Object.keys(CONIC) as Region[]).map((name) => {
   const project = albers(CONIC[name]);
   const rings = OUTLINE[name].map(parseRing).map((r) => r.map(([lon, lat]) => project(lon, lat)));
@@ -90,6 +93,7 @@ export function locate(lat: number, lon: number): Point | undefined {
   return r && r.place(r.project(lon, lat));
 }
 
+/** A part of the page, as an SVG viewBox. */
 export interface ViewBox {
   x: number;
   y: number;
@@ -98,6 +102,7 @@ export interface ViewBox {
 }
 /** Whether two boxes are the same numbers (a new object of the same values is not a new view). */
 export const sameBox = (a: ViewBox, b: ViewBox): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+/** The whole page: the view of the country. */
 export const FULL_BOX: ViewBox = { x: 0, y: 0, w: MAP_WIDTH, h: MAP_HEIGHT };
 
 /**

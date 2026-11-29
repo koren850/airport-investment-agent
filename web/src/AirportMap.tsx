@@ -13,6 +13,7 @@ import { UsMap } from "./UsMap";
 // (MapLibre GL JS on OpenFreeMap tiles) is fetched when the browser is idle, draws itself behind the scenes, and fades in over the SVG
 // when it is complete. No WebGL, an error, a slow network or `?map=svg`: the SVG map simply stays.
 
+/** Whether the browser gives a WebGL context at all. Without one the live map is not tried. */
 function hasWebGL(): boolean {
   try {
     const canvas = document.createElement("canvas");
@@ -24,7 +25,9 @@ function hasWebGL(): boolean {
   }
 }
 
+/** False under `?map=svg`: the cover for the live map is then not rendered at all. */
 const live = mapMode(location.search) === "live";
+/** The page's one live-map host, given the real browser: the engine as a chunk of its own, idle time, timers and performance marks. */
 const host = createHost({
   load: () => import("./libreEngine").then((m) => m.createEngine()),
   usable: () => canGoLive({ mode: mapMode(location.search), webgl: hasWebGL() }),
@@ -36,6 +39,7 @@ const host = createHost({
   mark: (name) => performance.mark(name),
 });
 
+/** What the map pane is told by the ask page: what to draw, which view is on show, and where its clicks go. */
 export interface StageProps {
   /** Every airport the map draws (stage.ts: stageRows). */
   rows: RankedRow[];
@@ -60,6 +64,11 @@ export interface StageProps {
 /** What the airport card on the map can do with the question box. */
 export type AirportAction = "ask" | "add" | "compare";
 
+/**
+ * The map pane: the SVG map with the live map over it, a chip for the view of each answer, the "National view" button, the live
+ * map's own region and zoom buttons, and the card of the picked airport (the legend when none is picked). The only state it keeps
+ * is whether the live map is on screen: the views and the picked airport belong to App.tsx.
+ */
 export function MapStage({ rows, entries, active, onView, home, go, frame, picked, onPick, onAction, comparing, t }: StageProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -311,4 +320,5 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
   );
 }
 
+/** The focus when no answer's view is on show: no airport is marked. One shared list, so it is not a new value on every render. */
 const NONE: readonly string[] = [];
