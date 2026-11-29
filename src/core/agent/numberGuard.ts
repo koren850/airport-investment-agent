@@ -10,7 +10,7 @@
 // A runway the tools named ("28R", "10L/28R") is a name in the answer, not a number: see collectRunways. Any other is checked.
 //
 // Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
-// A number written next to exactly one airport must also be that airport's: see checkAttribution.
+// A number written next to exactly one airport should also be that airport's: checkAttribution records it (watch mode, see agent.ts guard).
 // Known limits, on purpose: only the value is checked (not the unit or the sign; where no single airport is named, a number
 // that happens to exist in the tool output passes); units like trillion, pp or bps are not read; a range "40-45%" is two numbers; a zero-width space splits a
 // number in two; CJK numerals are not read. Digits that NFKC does not fold to 0-9 (Arabic-Indic, Devanagari, ...) are not read:
@@ -237,8 +237,8 @@ export function collectOwned(result: unknown, into: Owned = { byAirport: new Map
 }
 
 // A sentence ends at . ! or ? followed by a space (so "20.99" and "U.S." mid-word do not split it).
-const SENTENCE_END = /(?<=[.!?])\s+/;
-const COMPARISON = /\b(?:vs\.?|versus|than|compared|against)\b|מול|לעומת|בהשוואה/i;
+const SENTENCE_END = /(?<![Vv]s\.|No\.|approx\.|min\.|e\.g\.|i\.e\.|U\.S\.)(?<=[.!?])\s+/; // not after "vs.", "No.", "approx.", "U.S."
+const COMPARISON = /\b(?:vs\.?|versus|than|compared|against|while|whereas|below|above)\b|מול|לעומת|בהשוואה|ואילו|יותר מ|פחות מ/i;
 const CODE_WORD = /(?<![A-Za-z0-9])[A-Z0-9]{3,4}(?![A-Za-z0-9])/g;
 
 /**

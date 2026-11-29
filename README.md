@@ -16,7 +16,7 @@ Five decisions:
    schema-checked arguments, assumptions and sources in every result.
 4. **A number guard checks the final text.** Any figure not in this turn's tool results, the user's message or a short
    reference list blocks the answer: one rewrite, then the next model, then a code-only data reply. A figure written next
-   to one airport must also be that airport's ("MIA grew 14%" fails when 14% is BOS's). It fails closed, but it checks
+   to one airport that is another airport's ("MIA grew 14%" when 14% is BOS's) is logged for review, not yet blocked. It fails closed, but it checks
    values, not units or meaning.
    ([docs/number-guard.md](docs/number-guard.md))
 5. **The model was picked by evals, with the rule written before the run.** Three candidates (the third, Qwen on Groq, failed the guard gate and ran only 5 of 8 cases), a cross-family judge,
@@ -125,8 +125,8 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 
 - **The score is a screening aid, not a valuation.** Public data has no gate counts, terminal area, construction cost or
   non-airline revenue. Weights and thresholds are judgement, not backtested.
-- **The number guard checks the value only,** not the unit or the sign. A number written next to one airport must be that
-  airport's, but in a sentence that names two airports or compares them, a number that exists in the tool output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
+- **The number guard checks the value only,** not the unit or the sign. A number that exists in the tool output passes even next to the wrong airport:
+  that case is logged (watch mode), not blocked, because a stricter check blocked correct answers in review. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
 - **Evaluation is small, by budget:** the assignment came with no API key or budget, so the evals run on my own free tiers: 8 comparison cases with three runs each on a and c, 29 core and 18 red-team cases on the chosen model. The LLM judge agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed). The safety is in code, not in the eval. How to run it at production scale is in [docs/evals.md](docs/evals.md#scale-and-budget).
 

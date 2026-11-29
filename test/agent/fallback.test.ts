@@ -353,6 +353,21 @@ describe("fallback: one retry on a 5xx", () => {
 });
 
 describe("fallback: number guard", () => {
+  it("a number next to the wrong airport is recorded but does not block (watch mode)", async () => {
+    const scoreTurn: ModelTurn = {
+      ...text(""),
+      finish: "tool_calls",
+      toolCalls: [{ id: "s", name: "score_airports", input: { region: "new-england" } }],
+    };
+    const reply = "PWM had 437,108 boardings in 2025."; // BGR's boardings in this result, not PWM's
+    const a = fake("A", [scoreTurn, text(reply)]);
+    const { r, events } = await run([a]);
+    expect(r).toMatchObject({ reply, provider: "A" });
+    expect(a.calls).toBe(2); // no rewrite
+    expect(events.filter((e) => e.type === "guard")).toEqual([
+      { type: "guard", provider: "A", unverified: ["437,108 (PWM)"], blocked: false },
+    ]);
+  });
   it("a blocked answer goes back to the same model once, with the flagged numbers named", async () => {
     const sent: string[] = [];
     const script = [toolTurn, text("SFO had 31,000,000 boardings. Call +1 415 555 0100."), text(GOOD)];
@@ -364,7 +379,7 @@ describe("fallback: number guard", () => {
     const { r, events, attempts } = await run([a, fake("B", [text("never")])]);
     expect(r).toMatchObject({ reply: GOOD, provider: "A", steps: 3 });
     expect(sent[2]).toMatch(
-      /^Your answer contained numbers not in the tool results, or given for an airport .*: 31,000,000, .*415.*never give phone numbers or contacts\.$/,
+      /^Your answer contained numbers not in the tool results: 31,000,000, .*415.*never give phone numbers or contacts\.$/,
     );
     expect(events.filter((e) => e.type === "retry")).toMatchObject([{ provider: "A", after: "unverified" }]);
     expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);

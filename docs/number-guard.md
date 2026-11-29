@@ -26,11 +26,25 @@ Existing somewhere in the tool results is not enough when a result holds many ai
 would pass because 14% is BOS's. So the tool values are also kept per airport. Every value inside an object whose `iata`,
 `airport` or `code` field names an airport belongs to that airport; the rest (scope lines, class medians, totals) is shared.
 
+**Status: watch mode.** The check runs on every answer and its flags go to the answer's trace and to the audit log
+(`guard.misplaced`), but it does not block. A review on real tool output found correct answers it would block:
+
+- a route list, where a destination's code ("San Francisco (SFO, 2,586 miles)") is the only code on the line but the
+  numbers belong to the origin airport;
+- a sentence that refers back ("LAX is busier. It handled 190,295, whereas SNA handled 45,178");
+- unnamed peers next to one code ("PWM scores 70; the next two small hubs score 56");
+- class context that lives in another airport's row ("30 large, 35 medium and 79 small hubs");
+- a word that is also an airport code in the results (USA, DAY, SAT, SUN, JAN).
+
+Blocking waits for these to be handled, with the recorded answers and the audit log as the test set. Until then the
+check shows how often a live answer puts a number next to the wrong airport, without blocking a correct one.
+
 In the answer, each line (a list item, a table row) and each sentence in it is a unit. A unit that names exactly one airport
 the tools returned may use only that airport's numbers, shared numbers and the user's. A number from another airport is
-flagged with the code it was written next to ("14% (MIA)") and goes through the same rewrite as an unknown number.
+flagged with the code it was written next to ("14% (MIA)").
 
-- A unit with a comparison word (vs, versus, than, compared, against, מול, לעומת, בהשוואה) may also quote the numbers of
+- A unit with a comparison word (vs, versus, than, compared, against, while, whereas, below, above, מול, לעומת,
+  בהשוואה, ואילו, יותר מ, פחות מ) may also quote the numbers of
   any airport the answer names: "LAX is worse on runway load (89.8 vs 83.6)" quotes SNA's 83.6.
 - A unit naming two or more airports is not checked this way: which number is whose cannot be read from the text.
 - Off when this turn's tools returned one airport or none.
@@ -60,9 +74,8 @@ flagged with the code it was written next to ("14% (MIA)") and goes through the 
 ## Known limits
 
 - It checks the value only, not the unit or the sign.
-- A number that exists somewhere in the tool output passes when its sentence names no airport, two or more airports, or
-  compares (see "The airport a number belongs to"). An airport named by its city or full name, not its code, is not
-  recognised as that airport.
+- A number that exists somewhere in the tool output passes, even next to the wrong airport: the attribution check (see
+  "The airport a number belongs to") records that case but does not block yet.
 - Whole numbers up to 12 are not checked.
 - Reference numbers (years, 85, 2,500) pass as plain numbers, but not with a % sign.
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. That

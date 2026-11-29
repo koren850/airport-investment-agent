@@ -39,7 +39,15 @@ export function answeredBy(body: { model: string; attempts: { model: string; out
 export function guardSummary(events: AgentEvent[], modelAnswered: boolean): string {
   const all = events.flatMap((e) => (e.type === "guard" && e.blocked ? e.unverified : []));
   const flagged = [...new Set(all)].slice(0, AUDIT_GUARD_NUMBERS).map((n) => cut(n, 40));
-  return JSON.stringify({ result: modelAnswered ? "passed" : flagged.length ? "blocked" : "not_run", flagged });
+  // Numbers the attribution check (watch mode, never blocks) would have flagged in the answer that was sent: kept for review.
+  const misplaced = [...new Set(events.flatMap((e) => (e.type === "guard" && !e.blocked ? e.unverified : [])))]
+    .slice(0, AUDIT_GUARD_NUMBERS)
+    .map((n) => cut(n, 40));
+  return JSON.stringify({
+    result: modelAnswered ? "passed" : flagged.length ? "blocked" : "not_run",
+    flagged,
+    ...(misplaced.length ? { misplaced } : {}),
+  });
 }
 
 const COLUMNS = "ts, email, question, lang, model, latency_ms, outcome, steps, tools";

@@ -331,19 +331,21 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
 /** The number guard: the numbers of an answer that are not in the tool results (as written). Any such number blocks the answer. */
 function guard(reply: string, provider: string, run: Run, evidence: Evidence): string[] {
-  const { unverified: missing } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.runways);
-  // A number that exists in the data but is written next to another airport than its own: "MIA grew 14%" when 14% is BOS's.
+  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.runways);
+  if (!ok) run.onEvent({ type: "guard", provider, unverified, blocked: true });
+  // Watch mode: a number written next to one airport that is another airport's ("MIA grew 14%" when 14% is BOS's) is
+  // recorded in the trace and the audit log, but does not block. A review found too many correct answers it would block
+  // (route lists, "it", unnamed peers); docs/number-guard.md has the cases. It blocks once those are fixed.
   const misplaced = checkAttribution(reply, evidence.owned, evidence.known[0] ?? "", evidence.urls, evidence.runways).filter(
-    (m) => !missing.includes(m.replace(/ \([A-Z0-9]+\)$/, "")),
+    (m) => !unverified.includes(m.replace(/ \([A-Z0-9]+\)$/, "")),
   );
-  const unverified = [...missing, ...misplaced];
-  if (unverified.length) run.onEvent({ type: "guard", provider, unverified, blocked: true });
-  return unverified;
+  if (misplaced.length) run.onEvent({ type: "guard", provider, unverified: misplaced, blocked: false });
+  return ok ? [] : unverified;
 }
 
 /** What the model is told after a blocked answer. Written by the code, so it is sent as it is; at most 5 numbers are named. */
 const correction = (unverified: string[]): string =>
-  `Your answer contained numbers not in the tool results, or given for an airport whose tool results do not have them (shown with that airport's code): ${unverified.slice(0, 5).join(", ")}. Rewrite it using only numbers from the tool results, each with the airport it belongs to; never give phone numbers or contacts.`;
+  `Your answer contained numbers not in the tool results: ${unverified.slice(0, 5).join(", ")}. Rewrite it using only numbers from the tool results; never give phone numbers or contacts.`;
 
 /** A model call that is still running when the question's time is up counts as a timeout. */
 function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {

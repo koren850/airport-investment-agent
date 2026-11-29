@@ -345,3 +345,21 @@ describe("missing model keys", () => {
     err.mockRestore();
   });
 });
+
+describe("guardSummary: the attribution check is recorded, never a block", () => {
+  it("keeps watch-mode flags apart from blocking ones", () => {
+    const g = JSON.parse(
+      guardSummary(
+        [
+          { type: "guard", provider: "gemini", unverified: ["99"], blocked: true },
+          { type: "guard", provider: "gemini", unverified: ["14% (MIA)"], blocked: false },
+        ],
+        true,
+      ),
+    );
+    expect(g).toEqual({ result: "passed", flagged: ["99"], misplaced: ["14% (MIA)"] });
+  });
+  it("leaves the field out when nothing was misplaced", () => {
+    expect(JSON.parse(guardSummary([], true))).toEqual({ result: "passed", flagged: [] });
+  });
+});
