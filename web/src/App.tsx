@@ -538,22 +538,30 @@ export function App({ active }: { active: boolean }) {
                     >
                       {hebrew ? "עב" : "EN"}
                     </button>
-                    {/* Hold to speak, with the pointer or with Space/Enter. Any way the hold can end (lift, leave, cancel, focus lost) stops listening. */}
+                    {/* Click to start and click again to stop, or hold to talk and release (voice/press.ts), with the pointer or
+                        with Space/Enter. The pointer is captured, so a hold survives the button changing width under it. */}
                     <button
                       type="button"
                       className={`btn mic-btn${mic.listening ? " is-listening" : ""}`}
-                      aria-label={t.holdToSpeak}
-                      title={t.holdToSpeak}
-                      onPointerDown={mic.start}
-                      onPointerUp={mic.stop}
-                      onPointerLeave={mic.stop}
-                      onPointerCancel={mic.stop}
-                      onBlur={mic.stop}
+                      aria-label={mic.listening ? t.stopListening : t.holdToSpeak}
+                      aria-pressed={mic.listening}
+                      title={mic.listening ? t.stopListening : t.holdToSpeak}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                        mic.press.down();
+                      }}
+                      onPointerUp={mic.press.up}
+                      onPointerCancel={mic.press.cancel}
+                      onBlur={mic.press.cancel}
                       onKeyDown={(e) => {
-                        if ((e.key === " " || e.key === "Enter") && !e.repeat) mic.start();
+                        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                          e.preventDefault(); // no click event from the key: the press is handled here
+                          mic.press.down();
+                        }
                       }}
                       onKeyUp={(e) => {
-                        if (e.key === " " || e.key === "Enter") mic.stop();
+                        if (e.key === " " || e.key === "Enter") mic.press.up();
                       }}
                     >
                       <MicIcon />
