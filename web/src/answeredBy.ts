@@ -12,14 +12,16 @@ const NAMES: Record<string, string> = {
 };
 
 export interface AnsweredBy {
-  /** The display name, or null when no model answered (the data-only reply). */
+  /** The display name, or null when no model wrote the reply (data mode, a fixed reply). */
   name: string | null;
-  /** True when an earlier model in the chain failed and a later one answered. */
+  /** True when an earlier model in the chain failed or was resting and a later one answered. */
   backup: boolean;
 }
 
+export const DATA_MODE = "none";
+
 export function answeredBy(model: string, attempts: Attempt[]): AnsweredBy {
-  if (model === "none") return { name: null, backup: false };
+  if (model === DATA_MODE) return { name: null, backup: false };
   const okAt = attempts.findIndex((a) => a.outcome === "ok");
   const id = okAt >= 0 ? attempts[okAt]!.model : model;
   const bare = id.includes(":") ? id.slice(id.indexOf(":") + 1) : id;

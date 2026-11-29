@@ -21,6 +21,7 @@ import {
   timeoutSignal,
 } from "./ask";
 import { MapStage } from "./AirportMap";
+import { answeredBy, DATA_MODE } from "./answeredBy";
 import { CliChip } from "./CliChip";
 import {
   AlertIcon,
@@ -50,7 +51,6 @@ import { Ranking } from "./Ranking";
 import { entryOf, historyOf, type MapEntry, NATIONAL_BOX, revealBy, stageRows } from "./stage";
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
-import { answeredBy } from "./answeredBy";
 import { useSpeechInput } from "./voice/useSpeechInput";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
@@ -74,7 +74,6 @@ const smooth = (): ScrollBehavior => (calm() ? "auto" : "smooth");
 const NO_ROWS: RankedRow[] = [];
 const NO_CODES: readonly string[] = [];
 /** A model that could not word the answer: the code wrote plain data lines instead (src/core/agent/dataSummary.ts). */
-const DATA_MODE = "none";
 /** The response that is a page, not our JSON: the sign-in page of the access gate, most likely. */
 const NOT_OURS = "The server sent a page instead of an answer. Your sign-in may have expired: reload the page and try again.";
 
@@ -825,6 +824,7 @@ const Exchange = memo(function Exchange({
           </span>
           <span className="answer-who">{t.agent}</span>
           <span className="meta-chip answer-model" dir="ltr" title={t.answeredBy}>
+            <span className="sr-only">{t.answeredBy}: </span>
             {by.name ? <b>{by.name}</b> : t.dataOnly}
             {by.backup && <span className="badge badge-warn">{t.backup}</span>}
           </span>
@@ -901,7 +901,7 @@ const Exchange = memo(function Exchange({
             extra={
               <span className="disc-meta">
                 <span className="meta-chip" dir="ltr">
-                  <b>{by.name ?? a.model}</b>
+                  <b>{by.name ?? t.dataOnly}</b>
                 </span>
                 <span className="meta-chip" dir="ltr">
                   {(a.latencyMs / 1000).toFixed(1)} s
