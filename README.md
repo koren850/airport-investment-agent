@@ -60,7 +60,7 @@ outage gives the data reply), and judgement weights that are not backtested. ([D
 
 - **Planned and specified by the author:** the scoring spec (inputs, weights, constraint multipliers, verdict rules), the architecture, the model and eval method, and the security model.
 - **Code generated with AI coding agents** working to that spec, in small pull requests.
-- **Every PR from #25 on was reviewed by an independent AI reviewer with no prior context, and by the author.** Typecheck, tests and the mock eval (`npm run check`) run locally before every merge. The GitHub Actions workflow never started (an account billing limit), so it is switched off; `npm run check` passes on a fresh clone of main.
+- **Every PR merged after #25 was reviewed by an independent AI reviewer with no prior context, and by the author.** Typecheck, tests and the mock eval (`npm run check`) run locally before every merge. The GitHub Actions workflow never started (an account billing limit), so it is switched off; `npm run check` passes on a fresh clone of main.
 
 ## Run
 
