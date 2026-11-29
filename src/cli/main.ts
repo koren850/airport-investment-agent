@@ -1,3 +1,5 @@
+// Entry point of the Node CLI (npm run airport): reads the command line, opens the SQLite file and runs one command.
+
 import { errorMessage } from "../core/errorMessage.js";
 import { join } from "node:path";
 import { airportTools, makeProviders } from "../core/index.js";

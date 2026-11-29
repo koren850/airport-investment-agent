@@ -1,16 +1,23 @@
+// The audit log of the live site: one D1 row per question, written after the answer is built and read by the admin page.
+
 import type { AgentEvent } from "../core/index.js";
 import { AUDIT_ANSWER_CHARS, AUDIT_COUNT_DAYS, AUDIT_GUARD_NUMBERS, AUDIT_QUESTION_CHARS, AUDIT_ROWS } from "../limits.js";
 
 // The audit log of reviewer questions and answers (D1 table `audit`, migrations/0001_audit.sql and 0002_audit_answers.sql).
+/** One question and its answer, as stored. The columns from `answer` on were added by migration 0002. */
 export interface AuditRow {
   ts: string;
   email: string;
   question: string;
   lang: string;
+  // the provider that answered ("gemini"), or "none" when no model did
   model: string;
   latency_ms: number;
+  // how the turn ended: the finish reason, "data_mode", or "error" when ask() threw
   outcome: string;
+  // model calls in the answering attempt
   steps: number;
+  // the names of the tools called, in order, joined by commas
   tools: string;
   answer: string; // the final text the reader saw
   answered_by: string; // "provider:model", "data" or "none": see answeredBy
@@ -55,6 +62,10 @@ export function guardSummary(events: AgentEvent[], modelAnswered: boolean): stri
 const COLUMNS = "ts, email, question, lang, model, latency_ms, outcome, steps, tools";
 const ANSWER_COLUMNS = "answer, answered_by, guard, attempts, history_len";
 
+/**
+ * Writes one row; `ts` defaults to now. The question and the answer are cut to their caps (src/limits.ts).
+ * If the insert with the answer columns fails, the row is written again with the question columns only.
+ */
 export async function writeAudit(db: D1Database, row: Omit<AuditRow, "ts"> & { ts?: string }): Promise<void> {
   const base = [
     row.ts ?? new Date().toISOString(),

@@ -1,3 +1,5 @@
+// Delay figures of one airport, gaps and ties between airports, and the congestion index. Read by get_delay_stats and by unmetDemand.ts.
+
 import type { DataStore } from "../data/store.js";
 import { delayOutsideEvents, type MetricsRow } from "../data/metrics.js";
 import { DELAY_EVENTS, type DelayEvent } from "../data/context.js";
@@ -6,6 +8,7 @@ import { passesAirside, percentile } from "./score.js";
 
 // Delay statistics and a congestion index. Operational only: legal limits are shown next to it, never mixed in.
 
+/** One direction (departures or arrivals) over the window. The ...Pct fields are percent (21.4). nasMinPerFlight is set for arrivals only. */
 interface DirStats {
   flights: number;
   cancelPct: number;
@@ -14,6 +17,7 @@ interface DirStats {
   avgTaxiMin: number | null;
   nasMinPerFlight: number | null;
 }
+/** The 12-month delay figures of one airport. With no on-time data, `window` is "none", `months` is 0 and both directions are absent. */
 export interface DelayStats {
   airport: string;
   window: string;
@@ -197,6 +201,10 @@ export function delayPairs(stats: (DelayStats & { congestion: { index: number | 
   });
 }
 
+/**
+ * The congestion index of one airport and what it is made of. Every component is a percentile (0-100) among the large and medium hubs.
+ * `index` is null for a smaller airport, or when a component is missing.
+ */
 export interface CongestionResult {
   airport: string;
   peerCount: number; // size of the peer group the percentiles are taken in
@@ -206,6 +214,7 @@ export interface CongestionResult {
   caveat: string;
 }
 
+/** Mean of the values present; undefined when there is none. */
 const avg = (xs: (number | undefined)[]) => {
   const ys = xs.filter((x): x is number => x !== undefined);
   return ys.length ? ys.reduce((s, x) => s + x, 0) / ys.length : undefined;

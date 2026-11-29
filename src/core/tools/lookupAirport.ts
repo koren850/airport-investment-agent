@@ -1,3 +1,5 @@
+// The lookup_airport tool, and the alias and metro-area tables the other tools share.
+
 import { z } from "zod";
 import { AirportNotFound, defineTool, toMonth, ToolError, type SourceRef } from "../agent/tools.js";
 import type { DataStore } from "../data/store.js";
@@ -7,6 +9,7 @@ import { BASE } from "./baseNotes.js";
 
 // Resolves an IATA code, airport name or city to the airport's basic facts + FAA enplanements + runways.
 
+/** One airport as lookup_airport returns it. `region` is the Census division of its state. A null is a value the data does not have. */
 export interface AirportFacts {
   iata: string;
   name: string;
@@ -100,6 +103,11 @@ function cityState(q: string): { city: string; state: string } | undefined {
 /** Put a backslash before % _ \ so they match themselves in a LIKE pattern. */
 const escapeLike = (q: string) => q.replace(/[\\%_]/g, "\\$&");
 
+/**
+ * The search, in this order: an exact code (or an alias, which is said in `assumed`); a metro area, as all its airports;
+ * "city state", inside that state; then any name or city that contains the text, busiest first, at most `limit` rows.
+ * A two-letter text that is none of the first two is refused, and a text of only wildcards matches nothing.
+ */
 async function findAirports(data: DataStore, query: string, limit = 5): Promise<{ matches: AirportFacts[]; assumed?: string }> {
   const q = query.trim();
   const code = aliasOf(q);
@@ -135,6 +143,7 @@ async function findAirports(data: DataStore, query: string, limit = 5): Promise<
   return { matches: withRegion(matches) };
 }
 
+/** Adds the Census division and the estimated total passengers to each row. */
 const withRegion = (rows: AirportFacts[]) =>
   rows.map((r) => ({
     ...r,
@@ -142,6 +151,7 @@ const withRegion = (rows: AirportFacts[]) =>
     est_total_passengers_2025: r.enpl_2025 ? Number((r.enpl_2025 * 2).toPrecision(3)) : null,
   }));
 
+/** One row of source_meta (link and data date) by source id, read through the cache. */
 async function sourceMeta(data: DataStore, source: string) {
   return (
     await cachedAll<{ source: string; url: string; data_through: string }>(
@@ -152,6 +162,7 @@ async function sourceMeta(data: DataStore, source: string) {
   ).find((r) => r.source === source);
 }
 
+/** lookup_airport: finds an airport and returns its basic facts. No match throws AirportNotFound, which data mode reads too. */
 export const lookupAirport = defineTool({
   name: "lookup_airport",
   description:

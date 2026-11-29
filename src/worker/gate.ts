@@ -1,3 +1,5 @@
+// The gate in front of POST /api/ask, and the response helpers of the API: one JSON body, or a stream of NDJSON lines.
+
 import { z } from "zod";
 import { trimHistory } from "../core/agent/history.js";
 import type { ChatTurn } from "../core/index.js";
@@ -34,8 +36,10 @@ export function ndjson(ctx: Pick<ExecutionContext, "waitUntil">, produce: (send:
   return new Response(readable, { headers: { "content-type": NDJSON, "x-content-type-options": "nosniff", "cache-control": "no-store" } });
 }
 
+/** A refused request: the JSON error body and its status, in the shape gateChat returns. */
 const fail = (error: string, message: string, status: number) => ({ ok: false as const, res: json({ error, message }, status) });
 
+/** The body of POST /api/ask: a message of 1 to MAX_MESSAGE_CHARS characters (after trimming) and an optional history. */
 const Body = z.object({
   message: z.string().trim().min(1).max(MAX_MESSAGE_CHARS),
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string() })).default([]), // the body cap bounds the size; trimHistory cuts

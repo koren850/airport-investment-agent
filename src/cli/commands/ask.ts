@@ -1,3 +1,5 @@
+// The "ask" command: one question to the agent, printed with the line that says what it cost.
+
 import { ask, formatEvent, type AskDeps } from "../../core/index.js";
 
 type Answer = Awaited<ReturnType<typeof ask>>;

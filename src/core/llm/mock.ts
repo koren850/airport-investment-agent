@@ -1,3 +1,5 @@
+// MockProvider: the offline model behind MODEL_CHAIN=mock, which is also the chain when MODEL_CHAIN is not set.
+
 import type { LlmProvider, Message, ToolCall, ModelTurn } from "./provider.js";
 
 // A rule-based stand-in for a model. The whole pipeline (tool loop, audit, evals) runs offline and free.
@@ -5,6 +7,7 @@ import type { LlmProvider, Message, ToolCall, ModelTurn } from "./provider.js";
 
 let callSeq = 0;
 const zero = { inputTokens: 0, outputTokens: 0 };
+/** A text turn: the mock's final answer. */
 const done = (text: string): ModelTurn => ({
   message: { role: "assistant", content: text },
   text,
@@ -12,6 +15,7 @@ const done = (text: string): ModelTurn => ({
   finish: "stop",
   usage: zero,
 });
+/** A turn that asks for tool calls, with the assistant message in the OpenAI shape a real provider returns. */
 function tools(calls: { name: string; input: unknown }[]): ModelTurn {
   const toolCalls: ToolCall[] = calls.map((c) => ({ id: `mock_${++callSeq}`, ...c }));
   const tool_calls = toolCalls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.input) } }));
@@ -21,6 +25,10 @@ function tools(calls: { name: string; input: unknown }[]): ModelTurn {
 const NOT_CODES = new Set(["THE", "AND", "FOR", "WHAT", "HOW", "WHY", "USA"]);
 const CITY = /\b(Anchorage|Boston|Santa Ana|San Francisco|Los Angeles|Providence|Manchester|Portland|Burlington|Hartford|London)\b/i;
 
+/**
+ * The mock model. After tool results it puts each result into one sentence. Otherwise it reads the last message: one lookup_airport call
+ * per 3-letter code, else one for a city it knows or for "LA", else a fixed text. It reports no tokens.
+ */
 export class MockProvider implements LlmProvider {
   readonly name = "mock";
   readonly model = "mock";

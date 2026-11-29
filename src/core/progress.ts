@@ -1,3 +1,5 @@
+// Progress lines for the page: turns agent events into the short status lines shown while a question is being answered.
+
 import type { AgentEvent } from "./events.js";
 import type { Lang } from "./lang.js";
 

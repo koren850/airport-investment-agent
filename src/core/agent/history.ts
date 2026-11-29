@@ -1,3 +1,5 @@
+// Trims a conversation's history to the limits in src/limits.ts before it is sent to a model.
+
 import { HISTORY_CHARS, HISTORY_TURN_CHARS, HISTORY_TURNS } from "../../limits.js";
 import type { ChatTurn } from "./agent.js";
 

@@ -1,3 +1,5 @@
+// Text helpers for output: thousands separators for an answer, and one line per agent event for the terminal trace.
+
 import type { AgentEvent } from "./events.js";
 
 /**

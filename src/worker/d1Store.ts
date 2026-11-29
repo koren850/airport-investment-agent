@@ -1,3 +1,5 @@
+// The Worker's side of DataStore (src/core/data/store.ts). The CLI's is src/cli/nodeStore.ts.
+
 import type { DataStore } from "../core/index.js";
 
 /** DataStore over a D1 binding: same SQL text as the CLI, run by Cloudflare instead of a local file. `queries` counts the D1 reads of this store. */

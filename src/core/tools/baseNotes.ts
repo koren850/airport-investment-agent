@@ -1,3 +1,5 @@
+// The fixed assumption lines the tools attach to their results.
+
 import { DATA_YEAR, OTP_WINDOW_LABEL } from "../data/period.js";
 import { DELAY_TIE_POINTS } from "../scoring/config.js";
 

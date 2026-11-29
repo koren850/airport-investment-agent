@@ -1,3 +1,5 @@
+// The scorer: percentiles, constraint flags, the base score, confidence, the verdict and the ranking. Read by the tools and by the page.
+
 import {
   CAP,
   CARGO_SHARE,
@@ -19,6 +21,10 @@ import type { Cutoffs, Flag, Hub, Input, Part, Weights } from "./config.js";
 
 // The scorer. Pure functions, no I/O. The method is described in DESIGN.md section 4.
 
+/**
+ * What is measured for one airport before percentiles: the eight inputs (config.ts Input, each optional) and the figures the
+ * constraint tests read. A value the data does not have is absent.
+ */
 export interface RawMetrics extends Partial<Record<Input, number>> {
   iata: string;
   hub: Hub;
@@ -30,18 +36,27 @@ export interface RawMetrics extends Partial<Record<Input, number>> {
   monthsOutsideEvent?: number;
   arrDelayRateOutsideEvent?: number; // a fraction, like arrDelayRate
   nasPerArrOutsideEvent?: number;
+  // the longest runway, in feet
   maxRunwayFt?: number;
+  // busiest month / average month, over the last 12 months
   peakMonthFactor?: number;
+  // all-cargo departures as a share of all departures, a fraction
   cargoShare?: number;
 }
 /** Seed-list facts. A fact named in `unverified` gives a flag and text only, never a multiplier. */
 export interface Facts {
+  // traffic as a share of the legal cap (0.93)
   capUtil?: number;
   gateCap?: boolean; // a legal cap on gates, all of them in use: scored like a passenger cap that is near, not one that binds (docs/scoring.md)
   curfew?: boolean;
   slot?: boolean;
+  // the year new gates or a new terminal opened
   projectYear?: number;
 }
+/**
+ * RawMetrics plus what the scorer reads: the percentile of each input inside the hub class (`pct`, 0-100) and the seed-list facts.
+ * This is the whole input of scoreAirport.
+ */
 export interface AirportMetrics extends RawMetrics {
   pct: Partial<Record<Input, number>>;
   facts?: Facts;
@@ -50,19 +65,28 @@ export interface AirportMetrics extends RawMetrics {
 
 /** The orders rankAirports can return. */
 export const SORTS = ["score", "enplanements", "addedEnplanements"] as const;
+/** One of SORTS. */
 export type Sort = (typeof SORTS)[number];
+/** What the verdict is about: a terminal project, an airfield problem, a legal limit, or too little data to say. */
 export type OpportunityType = "terminal" | "airside" | "constrained-by-law" | "insufficient";
+/** The score of one airport, with everything that explains it. */
 export interface ScoreResult {
   iata: string;
   hub: Hub;
   enpl?: number;
   addedEnplanements?: number;
+  // 0-100: base x multiplier, rounded. null = not ranked, because confidence is under the limit
   score: number | null;
+  // low, high: the range of the score when every missing input is set weak or strong (absent when there is no score)
   low?: number;
   high?: number;
+  // the score before the multiplier, not rounded
   base: number;
+  // 0-1: how complete the inputs are
   confidence: number;
+  // the score of each part, 0-100; undefined when the part has no input at all
   subs: Record<Part, number | undefined>;
+  // the product of the factors of the applied flags; 1 = no constraint
   multiplier: number;
   flags: string[]; // every flag that applies
   reported: string[]; // flags that rest on an unverified seed fact: text only, no effect on the score
@@ -70,6 +94,10 @@ export interface ScoreResult {
   rule: VerdictRule; // which verdict rule fired, so a page need not match the English text
   opportunityType: OpportunityType;
 }
+/**
+ * The id of the verdict rule that fired, in the order verdict() tests them. "strong_dampened" reads "Watchlist":
+ * a score in the strong range held back by a multiplier.
+ */
 export type VerdictRule =
   "insufficient_data" | "airside" | "law" | "recent_project" | "not_now" | "strong" | "strong_dampened" | "watch" | "low";
 
@@ -119,6 +147,7 @@ export const passesAirside = (
   t: Cutoffs["airside"] = CUTOFFS.airside,
 ): boolean => isNum(nasPerArr) && isNum(arrDelayRate) && nasPerArr >= t.nasMinPerArrival && arrDelayRate >= t.arrDelayRate;
 
+/** The constraint flags of one airport and their combined effect on the score. */
 interface Constraints {
   flags: Flag[]; // every flag that applies
   reported: Flag[]; // raised only by unverified seed facts: listed, factor 1
@@ -217,6 +246,7 @@ function verdict(score: number | null, c: Constraints, cut: Cutoffs): { text: st
   return { text: "Low priority", type: "terminal", rule: "low" };
 }
 
+/** What a caller may change: custom weights from a user, and the year and cut-offs for tests and the sensitivity script. */
 export interface ScoreOptions {
   weights?: Weights; // default WEIGHTS
   now?: number; // the year "now", default NOW_YEAR

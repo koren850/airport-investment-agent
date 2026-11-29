@@ -1,3 +1,5 @@
+// The Worker's entry: every request that is not a static file. Health, who am I, the admin's audit log and POST /api/ask.
+
 import {
   airportTools,
   ask,
@@ -18,13 +20,26 @@ import { buildSafeResponse } from "./response.js";
 
 /** Tests replace the model chain; production uses the real one. */
 export interface Deps {
+  // the model chain to use in place of LIVE_CHAIN
   providers?: (env: Env) => LlmProvider[];
+  // an Access verifier with its own key cache, in place of the shared one
   verifier?: ReturnType<typeof makeAccessVerifier>;
 }
 
 /** Addresses a reader may type for a page that lives behind a hash route. */
 const PAGES: Record<string, string> = { "/evals": "evals", "/admin": "admin" };
 
+/**
+ * All routing, in the order the checks run:
+ * 1. A path outside /api/ has no static file behind it: 404, or for a browser that typed a page address, a redirect to that page.
+ * 2. /api/health (GET or HEAD) answers with no gate.
+ * 3. Every other API route needs a verified Cloudflare Access identity: 403 without one.
+ * 4. GET /api/me says who is calling. GET /api/admin/audit returns the audit log, to the admin only.
+ * 5. /api/ask passes the gate (gate.ts: switch, method, content type, origin, rate limit, body), builds the model chain (503 when
+ *    a key is missing), runs ask() and writes one audit row after the response is built. The reply is one JSON body, or for the
+ *    page, NDJSON: status lines while the agent works, then the same answer object as the last line.
+ * Any other /api/ path is a 404. An error thrown here is caught by handle().
+ */
 async function route(req: Request, env: Env, ctx: Pick<ExecutionContext, "waitUntil">, deps: Deps = {}): Promise<Response> {
   const { pathname } = new URL(req.url);
   // Static files are served before the Worker runs. What arrives here outside /api/ is a path with no file (wrangler.jsonc,
@@ -135,6 +150,7 @@ export async function handle(req: Request, env: Env, ctx: Pick<ExecutionContext,
   }
 }
 
+/** The Worker itself: every request goes to handle(). */
 export default {
   fetch: (req: Request, env: Env, ctx: ExecutionContext) => handle(req, env, ctx),
 } satisfies ExportedHandler<Env>;

@@ -1,3 +1,5 @@
+// The data tools of the agent (score_airports, get_delay_stats, get_route_mix, get_unmet_demand_proxies) and the list of all six tools.
+
 import { z } from "zod";
 import { defineTool, toMonth, ToolError, type SourceRef, type ToolDef } from "../agent/tools.js";
 import { seedCoverage, seedCoverageLine } from "../data/context.js";
@@ -55,6 +57,7 @@ const FLAG_LABELS: Record<Flag, string> = {
   cargo_hub: "cargo hub (flag only)",
   small_base: "very few boardings (flag only)",
 };
+/** Flag ids as the plain words above. An id with no label is passed through as it is. */
 export const flagLabels = (ids: string[]): string[] => ids.map((id) => FLAG_LABELS[id as Flag] ?? id);
 
 /** Every number inside a value rounded for the model: it needs 2 decimals, not 15. */
@@ -65,6 +68,7 @@ function round(x: unknown): unknown {
   return x;
 }
 
+/** The assumption lines every ranking carries. */
 const RANKING = [
   "The score is a screening tool, not a financial return. No construction cost, gates or non-airline revenue in public data.",
   "Each airport is ranked against airports of the same FAA size class, nationally. Weights and thresholds are my judgement, not backtested.",
@@ -75,6 +79,10 @@ const RANKING = [
 const COMPUTED_TABLE = "airport_metrics";
 const COMPUTED_CAVEAT = "computed by this project from the FAA boardings, the FAA forecast, T-100 and the on-time data; not a download";
 
+/**
+ * The source lines of a result: one per table named, read from table_meta (description, link, data date), with an optional caveat.
+ * A table with no row in table_meta is left out.
+ */
 async function sources(data: DataStore, ...tables: [string, string?][]): Promise<SourceRef[]> {
   const out: SourceRef[] = [];
   const meta = await cachedAll<{ table_name: string; source_url: string; data_through: string; description: string }>(
@@ -98,6 +106,7 @@ async function sources(data: DataStore, ...tables: [string, string?][]): Promise
 }
 
 // ---- inputs -----------------------------------------------------------------------------------------
+/** One airport as a tool input: a code, or a city name from the alias table. resolveCode turns it into a code. */
 const code = z
   .string()
   .trim()
@@ -137,6 +146,7 @@ function resolveCodes(list: string[], notes: string[]): string[] {
   if (unique.length > MAX_AIRPORTS) throw new ToolError(`that is ${unique.length} airports; give at most ${MAX_AIRPORTS}`);
   return unique;
 }
+/** The metrics row of an airport. An airport without metrics is a ToolError the model can read. */
 const find = (rows: MetricsRow[], c: string) => {
   const a = rows.find((r) => r.iata === c);
   if (!a) throw new ToolError(`${c} is not one of the ${rows.length} hub airports with metrics (FAA hub class L, M, S or N).`);
@@ -171,6 +181,10 @@ const metricsOf = (m: MetricsRow): AirportMetrics => ({
 
 // ---- score_airports ---------------------------------------------------------------------------------
 const share = z.number().min(0).max(1);
+/**
+ * Custom weights: any of the five shares, each from 0 to 1; an unknown name is refused.
+ * Also refused: weights that, once normalised, leave all four measured parts at 0 (only the size prior would be left).
+ */
 const weightsInput = z
   .object({ growth: share, pressure: share, scale: share, mix: share, size: share })
   .partial()
@@ -185,6 +199,7 @@ const REGIONAL_ROWS = 30; // region, state or airports filter: most rows sent to
 const NATIONAL_ROWS = 15; // nationwide, not sorted by score: the first rows in that order
 const TOP_LIST = 3; // topByClass: terminal opportunities listed per hub class
 
+/** The fields of a ranking row that topByClass and prizeNote read. */
 interface Candidate {
   iata: string;
   hub: string;
@@ -250,6 +265,12 @@ function rowsForModel<R extends { hub: string; type: string }>(rows: R[], nation
   return shown;
 }
 
+/**
+ * score_airports: the ranking. It filters the hub airports (a region, a state, a metro area or a list; small hubs and larger when
+ * there is no filter), scores them with the default or the given weights, and sorts them. The model gets a short copy
+ * (see rowsForModel); `full` keeps every row with the inputs, for the page and the CLI. The place inside the hub class is
+ * always national, whatever the filter. A named airport without metrics refuses the whole call.
+ */
 export const scoreAirports = defineTool({
   name: "score_airports",
   description:
@@ -417,6 +438,10 @@ export const scoreAirports = defineTool({
 
 // ---- get_delay_stats --------------------------------------------------------------------------------
 const PAIRS_MAX_AIRPORTS = 5; // 10 pairs; a longer list would spend more tokens on pairs than on the airports themselves
+/**
+ * get_delay_stats: for each airport the 12-month delay figures, the congestion index and the seed-list notes.
+ * Ties and the gaps between every two airports are computed here, so the model never subtracts.
+ */
 export const getDelayStats = defineTool({
   name: "get_delay_stats",
   description:
@@ -457,6 +482,7 @@ export const getDelayStats = defineTool({
 });
 
 // ---- get_route_mix ----------------------------------------------------------------------------------
+/** get_route_mix: the long-haul share of one airport at one threshold, with the shares at the other thresholds next to it. */
 export const getRouteMix = defineTool({
   name: "get_route_mix",
   description:
@@ -497,6 +523,10 @@ export const getRouteMix = defineTool({
 });
 
 // ---- get_unmet_demand_proxies -----------------------------------------------------------------------
+/**
+ * get_unmet_demand_proxies: the four proxies of one airport (unmetDemand.ts), with the airport's flags under the default weights
+ * and its seed-list notes.
+ */
 export const getUnmetDemandProxies = defineTool({
   name: "get_unmet_demand_proxies",
   description:

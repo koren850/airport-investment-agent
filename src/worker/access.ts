@@ -2,6 +2,10 @@
 // still checks the signed JWT it forwards (Cf-Access-Jwt-Assertion), so a misrouted request (workers.dev, a
 // route without the Access app) cannot reach the API. RS256 only, verified with WebCrypto.
 
+/**
+ * Who is calling. `email` is the Access email in lower case for a user, the token's common_name for a service token,
+ * and "dev@local" for the localhost bypass.
+ */
 export interface Identity {
   email: string;
   kind: "user" | "service" | "dev";
@@ -14,6 +18,7 @@ const SKEW_S = 30; // clock skew allowed on exp and nbf
 const REFETCH_MIN_MS = 30_000; // after a good fetch, an unknown kid triggers another at most every 30 s, so a forged kid cannot make us hammer Cloudflare
 const FAIL_BACKOFF_MS = 3_000; // after a failed fetch, try again after 3 s
 
+/** Base64url text (the parts of a JWT) as bytes. */
 const b64urlBytes = (s: string): Uint8Array<ArrayBuffer> => {
   const bin = atob(
     s
@@ -23,6 +28,7 @@ const b64urlBytes = (s: string): Uint8Array<ArrayBuffer> => {
   );
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 };
+/** A base64url part decoded as a JSON object, or null when it is not valid JSON or not an object. */
 const parseJson = (s: string): Record<string, unknown> | null => {
   try {
     const v: unknown = JSON.parse(new TextDecoder().decode(b64urlBytes(s)));
@@ -40,6 +46,10 @@ export function makeAccessVerifier(opts: { fetch?: Fetch; now?: () => number } =
   let nextFetchAt = -Infinity; // no certs fetch before this time (30 s after a good one, 3 s after a failed one)
   let inflight: Promise<void> | undefined; // the one fetch in progress; everyone who needs keys awaits it
 
+  /**
+   * Fetches the team's signing keys and replaces the cached set as a whole. A reply with no usable RSA key is a failure,
+   * so the good set we have is kept. Also sets when the next fetch is allowed: 30 s after a good one, 3 s after a failed one.
+   */
   async function refresh(team: string): Promise<void> {
     try {
       const res = await fetchFn(`https://${team}/cdn-cgi/access/certs`);
@@ -131,5 +141,9 @@ export async function identify(
   return verifier.verify(req.headers.get("cf-access-jwt-assertion"), { teamDomain: env.ACCESS_TEAM_DOMAIN, aud: env.ACCESS_AUD });
 }
 
+/**
+ * Only the person whose Access email is ADMIN_EMAIL is the admin. A service token or the dev bypass never is,
+ * and with no ADMIN_EMAIL set nobody is.
+ */
 export const isAdmin = (who: Identity, env: Pick<Env, "ADMIN_EMAIL">) =>
   who.kind === "user" && Boolean(env.ADMIN_EMAIL) && who.email === env.ADMIN_EMAIL.toLowerCase();

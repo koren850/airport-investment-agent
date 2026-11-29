@@ -1,3 +1,5 @@
+// What the code declines by itself in data mode: contact details, the system prompt, another topic, who runs an airport.
+
 import type { fixedReply } from "../lang.js";
 
 // Data mode has no model to decline a request, so the code does it: a few plain patterns for what the agent never answers,
@@ -6,6 +8,7 @@ import type { fixedReply } from "../lang.js";
 // gets the usual data-mode reply, which is still true. All matching ignores case.
 
 type Reply = Parameters<typeof fixedReply>[0];
+/** A declined part of a question, as the kinds of two fixed replies (src/core/lang.ts). */
 export interface Declined {
   line: Reply; // one short line that declines the part; the data for the rest of the question follows it
   alone?: Reply; // the reply when there is no data at all to show (nothing in the question could be looked up)

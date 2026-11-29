@@ -1,3 +1,5 @@
+// The plain-text part of a data-mode reply: a few lines per tool result, written by code.
+
 import type { ToolResult } from "./agent.js";
 
 // Data mode: no model could explain the data, so the code writes a few plain lines from the tool results.
@@ -19,6 +21,7 @@ const perClass = (classes: Obj[]): string[] =>
 const topRows = (r: Obj): string[] =>
   (r.sortBy === "score" ? byScore(r.rows ?? []) : (r.rows ?? [])).slice(0, 3).map((a: Obj) => `- ${scored(a)}`);
 
+/** How the result of each tool becomes lines. A tool that is not listed here gets one generic line (see dataSummary). */
 const LINES: Record<string, (r: Obj) => string[]> = {
   lookup_airport: (r) =>
     (r.matches ?? [])

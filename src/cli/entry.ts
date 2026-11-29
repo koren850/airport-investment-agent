@@ -1,3 +1,5 @@
+// Two helpers for scripts that are started directly with Node (evals/, scripts/).
+
 import { pathToFileURL } from "node:url";
 
 /** True when the module at `moduleUrl` (pass import.meta.url) is the script Node was started with, not one imported by a test or another script. */

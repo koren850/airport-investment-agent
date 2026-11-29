@@ -3,6 +3,10 @@
 // The answer text is never an event: it is only returned after the number guard has checked it.
 import type { Usage } from "./llm/provider.js";
 
+/**
+ * One thing that happened during a turn. `provider` is the company that serves the model ("gemini"), `model` the model id:
+ * together they name one model of the chain. `ms` is how long that step took.
+ */
 export type AgentEvent =
   | { type: "step"; provider: string; finish: string; usage: Usage; ms: number }
   // rows: how many airports score_airports returned. codes: the airports the result is about, read from the result, never from the input.

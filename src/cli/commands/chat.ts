@@ -1,3 +1,5 @@
+// The "chat" command: a conversation in the terminal that keeps its history between questions.
+
 import { ask, formatEvent, type AskDeps, trimHistory, type ChatTurn } from "../../core/index.js";
 import { errorMessage } from "../../core/errorMessage.js";
 import { MAX_MESSAGE_CHARS } from "../../limits.js";

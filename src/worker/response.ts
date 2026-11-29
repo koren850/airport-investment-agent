@@ -1,12 +1,16 @@
+// Builds the JSON body of /api/ask from an AskResult and the events of the turn.
+
 import { detectLang, fixedReply, type AgentEvent, type AskResult, type Lang } from "../core/index.js";
 
 // What /api/ask sends back: the answer plus everything the page draws from (never from the model's words).
+/** One source line under an answer, as a tool returned it (SourceRef in src/core/agent/tools.ts). */
 export interface Source {
   source: string;
   url?: string;
   dataThrough?: string;
   caveat?: string;
 }
+/** One model of the chain as the page's trace shows it. `model` is "provider:model". */
 interface Attempt {
   model: string;
   ms: number;
@@ -14,6 +18,10 @@ interface Attempt {
   outcome: string;
 } // no provider error detail: that stays in the server log
 
+/**
+ * The response body. `attempts` come from the events: one per model tried, and a model that was resting is listed with outcome
+ * "resting". Assumptions and sources are collected from the tool results, each once (a source by its url, or by its name when it has none).
+ */
 export function buildResponse(message: string, r: AskResult, events: AgentEvent[]) {
   const attempts: Attempt[] = events.flatMap((e) =>
     e.type === "attempt"

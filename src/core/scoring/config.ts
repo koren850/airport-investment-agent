@@ -3,9 +3,18 @@
 // The method is described in DESIGN.md section 4: 4.2 percentiles, 4.3 constraint multipliers, 4.4 confidence and range, 4.5 verdicts.
 import { DATA_YEAR } from "../data/period.js";
 
+/** FAA hub class by size: Large, Medium, Small, Non-hub. Percentiles and class ranks are taken inside one class. */
 export type Hub = "L" | "M" | "S" | "N";
+/**
+ * The eight measured inputs of a score. Each is stored raw and as a percentile inside the hub class.
+ * cagr19, cagr2y: growth of boardings per year since 2019 and since 2023. tafCagr: growth per year in the FAA forecast, FY2025 to FY2035.
+ * loadFactor: passengers / seats. upgauge: the change in seats per departure since 2019.
+ * peakRatio: boardings now / the airport's best earlier year. enpl: boardings in the data year. topShare: the largest airline's share of seats.
+ */
 export type Input = "cagr19" | "cagr2y" | "tafCagr" | "loadFactor" | "upgauge" | "peakRatio" | "enpl" | "topShare";
+/** The four measured parts of the base score. Each is the mean of the percentiles of its inputs (PARTS). */
 export type Part = "growth" | "pressure" | "scale" | "mix";
+/** The share of each part in the base score, and `size`: the share of the hub-class prior (SIZE_PRIOR). */
 export type Weights = Record<Part | "size", number>;
 
 export const NOW_YEAR = 2026; // "now" is a parameter, never Date.now(), so a score does not change with the clock
@@ -46,15 +55,23 @@ export const FLAGS = {
   cargo_hub: { x: 1, law: false, reason: "cargo is more than 40% of departures (flag only)" },
   small_base: { x: 1, law: false, reason: "under 50,000 boardings (flag only)" },
 } as const;
+/** The id of a constraint flag. */
 export type Flag = keyof typeof FLAGS;
 
 // Thresholds of the constraint tests
+/** The airside test: this many NAS delay minutes per arrival or more AND this share of arrivals 15+ minutes late or more (passesAirside). */
 export const AIRSIDE = { nasMinPerArrival: 6.0, arrDelayRate: 0.25 };
+/** Traffic as a share of a legal cap: from `binds` up the cap binds, from `near` up it is near. */
 export const CAP = { binds: 0.95, near: 0.85 };
+/** A project counts as recent in its opening year and for this many years after it. */
 export const RECENT_PROJECT_YEARS = 3;
+/** A large or medium hub whose longest runway is shorter than this is flagged short_runway. */
 export const SHORT_RUNWAY_FT = 6000;
+/** One airline with more than this share of seats: carrier_concentration (not for non-hubs). */
 export const CARRIER_SHARE = 0.6;
+/** A busiest month this many times an average month or more: seasonal. */
 export const SEASONAL_FACTOR = 2.0;
+/** All-cargo flights above this share of departures: cargo_hub. */
 export const CARGO_SHARE = 0.4;
 
 /** Every cut-off the scorer reads, as one value, so the sensitivity script can vary them (scripts/sensitivity.ts). */
@@ -68,8 +85,14 @@ export interface Cutoffs {
 export const DELAY_TIE_POINTS = 0.5;
 
 // Verdict limits (DESIGN 4.5)
+/**
+ * strong, watch: score limits of "Strong candidate" and "Watchlist". notTerminalBelow: with a multiplier under this, the constraints
+ * decide the verdict. strongMinMultiplier: "Strong candidate" also needs at least this multiplier. minConfidence: under this the
+ * airport is not ranked (score null).
+ */
 export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMinMultiplier: 0.85, minConfidence: 0.5 };
 
+/** The cut-offs the scorer uses by default, collected from the constants above. */
 export const CUTOFFS: Cutoffs = {
   x: Object.fromEntries(Object.entries(FLAGS).map(([id, f]) => [id, f.x])) as Record<Flag, number>,
   airside: AIRSIDE,
@@ -77,11 +100,14 @@ export const CUTOFFS: Cutoffs = {
 };
 
 // Fixed defaults of the tools (the model cannot forget them)
+/** The default long-haul threshold, in statute miles. */
 export const LONG_HAUL_MI = 2500;
+/** The thresholds get_route_mix always reports, so the share under one definition is never shown alone. */
 export const LONG_HAUL_SENSITIVITY = [2000, 2500, 3000];
 
 // Numbers the tools talk about but do not always return as data: the years they cover, the score scale, the
 // delay and full-flight definitions, the long-haul thresholds. The number guard accepts them as plain numbers only (with a % they must come from a tool).
 const DELAY_MINUTES = 15; // "late" = 15 or more minutes
 export const FULL_PCT = 85; // a month is "full" when planes were at least this percent full
+/** The reference list of the number guard (see the note above DELAY_MINUTES). */
 export const REFERENCE_NUMBERS = [2019, 2023, 2024, DATA_YEAR, NOW_YEAR, 2035, 100, DELAY_MINUTES, FULL_PCT, ...LONG_HAUL_SENSITIVITY];

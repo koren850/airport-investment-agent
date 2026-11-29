@@ -1,3 +1,5 @@
+// A cache for reads of static tables, one per isolate.
+
 import type { DataStore, SqlRow } from "./store.js";
 
 // Static tables (the metrics, the source lists) do not change between deploys, so each isolate reads them once.

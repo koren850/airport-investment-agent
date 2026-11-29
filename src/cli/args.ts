@@ -1,6 +1,9 @@
+// The command line of the CLI: the usage text, the flags, and a parser that does not throw on a bad flag.
+
 import { parseArgs } from "node:util";
 import { SORT_NAMES } from "../core/tools/airportTools.js";
 
+/** The help text: printed for --help, for a bad flag and for an unknown command. The --sort names come from the tool itself. */
 export const USAGE = `usage:
   npm run airport -- ask "<question>" [--model mock|a|b|c|a,b] [--trace] [--json]   (--json: the reply and the full tool results as one JSON object)
   npm run airport -- chat [--model mock|a|b|c|a,b] [--trace]   (a conversation; /exit to quit)
@@ -26,6 +29,7 @@ function parse(argv: string[]) {
 }
 type Parsed = ReturnType<typeof parse>;
 
+/** What the command line came to: something to run, a request for help, or a flag that was refused (with the parser's message). */
 export type CliArgs =
   { kind: "run"; positionals: string[]; values: Parsed["values"] } | { kind: "help" } | { kind: "bad"; message: string };
 

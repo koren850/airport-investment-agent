@@ -1,14 +1,21 @@
+// What a tool is: its definition, the context it runs in, the errors it may throw and the source reference every result carries.
+
 import { z } from "zod";
 import type { ToolSpec } from "../llm/provider.js";
 import type { DataStore } from "../data/store.js";
 
 // Every tool is read-only: fixed SQL, typed input (zod, checked BEFORE the tool runs), and a result that carries its sources.
 
+/** What a tool gets when it runs. The CLI and data mode give only the data. */
 interface ToolContext {
   data: DataStore;
   known?: () => ReadonlySet<number>; // inside the agent: the numbers of the question and of this turn's earlier tool results (calculate accepts only these)
 }
 
+/**
+ * One tool: the name and the description the model sees, the zod schema of its input, and the function that runs it.
+ * Every caller parses the input with `schema` first, so `run` only gets input that passed it.
+ */
 export interface ToolDef<S extends z.ZodType = z.ZodType> {
   name: string;
   description: string;
@@ -16,6 +23,7 @@ export interface ToolDef<S extends z.ZodType = z.ZodType> {
   run(input: z.infer<S>, ctx: ToolContext): Promise<unknown>;
 }
 
+/** Returns the definition as it is. It exists for the types: `run`'s input is inferred from the tool's own schema. */
 export function defineTool<S extends z.ZodType>(def: ToolDef<S>): ToolDef<S> {
   return def;
 }

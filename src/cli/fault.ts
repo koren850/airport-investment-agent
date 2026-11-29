@@ -1,3 +1,5 @@
+// Fault injection for the CLI and the fallback drill: wraps a provider so that its calls fail on purpose.
+
 import { LlmError, type LlmProvider } from "../core/llm/provider.js";
 
 // FAULT=<provider>:<status> makes that provider fail every call, to demo the fallback chain: FAULT=gemini:429.
@@ -6,6 +8,10 @@ import { LlmError, type LlmProvider } from "../core/llm/provider.js";
 // Read only by the CLI and the fallback drill (evals/drill.ts). The Worker never looks at it, so there is no public "break the model" switch.
 const KINDS: Record<string, "rate_limit" | "server"> = { "429": "rate_limit", "500": "server" };
 
+/**
+ * The chain with the provider (or the one model) named in `fault` wrapped so that it throws that failure before calling the model.
+ * Every other provider is returned as it is. With no `fault`, or one that cannot be read (only 429 and 500 are known), nothing changes.
+ */
 export function withFault(providers: LlmProvider[], fault: string | undefined): LlmProvider[] {
   const at = (fault ?? "").lastIndexOf(":"); // the status is after the last colon; a model id never has one
   const target = (fault ?? "").slice(0, Math.max(at, 0));

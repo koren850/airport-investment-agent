@@ -1,3 +1,5 @@
+// Builds the model chain from MODEL_CHAIN: which models exist, which key each one needs, and which of them the live site uses.
+
 import { REASONING_EFFORT } from "../../limits.js";
 import { MockProvider } from "./mock.js";
 import { OpenAiCompatProvider } from "./openaiCompat.js";
@@ -21,6 +23,7 @@ export interface ProviderEnv {
  * per question against a fallback ceiling of 4,666 (DESIGN.md section 6). When both Gemini models fail, the answer is the raw data.
  */
 export const LIVE_CHAIN = "a,c";
+/** The models by alias. `key` names the variable that holds the API key; `effort` is the reasoning setting of the model's family. */
 const MODELS = {
   a: {
     name: "gemini",
@@ -46,6 +49,12 @@ const MODELS = {
   },
 } as const;
 
+/**
+ * The model chain as providers, in the order MODEL_CHAIN lists them (best first): ask() tries them in that order.
+ * With no MODEL_CHAIN the chain is the mock alone, which needs no key and no network.
+ * Throws for an unknown alias and for a model whose API key is not set; the caller decides what that means (the Worker answers 503).
+ * `fetchFn` replaces the global fetch, so tests run without a network.
+ */
 export function makeProviders(env: ProviderEnv, fetchFn?: typeof fetch): LlmProvider[] {
   const chain = (env.MODEL_CHAIN ?? "mock")
     .split(",")

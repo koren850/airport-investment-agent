@@ -20,6 +20,10 @@ const INFORMAL: Record<string, string[]> = {
 };
 
 const join = (...d: string[]) => d.flatMap((x) => DIVISIONS[x] ?? []);
+/**
+ * Every region name score_airports takes, with its states: the Census divisions, the four Census regions and the informal names.
+ * Keys are lower case with hyphens (see regionKey).
+ */
 export const REGIONS: Record<string, string[]> = {
   ...DIVISIONS,
   northeast: join("new-england", "middle-atlantic"),
@@ -46,6 +50,7 @@ export function regionKey(text: string): string {
   return SPELLINGS.get(key) ?? key;
 }
 
+/** The states of a region, in any spelling regionKey accepts, or undefined for a name that is not a region. */
 export const statesOf = (region: string): string[] | undefined =>
   Object.hasOwn(REGIONS, regionKey(region)) ? REGIONS[regionKey(region)] : undefined; // own keys only: "constructor" is not a region
 /** True for a name like "southeast" that has no official state list. */

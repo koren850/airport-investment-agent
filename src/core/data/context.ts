@@ -1,3 +1,5 @@
+// The seed list: hand-checked facts per airport (caps, curfews, slots, new terminals) and the known temporary delay events.
+
 import type { Facts } from "../scoring/score.js";
 
 // A short, hand-made list of facts the public datasets do not have: legal caps, curfews, new terminals.
@@ -7,14 +9,18 @@ import type { Facts } from "../scoring/score.js";
 // Notes are data for the number guard: every number written in a note (a date, an hour, a count) becomes a number the answer may use,
 // so keep stray numbers out of note text. Digits inside a link do not count, and an exact 1 is never read as 100%.
 
+/** One hand-made fact or note about one airport. */
 export interface ContextRow {
   iata: string;
+  // the fact this row sets, or "note" for context text that sets none
   field: keyof Facts | "note";
   value: number | boolean | string;
+  // when the fact was true: a year or a year-month
   asOf: string;
   sourceUrl: string;
   quality: "primary" | "secondary";
   verified: boolean;
+  // shown in place of the value in the line the tools return
   note?: string;
 }
 
@@ -192,6 +198,7 @@ export interface DelayEvent {
   what: string;
   sourceUrl: string;
 }
+/** The known events. An airport with no event here is scored on its whole window. */
 export const DELAY_EVENTS: DelayEvent[] = [
   {
     // closed 30 Mar 2026, so March (2 days affected) counts as a normal month
@@ -225,6 +232,7 @@ export interface SeedCoverage {
 }
 const airportsOf = (rows: ContextRow[]) => [...new Set(rows.map((r) => r.iata))];
 const projectAirports = (rows: ContextRow[]) => airportsOf(rows.filter((r) => r.field === "projectYear"));
+/** The counts over the seed list (see SeedCoverage). */
 export const seedCoverage = (rows: ContextRow[] = SEED_CONTEXT): SeedCoverage => ({
   airports: airportsOf(rows).length,
   rows: rows.length,

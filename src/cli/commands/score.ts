@@ -1,7 +1,10 @@
+// The "score" command: runs the score_airports tool without a model and prints the ranking as a table.
+
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";
 import { WEIGHTS } from "../../core/scoring/config.js";
 
+/** The fields of a score_airports row (from `full`) that the table prints. */
 interface ScoreTableRow {
   iata: string;
   name: string;

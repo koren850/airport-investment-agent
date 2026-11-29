@@ -1,9 +1,12 @@
+// The long-haul share of an airport's departures. Read by get_route_mix.
+
 import type { DataStore } from "../data/store.js";
 import { DATA_YEAR } from "../data/period.js";
 import { LONG_HAUL_MI, LONG_HAUL_SENSITIVITY } from "./config.js";
 
 // Long-haul share: scheduled passenger flights (class F), domestic + international, from the 500-mile band table.
 
+/** The long-haul share of one airport in one year, with the share at other thresholds next to it. */
 export interface LongHaulResult {
   airport: string;
   year: number;
@@ -17,8 +20,14 @@ export interface LongHaulResult {
   topDestinations: { dest: string; distanceMi: number; departures: number }[];
 }
 
+/** part / whole as a percent with one decimal; 0 when the whole is 0. */
 const pct1 = (part: number, whole: number) => (whole ? Math.round((1000 * part) / whole) / 10 : 0);
 
+/**
+ * The share of an airport's scheduled passenger departures that fly `thresholdMi` miles or more. Undefined when the airport has no
+ * such departures in that year. The data is in 500-mile bands, so the threshold should be a multiple of 500 (the tool's schema makes it one).
+ * Every share in `sensitivity` is over the same departures. Top destinations are listed for DATA_YEAR only.
+ */
 export async function longHaulShare(
   data: DataStore,
   airport: string,

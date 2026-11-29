@@ -1,5 +1,6 @@
 // Language handling in code, not in the model: the language of the question decides the language of the fixed replies.
 
+/** The two languages the fixed replies exist in. A question that is not detected as Hebrew is answered as English. */
 export type Lang = "he" | "en";
 
 /** The Hebrew block of Unicode (letters, points and cantillation marks), U+0590 to U+05FF. Use it with match(), not test(): the g flag keeps state. */
@@ -51,6 +52,7 @@ const REPLIES = {
   },
 } as const;
 
+/** One fixed reply by kind, in the language of the question. Two of them hold a {placeholder}: see noModelReply and notFoundReply. */
 export const fixedReply = (kind: keyof (typeof REPLIES)["en"], lang: Lang): string => REPLIES[lang][kind];
 
 /** The reply when no model answered: which models were tried and how each ended ("gemini-3.8-flash: rate limit"), and what still works. */

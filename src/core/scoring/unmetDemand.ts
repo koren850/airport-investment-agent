@@ -1,3 +1,5 @@
+// Unmet-demand proxies of one airport. Read by get_unmet_demand_proxies.
+
 import type { DataStore } from "../data/store.js";
 import { delayWindows, type MetricsRow } from "../data/metrics.js";
 import { FULL_PCT } from "./config.js";
@@ -6,6 +8,7 @@ import { eventCaveat, type EventCaveat } from "./congestion.js";
 // Unmet demand. It cannot be observed, so this returns four labelled proxies and a range, never one number:
 // the gap to the class peers since 2019, how full the planes are, flights and seats against 2019, and arrival delays.
 
+/** Median of a list; undefined for an empty one. */
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? (s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2) : undefined;
@@ -15,6 +18,10 @@ const r3 = (x?: number) => (x === undefined ? undefined : Math.round(x * 1000) /
 const growthPct = (ratio?: number) => (ratio === undefined ? undefined : Math.round((ratio - 1) * 1000) / 10); // 1.016 -> 1.6
 const r1 = (x?: number) => (x === undefined ? undefined : Math.round(x * 10) / 10); // percentages and minutes: 1 decimal
 
+/**
+ * Four proxies and a range. Every ...Pct field is percent; the two `ratio` fields are boardings in 2025 / boardings in 2019.
+ * A classMedian... field is the median of the airport's hub class. A field is absent when its data is missing.
+ */
 export interface UnmetDemand {
   airport: string;
   hub: string;
@@ -52,6 +59,11 @@ export interface UnmetDemand {
   range: string;
 }
 
+/**
+ * The proxies of one airport, each next to the median of its hub class. Undefined when the airport is not in `rows`.
+ * Reads the monthly load factors and the monthly arrival delays from the database; everything else comes from `rows`.
+ * The peer gap is floored at 0: an airport that grew faster than its class has no gap.
+ */
 export async function unmetDemand(data: DataStore, rows: MetricsRow[], airport: string): Promise<UnmetDemand | undefined> {
   const a = rows.find((r) => r.iata === airport);
   if (!a) return undefined;

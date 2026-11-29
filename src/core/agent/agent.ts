@@ -1,3 +1,5 @@
+// ask(): one user turn, from the question to a checked answer. The model chain, the tool loop, the number guard and data mode meet here.
+
 import { z } from "zod";
 import { buildSystemPrompt } from "../../../prompts/system.js";
 import {
@@ -37,6 +39,7 @@ import { AirportNotFound, toSpec, ToolError, type ToolDef } from "./tools.js";
 // Two things get one more call on the same model: a 5xx (or a stalled first call when no other model is left), and an answer the number guard blocked
 // (with a short note naming the numbers). Any other failure, or a second one, restarts the turn on the next model of the chain.
 
+/** What ask() needs from its caller. The core reads no environment and no disk, so the CLI and the Worker pass these in. */
 export interface AskDeps {
   providers: LlmProvider[]; // the chain, best first
   tools: ToolDef[];
@@ -46,19 +49,26 @@ export interface AskDeps {
   timeoutMs?: number; // the whole question (default REQUEST_TIMEOUT_MS)
 }
 
+/** One tool call that worked: its name, its input and its whole result, `full` included. */
 export interface ToolResult {
   name: string;
   input: unknown;
   result: Record<string, unknown>;
 }
 
+/** One earlier turn of the conversation, as plain text. The tool calls and results of earlier turns are not kept. */
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
+/** One question, with the earlier turns when it is part of a conversation. ask() does not trim the history: the caller does (trimHistory). */
 export interface AskInput {
   message: string;
   history?: ChatTurn[];
 }
 
+/**
+ * The reply and how it was reached. In data mode (no model produced a verified answer) `provider` is "none", `steps` is 0,
+ * `finish` and `stoppedBy` are "data_mode", and `toolResults` holds the results of every attempt.
+ */
 export interface AskResult {
   reply: string;
   provider: string; // the model that answered ("none" in data mode)
@@ -67,11 +77,35 @@ export interface AskResult {
   toolCalls: { name: string; outcome: "ok" | "error" }[]; // every call of every attempt, not only the answering one
   toolResults: ToolResult[]; // every successful tool result in full (with `full`), for the table and the sources
   usage: Usage; // all attempts together
+  // the finish reason of the answering model call, or "data_mode"
   finish: string;
   stoppedBy?: "data_mode"; // set when no model produced a verified answer
   latencyMs: number;
 }
 
+/**
+ * Answers one question. A model failure never throws: there is always a reply. Only an error that is not a model failure
+ * (a bug in our code) is reported as "crash" and thrown.
+ *
+ * The flow:
+ * 1. The model chain. The providers are tried in order. A model resting after a 429 is skipped. Every model starts clean:
+ *    the system prompt, the earlier turns, the question, and its own evidence (the numbers and links its answer may quote).
+ *    A model is not started with fewer than two model calls left, or with less than `minCallMs` left of the deadline.
+ * 2. The tool loop (attempt()). One model is called up to MAX_STEPS times. Its tool calls are checked against the tool's schema
+ *    and run in parallel, and the results go back to it. The last call it can have is sent without tools, so it must be text.
+ * 3. The number guard. A text answer is checked: every number in it must come from this attempt's tool results or from the
+ *    question. A blocked answer gets one rewrite on the same model, with a note that names the numbers. A second blocked
+ *    answer fails the model with "unverified".
+ * 4. The fallback. Any model failure (an LlmError) restarts the turn on the next model. A 429 also rests that model for
+ *    COOLDOWN_MS. Before that, a 5xx gets one more call on the same model, and so does a stalled first call when no other model is left.
+ * 5. The data-only reply. When no model answered, the code writes the reply. With tool results from any attempt: a fixed line
+ *    and the results as plain lines (dataSummary). With none: the fixed line for a blocked answer or for the step limit, or else
+ *    the list of models tried, plus whatever the code can look up by itself (answerFromCode). Before that body come one line for
+ *    a part the agent never answers (declinedPart) and one for airports the user named that were not found.
+ *
+ * The whole question has MAX_MODEL_CALLS model calls and REQUEST_TIMEOUT_MS. `onEvent` gets every step, for the trace and
+ * the progress lines. The answer text is never an event: it is only returned, after the guard.
+ */
 export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEvent) => void = () => {}): Promise<AskResult> {
   const now = deps.now ?? Date.now;
   const started = now();
@@ -198,6 +232,7 @@ const NOT_FOUND_MAX = 3; // airports named as not found in a data-mode reply
 const hasWholeWord = (text: string, word: string): boolean =>
   new RegExp(`(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(text);
 
+/** The state of one question, shared by all its attempts: the counters, the deadline, and everything the tools returned. */
 interface Run {
   tools: Map<string, ToolDef>;
   data: DataStore;

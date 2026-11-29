@@ -1,3 +1,5 @@
+// OpenAiCompatProvider: the one real LlmProvider. It calls a chat-completions endpoint and turns every failure into an LlmError.
+
 import { errorMessage } from "../errorMessage.js";
 import { MAX_TOKENS, MODEL_TIMEOUT_MS } from "../../limits.js";
 import { LlmError, sanitizeError, type LlmProvider, type Message, type ToolCall, type ToolSpec, type ModelTurn } from "./provider.js";
@@ -5,6 +7,7 @@ import { LlmError, sanitizeError, type LlmProvider, type Message, type ToolCall,
 // One adapter for every provider that speaks the OpenAI chat format (Gemini and Groq both do).
 // Plain fetch, no SDK: no hidden retries (the agent loop makes the one retry and the fallback, both in the trace), and the same code runs in Node and in a Worker.
 
+/** What one model needs: where it is, its key, and the settings that differ between providers. */
 export interface CompatOptions {
   name: string; // "gemini" | "groq"
   model: string;
@@ -12,6 +15,7 @@ export interface CompatOptions {
   apiKey: string;
   effort: string; // reasoning_effort for this model
   stripReasoning?: boolean; // Groq returns 400 if its own `reasoning` field is sent back
+  // used when a call gives no timeout of its own; without it MODEL_TIMEOUT_MS
   timeoutMs?: number;
   fetch?: typeof fetch; // injected, so tests run without a network
 }
@@ -19,6 +23,12 @@ export interface CompatOptions {
 // Looked for in the raw body: Gemini puts the day in details[].quotaId, far past the 200 characters kept in the message.
 const DAILY_QUOTA = /per ?day|\bTPD\b|\bRPD\b/i;
 
+/**
+ * One model behind an OpenAI-compatible endpoint. complete() makes exactly one HTTP request and never retries.
+ * Every failure is thrown as an LlmError with a kind: no reply in time (timeout), a network error (server), an HTTP error
+ * (rate_limit, auth, server or client, by status), a reply that is not JSON or has a tool call without a function (bad_json),
+ * and a reply with no text and no tool call (empty). The error text is cut and cleaned of ids and keys (sanitizeError).
+ */
 export class OpenAiCompatProvider implements LlmProvider {
   readonly name: string;
   readonly model: string;
@@ -28,6 +38,7 @@ export class OpenAiCompatProvider implements LlmProvider {
     this.model = o.model;
   }
 
+  /** One chat call. The timeout is the call's `timeoutMs`, else the provider's, else MODEL_TIMEOUT_MS, and it covers reading the body. */
   async complete({ messages, tools, timeoutMs }: { messages: Message[]; tools: ToolSpec[]; timeoutMs?: number }): Promise<ModelTurn> {
     const timeout = timeoutMs ?? this.o.timeoutMs ?? MODEL_TIMEOUT_MS;
     const body = {
@@ -92,6 +103,7 @@ export class OpenAiCompatProvider implements LlmProvider {
   }
 }
 
+/** The fields of a chat-completions reply that are read. */
 interface ChatCompletion {
   choices?: { message?: Message & { tool_calls?: any[] }; finish_reason?: string }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -111,6 +123,7 @@ export function retryAfterMs(header: string | null, body: string): number | unde
   return Number.isFinite(total) ? total : undefined;
 }
 
+/** The failure kind of an HTTP status: 429 is rate_limit, 401 and 403 are auth, 500 and up is server, anything else is client. */
 function failKind(status: number) {
   if (status === 429) return "rate_limit";
   if (status === 401 || status === 403) return "auth";
@@ -126,6 +139,7 @@ function parseArguments(args: string): unknown {
   }
 }
 
+/** The message without its `reasoning` field, for a provider that refuses its own field when it is sent back. */
 function withoutReasoning(m: Message): Message {
   const { reasoning: _dropped, ...rest } = m;
   return rest as Message;

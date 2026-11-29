@@ -1,3 +1,5 @@
+// The Node side of DataStore (src/core/data/store.ts): used by the CLI, the evals and the tests. The Worker's is src/worker/d1Store.ts.
+
 import { DatabaseSync } from "node:sqlite";
 import type { DataStore } from "../core/data/store.js";
 

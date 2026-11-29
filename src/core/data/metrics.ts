@@ -1,3 +1,5 @@
+// Loads the per-airport metrics that the scorer and the tools read, and the delay figures outside temporary events.
+
 import { cachedAll } from "./cache.js";
 import { DELAY_EVENTS, factsFor, SEED_CONTEXT, type ContextRow, type DelayEvent } from "./context.js";
 import type { DataStore, SqlRow } from "./store.js";
@@ -8,6 +10,7 @@ import type { AirportMetrics } from "../scoring/score.js";
 // Columns are named like the fields; pct_<input> columns become `pct`; SQL NULL becomes undefined.
 
 // Units: a field named ...Rate or ...Share is a fraction (0.25), a field named ...Pct is a percent (25).
+/** One airport as the tools see it: the scorer's inputs, plus the name, the place and the figures only the delay and demand tools use. */
 export interface MetricsRow extends AirportMetrics {
   name?: string;
   notes?: string[];
@@ -16,6 +19,7 @@ export interface MetricsRow extends AirportMetrics {
   lon?: number;
   e2019?: number; // boardings in 2019
   depDelayPct?: number; // departures 15+ minutes late over the 12-month window, in percent (21.4)
+  // taxi-out minutes, and commercial operations per runway: both are inputs of the congestion index
   taxiOutMin?: number;
   opsPerRunway?: number;
   dep19?: number; // scheduled passenger departures and seats, 2019 and the data year
@@ -57,6 +61,7 @@ export async function delayOutsideEvents(
   return some ? { events: mine, months: r.months, arrDelayRate: r.rate!, nasPerArr: r.nas! } : { events: mine, months: 0 };
 }
 
+/** The 12-month on-time window of one airport. */
 export interface DelayWindow {
   airport: string;
   window_from: number; // yyyymm
@@ -81,6 +86,11 @@ export function arrDelayRateOf(row: SqlRow): number | undefined {
 
 type OutsideEventInputs = Pick<AirportMetrics, "monthsOutsideEvent" | "arrDelayRateOutsideEvent" | "nasPerArrOutsideEvent">;
 
+/**
+ * Every airport of airport_metrics, ordered by IATA code and ready to score: percentiles in `pct`, the seed-list facts and notes,
+ * and for an airport with a temporary delay event the arrival figures outside it. The table reads are cached (cache.ts).
+ * `context` and `events` default to the lists in context.ts.
+ */
 export async function loadMetrics(
   data: DataStore,
   context: ContextRow[] = SEED_CONTEXT,

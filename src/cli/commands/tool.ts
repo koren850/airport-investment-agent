@@ -1,3 +1,5 @@
+// The "tool" command: runs one agent tool by hand, to check a tool without a model.
+
 import { z } from "zod";
 import type { ToolDef } from "../../core/agent/tools.js";
 import type { DataStore } from "../../core/index.js";

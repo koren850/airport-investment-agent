@@ -1,3 +1,5 @@
+// Data mode's router: the code's own answer when no model answered. Called only by ask().
+
 import { REGIONS, stateCode } from "../data/regions.js";
 import { aliasOf, metroOf } from "../tools/lookupAirport.js";
 
@@ -78,6 +80,7 @@ const isCommon = (words: string[], i = 0) => {
 const NAMED_MAX = 3; // airports whose basic facts are shown
 const NAMED_TRIED = 10; // name lookups at most
 
+/** The fields of a lookup_airport match that resolve() reads. */
 interface Match {
   iata: string;
   name: string;
@@ -109,6 +112,7 @@ function candidates(message: string): { tries: string[]; at: number }[] {
   return [...codes.map(one), ...aliases.map(one), ...names, ...beforeAirport.map(one)].sort((a, b) => a.at - b.at);
 }
 
+/** Is `word` in the text as a whole word, in any case? A null text has no words. */
 const hasWord = (text: string | null, word: string) =>
   new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(text ?? "");
 
@@ -146,6 +150,10 @@ function placeOf(message: string): { region: string } | { state: string } | unde
     }
   return undefined;
 }
+/**
+ * A state by its full name ("texas") or a region by its name ("new england"), in the shape score_airports takes.
+ * Never a 2-letter state code (see answerFromCode for those), and never "territories".
+ */
 const placeNamed = (p: string): { region: string } | { state: string } | undefined =>
   p.length >= 4 && stateCode(p)
     ? { state: stateCode(p)! }

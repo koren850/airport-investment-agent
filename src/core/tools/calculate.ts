@@ -1,3 +1,5 @@
+// The calculate tool.
+
 import { z } from "zod";
 import { defineTool, ToolError } from "../agent/tools.js";
 
@@ -5,6 +7,7 @@ import { defineTool, ToolError } from "../agent/tools.js";
 // So the guard is not bypassed, both inputs must already be known: a number from the user's question or from an earlier tool result
 // of this turn. calculate(99 + 0) cannot make an invented 99 look verified.
 
+/** The operations by name. Except for add and multiply, the order of a and b matters: each line says which is which. */
 const OPS = {
   add: (a: number, b: number) => a + b,
   subtract: (a: number, b: number) => a - b,
@@ -21,6 +24,10 @@ type Op = keyof typeof OPS;
 const tidy = (x: number): number => (Math.abs(x) >= 100 ? Math.round(x) : Number(x.toPrecision(4)));
 const MAX_RESULT = 1e15; // above this a double no longer holds every whole number, so the digits would be noise
 
+/**
+ * calculate: one operation on two numbers. Inside the agent, a number that is not in the question or in an earlier tool result
+ * of this turn is refused (the sign is ignored). A result that is not finite, or too large to be exact, is refused too.
+ */
 export const calculate = defineTool({
   name: "calculate",
   description:
