@@ -327,8 +327,12 @@ export function App({ active }: { active: boolean }) {
   };
   const airportAction = (action: AirportAction, row: RankedRow) => {
     if (action === "ask") write(askAbout(row, lang));
-    else if (action === "add") write(addToQuestion(input, row.iata));
-    else setCompareFrom((was) => (was === row.iata ? undefined : row.iata));
+    else if (action === "add") {
+      const next = addToQuestion(input, row.iata);
+      if (charCount(next) <= MAX_MESSAGE_CHARS)
+        write(next); // never a cut code at the limit
+      else box.current?.focus({ preventScroll: true });
+    } else setCompareFrom((was) => (was === row.iata ? undefined : row.iata));
   };
   // The second airport of a compare: the question is written, the compare is done.
   useEffect(() => {

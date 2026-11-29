@@ -63,7 +63,8 @@ export function topPerClass(rows: RankedRow[], n: number): ClassTop[] {
 
 /** The question a click on an airport puts in the question box. */
 export const askAbout = (r: Pick<RankedRow, "iata" | "name">, lang: "en" | "he" = "en") =>
-  lang === "he" ? `ספרו לי על ${r.iata}${r.name ? ` (${r.name})` : ""}` : `Tell me about ${r.iata}${r.name ? ` (${r.name})` : ""}`;
+  // Hebrew leaves the English name out: a long name would make the question read as English, and the answer would come in English.
+  lang === "he" ? `ספרו לי על ${r.iata}` : `Tell me about ${r.iata}${r.name ? ` (${r.name})` : ""}`;
 
 /** The question a "compare" on the map writes, once the second airport is picked. */
 export const compareQuestion = (a: string, b: string, lang: "en" | "he" = "en") =>
@@ -73,7 +74,7 @@ export const compareQuestion = (a: string, b: string, lang: "en" | "he" = "en") 
 export const addToQuestion = (current: string, code: string): string => {
   const text = current.trimEnd();
   if (!text) return code;
-  if (new RegExp(`(^|[^A-Z])${code}([^A-Z]|$)`).test(text)) return current;
+  if (new RegExp(`(^|[^A-Za-z0-9])${code}([^A-Za-z0-9]|$)`, "i").test(text)) return current;
   return `${text} ${code}`;
 };
 

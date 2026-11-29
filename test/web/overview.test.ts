@@ -202,9 +202,13 @@ describe("the airport card's question helpers", () => {
     expect(addToQuestion("Compare PWM and  ", "BOS")).toBe("Compare PWM and BOS");
     expect(addToQuestion("Is BOS busy?", "BOS")).toBe("Is BOS busy?");
     expect(addToQuestion("Is BOSTON busy?", "BOS")).toBe("Is BOSTON busy? BOS");
+    expect(addToQuestion("is bos busy", "BOS")).toBe("is bos busy");
+    expect(addToQuestion("near 21G4", "1G4")).toBe("near 21G4 1G4");
   });
   it("writes the question in the page's language", () => {
     expect(askAbout({ iata: "BOS" }, "he")).toBe("ספרו לי על BOS");
+    // no English name in Hebrew: it would tip the question to English
+    expect(askAbout({ iata: "ATL", name: "Hartsfield - Jackson Atlanta International" }, "he")).toBe("ספרו לי על ATL");
     expect(compareQuestion("BOS", "PWM")).toBe("Compare BOS and PWM as candidates for terminal expansion");
     expect(compareQuestion("BOS", "PWM", "he")).toContain("BOS ל-PWM");
   });

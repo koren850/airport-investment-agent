@@ -361,6 +361,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .stage-ask { align-self: stretch; }
 .stage-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .stage-acts .btn { justify-content: center; }
+/* A phone's map band is too low for a taller card, and the card would cover the map a compare needs: the card keeps only "Ask about". */
+@media (max-width: 767px) { .stage-acts, .stage-hint { display: none; } }
 .stage-hint { margin: 0; padding: 6px 8px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); font-size: var(--t-xs); line-height: 1.4; }
 
 /* ---------- Landing panel ---------- */

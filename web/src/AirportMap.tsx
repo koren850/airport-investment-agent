@@ -270,11 +270,10 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
               </span>
             )}
           </p>
-          {comparing === picked.iata && (
-            <p className="stage-hint" role="status">
-              {t.comparePick(picked.iata)}
-            </p>
-          )}
+          {/* Always mounted, so a screen reader announces the hint when it is filled. */}
+          <p className={comparing === picked.iata ? "stage-hint" : "sr-only"} role="status">
+            {comparing === picked.iata ? t.comparePick(picked.iata) : ""}
+          </p>
           <button type="button" className="btn btn-primary stage-ask" onClick={() => onAction("ask", picked)}>
             {t.askAbout(picked.iata)}
             <SendIcon />
@@ -290,7 +289,7 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
               aria-pressed={comparing === picked.iata}
               onClick={() => onAction("compare", picked)}
             >
-              {comparing === picked.iata ? t.cancelCompare : t.compareWith}
+              {t.compareWith}
             </button>
           </div>
         </div>
