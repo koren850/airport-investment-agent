@@ -1,5 +1,5 @@
 // The ask page: the map pane on one side, the conversation and the question box on the other. It holds the whole conversation in
-// state, sends each question to /api/ask and gives every answer a view on the map. main.tsx keeps it mounted behind the other pages.
+// state, sends each question to /api/ask and gives every answer that names airports a view on the map. main.tsx keeps it mounted behind the other pages.
 import { memo, type MouseEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { detectLang } from "../../src/core/lang";
 import { BASE, forReader } from "../../src/core/tools/baseNotes";

@@ -91,10 +91,11 @@ export interface AskResult {
  * 1. The model chain. The providers are tried in order. A model resting after a 429 is skipped. Every model starts clean:
  *    the system prompt, the earlier turns, the question, and its own evidence (the numbers and links its answer may quote).
  *    A model is not started with fewer than two model calls left, or with less than `minCallMs` left of the deadline.
- * 2. The tool loop (attempt()). One model is called up to MAX_STEPS times. Its tool calls are checked against the tool's schema
+ * 2. The tool loop (attempt()). One model is called up to MAX_STEPS times, plus the rewrite and the
+ *    one retry after a 5xx or a stall below. Its tool calls are checked against the tool's schema
  *    and run in parallel, and the results go back to it. The last call it can have is sent without tools, so it must be text.
- * 3. The number guard. A text answer is checked: every number in it must come from this attempt's tool results or from the
- *    question. A blocked answer gets one rewrite on the same model, with a note that names the numbers. A second blocked
+ * 3. The number guard. A text answer is checked: every number in it must come from this attempt's tool results, the
+ *    question or the short reference list (years, 100, 85, ...); bare whole numbers up to 12 are not checked. A blocked answer gets one rewrite on the same model, with a note that names the numbers. A second blocked
  *    answer fails the model with "unverified".
  * 4. The fallback. Any model failure (an LlmError) restarts the turn on the next model. A 429 also rests that model for
  *    COOLDOWN_MS. Before that, a 5xx gets one more call on the same model, and so does a stalled first call when no other model is left.

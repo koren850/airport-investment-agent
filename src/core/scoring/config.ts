@@ -87,7 +87,7 @@ export const DELAY_TIE_POINTS = 0.5;
 // Verdict limits (DESIGN 4.5)
 /**
  * strong, watch: score limits of "Strong candidate" and "Watchlist". notTerminalBelow: with a multiplier under this, the constraints
- * decide the verdict. strongMinMultiplier: "Strong candidate" also needs at least this multiplier. minConfidence: under this the
+ * decide the verdict (for the legal rule, at or under it: one x0.75 cap or slot flag decides). strongMinMultiplier: "Strong candidate" also needs at least this multiplier. minConfidence: under this the
  * airport is not ranked (score null).
  */
 export const VERDICT = { strong: 65, watch: 50, notTerminalBelow: 0.75, strongMinMultiplier: 0.85, minConfidence: 0.5 };

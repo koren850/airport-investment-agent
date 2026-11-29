@@ -440,7 +440,7 @@ export const scoreAirports = defineTool({
 const PAIRS_MAX_AIRPORTS = 5; // 10 pairs; a longer list would spend more tokens on pairs than on the airports themselves
 /**
  * get_delay_stats: for each airport the 12-month delay figures, the congestion index and the seed-list notes.
- * Ties and the gaps between every two airports are computed here, so the model never subtracts.
+ * Ties, and for 2 to 5 airports the gaps between every two, are computed here, so the model never subtracts.
  */
 export const getDelayStats = defineTool({
   name: "get_delay_stats",

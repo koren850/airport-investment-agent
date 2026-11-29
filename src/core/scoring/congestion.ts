@@ -202,7 +202,7 @@ export function delayPairs(stats: (DelayStats & { congestion: { index: number | 
 }
 
 /**
- * The congestion index of one airport and what it is made of. Every component is a percentile (0-100) among the large and medium hubs.
+ * The congestion index of one airport and what it is made of. Each component is on a 0-100 scale among the large and medium hubs: runwayLoad and fullness are percentiles, delay is the mean of four.
  * `index` is null for a smaller airport, or when a component is missing.
  */
 export interface CongestionResult {
