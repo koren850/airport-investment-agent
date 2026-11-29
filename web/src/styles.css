@@ -361,6 +361,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   pointer-events: none;
 }
 .tip-below { bottom: auto; top: calc(100% - 2px); }
+.stage-legend .tip { inset-inline-start: auto; left: 0; } /* the legend is pinned to the left of the map in both languages: open the tip rightwards, inside the map */
 .stage-legend-item.has-tip, .stage-legend-note.has-tip { min-height: 24px; } /* a tap target */
 @media (max-width: 1023px) { .stage-legend-item.has-tip { min-height: 44px; } } /* a finger-sized tap target on tablets */
 .has-tip:hover > .tip, .has-tip:focus > .tip, .has-tip:focus-within > .tip { opacity: 1; visibility: visible; transform: none; }
@@ -395,6 +396,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
 .stat { container-type: inline-size; padding: var(--s-3) var(--s-4); display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; min-width: 0; }
 .stat + .stat { border-inline-start: 1px solid var(--border); }
+@container panel (max-width: 380px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat:last-child { grid-column: 1 / -1; border-inline-start: 0; border-top: 1px solid var(--border); } } /* a small phone: the long boardings figure gets its own row */
 .stat dd { font-size: min(var(--t-xl), 14cqi); white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 .stat dt { font-size: var(--t-xs); color: var(--text-2); line-height: 1.3; }
 
