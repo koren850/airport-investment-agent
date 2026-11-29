@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { NAMES } from "./answeredBy";
 
 // #/admin: the audit log of reviewer questions and answers as a dashboard: a summary of the rows loaded, filters, and one card per
 // question. Refreshed every 30 s. The server refuses anyone but the admin. Rows written before migration 0002 have null in the
@@ -110,12 +111,13 @@ const secs = (ms: number | null): string => (ms === null ? "-" : `${(ms / 1000).
 function who(r: AuditRow, attempts: Attempt[]): { kind: Who; label: string; backup: boolean } {
   const by = r.answered_by ?? r.model;
   if (by === "data") return { kind: "data", label: "Data only", backup: false };
-  if (by === "none") return { kind: "none", label: "No answer", backup: false };
+  if (by === "none") return { kind: "none", label: r.answered_by === null ? "No answer (old row)" : "No answer", backup: false };
   const id = bare(by);
   const backup = attempts.findIndex((a) => a.outcome === "ok") > 0;
-  if (id === "gemini-3.8-flash") return { kind: "flash", label: backup ? "Gemini 3.8 Flash · backup" : "Gemini 3.8 Flash", backup };
-  if (id === "gemini-3.5-flash-lite") return { kind: "lite", label: "Gemini 3.5 Flash-Lite · backup", backup: true };
-  return { kind: "other", label: id, backup };
+  const name = NAMES[id] ?? id;
+  if (id === "gemini-3.8-flash") return { kind: "flash", label: backup ? `${name} · backup` : name, backup };
+  if (id === "gemini-3.5-flash-lite") return { kind: "lite", label: `${name} · backup`, backup: true };
+  return { kind: "other", label: name, backup };
 }
 
 /** A short name for a model in the attempts timeline. */
@@ -126,6 +128,11 @@ function shortModel(id: string): string {
   return b;
 }
 
+/** Attempt outcomes where the model itself did not fail: the guard or the step limit stopped its draft. */
+const GUARD_STOPS = new Set(["unverified", "step_limit"]);
+/** Outcomes that are not a model failure: it answered, it was resting, or its draft was stopped. */
+const NOT_A_FAILURE = new Set(["ok", "resting", ...GUARD_STOPS]);
+
 /** A row with everything the cards and the summary read from it, worked out once. */
 interface Item {
   row: AuditRow;
@@ -134,28 +141,34 @@ interface Item {
   flagged: string[];
   misplaced: string[];
   who: { kind: Who; label: string; backup: boolean };
-  /** An attempt that ended in neither "ok" nor "resting". */
+  /** Attempts where the model itself failed (timeout, error, http, rate limit). */
   failed: number;
+  /** Whether the guard or the step limit stopped a draft. */
+  stopped: boolean;
   /** Why the row is on the "only problems" list; empty when it is not. */
   problems: string[];
 }
 
 /** Works out the parsed columns and the problem list of one row. */
 function itemOf(row: AuditRow): Item {
-  const attempts = parsed<Attempt[]>(row.attempts) ?? [];
-  const guard = parsed<Guard>(row.guard);
-  const flagged = guard?.flagged ?? [];
-  const misplaced = guard?.misplaced ?? [];
+  const rawAttempts = parsed<Attempt[]>(row.attempts);
+  const attempts = Array.isArray(rawAttempts) ? rawAttempts.filter((a) => a && typeof a === "object") : [];
+  const rawGuard = parsed<Guard>(row.guard);
+  const guard: Guard | null = rawGuard && typeof rawGuard === "object" ? { ...rawGuard, result: String(rawGuard.result ?? "") } : null;
+  const flagged = Array.isArray(guard?.flagged) ? guard.flagged : [];
+  const misplaced = Array.isArray(guard?.misplaced) ? guard.misplaced : [];
   const w = who(row, attempts);
-  const failed = attempts.filter((a) => a.outcome !== "ok" && a.outcome !== "resting").length;
+  const failed = attempts.filter((a) => !NOT_A_FAILURE.has(a.outcome)).length;
+  const stopped = attempts.some((a) => GUARD_STOPS.has(a.outcome));
   const problems = [
     ...(w.backup ? ["backup model"] : []),
     ...(failed ? ["model failed"] : []),
+    ...(stopped ? ["guard stopped"] : []),
     ...(flagged.length ? ["guard"] : []),
     ...(misplaced.length ? ["watch"] : []),
     ...(row.outcome === "error" || row.outcome === "data_mode" ? [row.outcome] : []),
   ];
-  return { row, attempts, guard, flagged, misplaced, who: w, failed, problems };
+  return { row, attempts, guard, flagged, misplaced, who: w, failed, stopped, problems };
 }
 
 /** One number of the summary strip: what it counts, the number, a small note, and a tone when the number is a warning. */
@@ -163,8 +176,10 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
   return (
     <div className={`au-stat${tone ? ` au-stat-${tone}` : ""}`}>
       <dt>{label}</dt>
-      <dd>{value}</dd>
-      {note && <small>{note}</small>}
+      <dd>
+        {value}
+        {note && <small>{note}</small>}
+      </dd>
     </div>
   );
 }
@@ -176,7 +191,8 @@ function Summary({ items }: { items: Item[] }) {
   const count = (kind: Who) => items.filter((i) => i.who.kind === kind).length;
   const failedAttempts = items.reduce((n, i) => n + i.failed, 0);
   const failedQuestions = items.filter((i) => i.failed).length;
-  const blocks = items.filter((i) => i.flagged.length).length;
+  const blocks = items.filter((i) => i.guard?.result === "blocked").length;
+  const rewritten = items.filter((i) => i.flagged.length && i.guard?.result !== "blocked").length;
   const watch = items.filter((i) => i.misplaced.length).length;
   const med = percentile(lengths, 0.5);
   return (
@@ -196,7 +212,8 @@ function Summary({ items }: { items: Item[] }) {
           note={failedQuestions ? `in ${num(failedQuestions)} questions` : "attempts"}
           tone={failedAttempts ? "bad" : undefined}
         />
-        <Stat label="Guard blocks" value={num(blocks)} note="numbers stopped" tone={blocks ? "bad" : undefined} />
+        <Stat label="Guard blocks" value={num(blocks)} note="no model answer shown" tone={blocks ? "bad" : undefined} />
+        <Stat label="Drafts rewritten" value={num(rewritten)} note="numbers flagged, then passed" tone={rewritten ? "warn" : undefined} />
         <Stat label="Watch flags" value={num(watch)} note="misplaced numbers" tone={watch ? "warn" : undefined} />
         <Stat label="Median answer" value={med === null ? "-" : num(med)} note="characters" />
       </dl>
@@ -210,11 +227,12 @@ function Timeline({ attempts }: { attempts: Attempt[] }) {
   return (
     <ol className="au-attempts" aria-label="Model attempts">
       {attempts.map((a, i) => {
-        const tone = a.outcome === "ok" ? "ok" : a.outcome === "resting" ? "rest" : a.outcome === "timeout" ? "warn" : "bad";
+        const stop = GUARD_STOPS.has(a.outcome);
+        const tone = a.outcome === "ok" ? "ok" : a.outcome === "resting" ? "rest" : a.outcome === "timeout" || stop ? "warn" : "bad";
         return (
           <li key={i} className={`au-attempt au-attempt-${tone}`}>
             <b>{shortModel(a.model)}</b>
-            <span>{a.outcome}</span>
+            <span>{stop ? "guard stopped" : a.outcome}</span>
             {a.ms > 0 && <span>{num(a.ms)} ms</span>}
             {a.tokens > 0 && <span>{num(a.tokens)} tok</span>}
           </li>
@@ -235,7 +253,7 @@ function QuestionCard({ item, now }: { item: Item; now: number }) {
       <header className="au-head">
         <time dateTime={Number.isNaN(when(row.ts).getTime()) ? undefined : when(row.ts).toISOString()} title={row.ts}>
           <b>{humanTime(row.ts)}</b>
-          <span> · {ago(row.ts, now)}</span>
+          {ago(row.ts, now) && <span> · {ago(row.ts, now)}</span>}
         </time>
         <span className="au-email">{row.email}</span>
       </header>
@@ -247,8 +265,8 @@ function QuestionCard({ item, now }: { item: Item; now: number }) {
         <span className="badge">{row.lang}</span>
         <span className="badge">{secs(row.latency_ms)}</span>
         {row.outcome !== "stop" && <span className={`badge ${row.outcome === "error" ? "badge-bad" : "badge-warn"}`}>{row.outcome}</span>}
-        {tools.map((t) => (
-          <span key={t} className="badge au-tool">
+        {tools.map((t, i) => (
+          <span key={i} className="badge au-tool">
             {t}
           </span>
         ))}
@@ -362,7 +380,7 @@ export function Admin() {
             <label className="au-check">
               <input type="checkbox" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.target.checked)} />
               <span>Only problems</span>
-              <small>{num(problemCount)}</small>
+              <small aria-hidden="true">{num(problemCount)}</small>
             </label>
           </div>
           <div className="au-list">
