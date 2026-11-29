@@ -51,11 +51,16 @@ export interface StageProps {
   /** The airport whose card is open, and what its buttons do. */
   picked?: RankedRow;
   onPick: (iata: string | undefined) => void;
-  onAsk: (row: RankedRow) => void;
+  onAction: (action: AirportAction, row: RankedRow) => void;
+  /** The airport a "compare" started from, waiting for a second one. */
+  comparing?: string;
   t: Labels;
 }
 
-export function MapStage({ rows, entries, active, onView, home, go, frame, picked, onPick, onAsk, t }: StageProps) {
+/** What the airport card on the map can do with the question box. */
+export type AirportAction = "ask" | "add" | "compare";
+
+export function MapStage({ rows, entries, active, onView, home, go, frame, picked, onPick, onAction, comparing, t }: StageProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const spots = useMemo(() => spotsOf(rows), [rows]);
@@ -265,10 +270,29 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
               </span>
             )}
           </p>
-          <button type="button" className="btn btn-primary stage-ask" onClick={() => onAsk(picked)}>
+          {comparing === picked.iata && (
+            <p className="stage-hint" role="status">
+              {t.comparePick(picked.iata)}
+            </p>
+          )}
+          <button type="button" className="btn btn-primary stage-ask" onClick={() => onAction("ask", picked)}>
             {t.askAbout(picked.iata)}
             <SendIcon />
           </button>
+          <div className="stage-acts">
+            <button type="button" className="btn btn-sm" onClick={() => onAction("add", picked)}>
+              <PlusIcon />
+              {t.addToQuestion}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-pressed={comparing === picked.iata}
+              onClick={() => onAction("compare", picked)}
+            >
+              {comparing === picked.iata ? t.cancelCompare : t.compareWith}
+            </button>
+          </div>
         </div>
       ) : (
         groups.length > 0 && (

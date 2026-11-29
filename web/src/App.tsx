@@ -20,7 +20,7 @@ import {
   STREAM_HEADERS,
   timeoutSignal,
 } from "./ask";
-import { MapStage } from "./AirportMap";
+import { type AirportAction, MapStage } from "./AirportMap";
 import { answeredBy, DATA_MODE } from "./answeredBy";
 import { CliChip } from "./CliChip";
 import {
@@ -46,7 +46,7 @@ import { createLock } from "./lock";
 import type { Box } from "./mapView";
 import { Markdown } from "./markdown";
 import { Overview } from "./Overview";
-import { askAbout, fillQuestion, nationalData, overviewRows } from "./national";
+import { addToQuestion, askAbout, compareQuestion, nationalData, overviewRows } from "./national";
 import { Ranking } from "./Ranking";
 import { entryOf, historyOf, type MapEntry, NATIONAL_BOX, revealBy, stageRows } from "./stage";
 import type { Answer, RankedRow, Turn } from "./types";
@@ -314,18 +314,30 @@ export function App({ active }: { active: boolean }) {
     else v.speak(reply, lang, key);
   }, []);
 
-  // "Ask about BGR" writes the question; the reader sends it (or edits it first). No model call on a stray click.
-  const lastFill = useRef<string>(undefined);
-  const askAirport = (row: RankedRow) => {
-    const next = clampChars(askAbout(row));
-    const filled = fillQuestion(input, lastFill.current, next); // a question the reader typed is left alone
-    lastFill.current = next;
-    if (filled !== input) {
+  // The airport card on the map writes into the question box; the reader sends it (or edits it first). No model call on a click.
+  // "Ask about" replaces the box, "Add to my question" appends the code, "Compare with" waits for a second airport on the map.
+  const [compareFrom, setCompareFrom] = useState<string>();
+  const write = (text: string) => {
+    const next = clampChars(text);
+    if (next !== input) {
       spoken.current = false;
-      setInput(filled);
+      setInput(next);
     }
     box.current?.focus({ preventScroll: true }); // the box is docked at the bottom of the panel, always in view
   };
+  const airportAction = (action: AirportAction, row: RankedRow) => {
+    if (action === "ask") write(askAbout(row, lang));
+    else if (action === "add") write(addToQuestion(input, row.iata));
+    else setCompareFrom((was) => (was === row.iata ? undefined : row.iata));
+  };
+  // The second airport of a compare: the question is written, the compare is done.
+  useEffect(() => {
+    if (!compareFrom) return;
+    if (!picked) return setCompareFrom(undefined); // the card was closed: the compare is off
+    if (picked.iata === compareFrom) return;
+    setCompareFrom(undefined);
+    write(compareQuestion(compareFrom, picked.iata, lang));
+  }, [picked?.iata]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const count = charCount(input);
   const empty = items.length === 0 && pending === undefined && failed === undefined;
@@ -369,7 +381,8 @@ export function App({ active }: { active: boolean }) {
             frame={target.frame}
             picked={picked}
             onPick={pick}
-            onAsk={askAirport}
+            onAction={airportAction}
+            comparing={compareFrom}
             t={t}
           />
         </div>

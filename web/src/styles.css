@@ -359,6 +359,9 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .stage-card-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s-3); font-size: var(--t-xs); color: var(--text-2); }
 .stage-card-facts b { color: var(--text); font-variant-numeric: tabular-nums; }
 .stage-ask { align-self: stretch; }
+.stage-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.stage-acts .btn { justify-content: center; }
+.stage-hint { margin: 0; padding: 6px 8px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent); font-size: var(--t-xs); line-height: 1.4; }
 
 /* ---------- Landing panel ---------- */
 .landing { display: flex; flex-direction: column; gap: var(--s-6); animation: rise var(--med) var(--ease) both; }

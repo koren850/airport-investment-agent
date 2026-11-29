@@ -4,7 +4,9 @@ import { nodeStore } from "../../src/cli/nodeStore.js";
 import { airportTools } from "../../src/core/tools/airportTools.js";
 import { WEIGHTS } from "../../src/core/scoring/config.js";
 import {
+  addToQuestion,
   askAbout,
+  compareQuestion,
   fillQuestion,
   forgetNational,
   loadOverview,
@@ -191,5 +193,19 @@ describe("loading the overview", () => {
     await expect(loadOverview(answer("{}", "application/json", 500))).rejects.toThrow(/could not be loaded/);
     await expect(loadOverview(answer('{"airports":[{}]}', "application/json"))).rejects.toThrow(/could not be loaded/);
     await expect(loadOverview(answer("not json", "application/json"))).rejects.toThrow(/could not be loaded/);
+  });
+});
+
+describe("the airport card's question helpers", () => {
+  it("adds the code at the end of a typed question, once", () => {
+    expect(addToQuestion("", "BOS")).toBe("BOS");
+    expect(addToQuestion("Compare PWM and  ", "BOS")).toBe("Compare PWM and BOS");
+    expect(addToQuestion("Is BOS busy?", "BOS")).toBe("Is BOS busy?");
+    expect(addToQuestion("Is BOSTON busy?", "BOS")).toBe("Is BOSTON busy? BOS");
+  });
+  it("writes the question in the page's language", () => {
+    expect(askAbout({ iata: "BOS" }, "he")).toBe("ספרו לי על BOS");
+    expect(compareQuestion("BOS", "PWM")).toBe("Compare BOS and PWM as candidates for terminal expansion");
+    expect(compareQuestion("BOS", "PWM", "he")).toContain("BOS ל-PWM");
   });
 });

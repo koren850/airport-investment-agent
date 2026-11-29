@@ -296,6 +296,19 @@ for (const [width, height, scheme, mode] of [
     await page.locator(".stage-ask").click();
     await expect(page.locator("#question")).toHaveValue(new RegExp(`^Tell me about ${code}`));
     await expect(page.locator(".answer")).toHaveCount(0);
+    // With a question typed, the card adds the code to it.
+    await page.locator("#question").fill("How busy is");
+    await page.locator(".stage-acts button").first().click();
+    await expect(page.locator("#question")).toHaveValue(`How busy is ${code}`);
+    // Compare: the card asks for a second airport, and picking one writes the question.
+    await page.locator(".stage-acts button").nth(1).click();
+    await expect(page.locator(".stage-hint")).toBeVisible();
+    const second = page.locator(".top-row").nth(1);
+    const code2 = (await second.getAttribute("data-iata"))!;
+    await second.click();
+    await expect(page.locator("#question")).toHaveValue(`Compare ${code} and ${code2} as candidates for terminal expansion`);
+    await expect(page.locator(".stage-hint")).toHaveCount(0);
+    await expect(page.locator(".answer")).toHaveCount(0);
     await page.locator("#question").fill("");
 
     // Two answers: the map pane has not moved, and it takes its share of the window.

@@ -62,7 +62,20 @@ export function topPerClass(rows: RankedRow[], n: number): ClassTop[] {
 }
 
 /** The question a click on an airport puts in the question box. */
-export const askAbout = (r: Pick<RankedRow, "iata" | "name">) => `Tell me about ${r.iata}${r.name ? ` (${r.name})` : ""}`;
+export const askAbout = (r: Pick<RankedRow, "iata" | "name">, lang: "en" | "he" = "en") =>
+  lang === "he" ? `ספרו לי על ${r.iata}${r.name ? ` (${r.name})` : ""}` : `Tell me about ${r.iata}${r.name ? ` (${r.name})` : ""}`;
+
+/** The question a "compare" on the map writes, once the second airport is picked. */
+export const compareQuestion = (a: string, b: string, lang: "en" | "he" = "en") =>
+  lang === "he" ? `השוו בין ${a} ל-${b} כמועמדים להרחבת טרמינל` : `Compare ${a} and ${b} as candidates for terminal expansion`;
+
+/** "Add to my question": the airport's code goes at the end of what the reader typed, once. */
+export const addToQuestion = (current: string, code: string): string => {
+  const text = current.trimEnd();
+  if (!text) return code;
+  if (new RegExp(`(^|[^A-Z])${code}([^A-Z]|$)`).test(text)) return current;
+  return `${text} ${code}`;
+};
 
 /**
  * What the question box holds after a click on an airport. The click writes its question only into an empty box, or over the
