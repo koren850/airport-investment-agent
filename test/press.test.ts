@@ -62,3 +62,22 @@ describe("mic button: click or hold", () => {
     expect(log).toEqual(["start", "stop"]);
   });
 });
+
+describe("mic button: more presses", () => {
+  it("a press during a hold stops it, and its release does nothing more", () => {
+    const { press, log, wait } = setup();
+    press.down();
+    wait(500);
+    press.down(); // a second pointer, or a key, while the first is held
+    press.up();
+    expect(log).toEqual(["start", "stop"]);
+  });
+  it("cancel ends a latched session", () => {
+    const { press, log, wait } = setup();
+    press.down();
+    wait(50);
+    press.up();
+    press.cancel();
+    expect(log).toEqual(["start", "stop"]);
+  });
+});
