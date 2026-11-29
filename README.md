@@ -128,7 +128,7 @@ streams them as status lines before the answer ([docs/operations.md](docs/operat
 - **The number guard checks the value only,** not the unit or the sign. A number written next to one airport must be that
   airport's, but in a sentence that names two airports or compares them, a number that exists in the tool output passes. After a ranking call it gives little protection on scores alone, so the table on the page is drawn from
   tool data, never from model text.
-- **Evaluation is small:** 8 comparison cases, three runs each on a and c, and the LLM judge agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed).
+- **Evaluation is small, by budget:** the assignment came with no API key or budget, so the evals run on my own free tiers: 8 comparison cases with three runs each on a and c, 29 core and 18 red-team cases on the chosen model. The LLM judge agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed). The safety is in code, not in the eval. How to run it at production scale is in [docs/evals.md](docs/evals.md#scale-and-budget).
 
 The full lists: [DESIGN.md section 8](DESIGN.md#8-known-limits-and-next-steps) and
 [docs/number-guard.md](docs/number-guard.md).

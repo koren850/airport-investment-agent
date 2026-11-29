@@ -57,7 +57,14 @@ export function Evals() {
       <p className="page-lede">
         Every model answers the same fixed set of questions; code checks the tool calls, the facts, the number guard and the refusals, and a
         judge model scores each answer out of 10. Method: <a href={`${REPO}/blob/main/prompts/README.md`}>prompts/README.md</a> and{" "}
-        <a href={`${REPO}/blob/main/docs/PLAN.md`}>docs/PLAN.md</a>.
+        <a href={`${REPO}/blob/main/docs/evals.md`}>docs/evals.md</a>.
+      </p>
+      <p role="note" className="callout">
+        <strong>Sized by budget.</strong> The assignment came with no API key or budget, so these runs use free tiers: 8 questions with 3
+        runs per model, then 29 core and 18 red-team questions on the chosen model. That is enough to choose a model by a rule written
+        before the run, not a statistically strong measurement. The safety does not rest on it: the ranking is code, every number is checked
+        by the number guard, and the tables are drawn from tool data. How it would run at production scale:{" "}
+        <a href={`${REPO}/blob/main/docs/evals.md#scale-and-budget`}>docs/evals.md</a>.
       </p>
       {data.sample && (
         <p role="note" className="callout callout-warn">

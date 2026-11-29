@@ -420,8 +420,10 @@ switch is the backstop.
   outside the 2026 runway closure, by 0.36 points on six winter months. Carrier mix uses the operating airline, so
   regional partners hide some concentration.
 - **The number guard checks values, not units or meaning.** The audit log is best-effort.
-- **Evaluation:** n = 3 per case for a and c on 8 cases (n = 1 for the core and red-team sets); the judge is an LLM
-  that agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed). Model b failed the guard gate and did not finish the comparison (free daily quota).
+- **Evaluation (sized by budget):** the assignment came with no API key or budget, so the evals run on my own free
+  tiers. n = 3 per case for a and c on 8 cases (n = 1 for the core and red-team sets); the judge is an LLM
+  that agreed with 9 of 12 hand labels (2 of the 3 misses are Hebrew answers it failed). Model b failed the guard gate and did not finish the comparison (free daily quota). A production-scale plan (a held-out
+  set of 100-200 cases, n = 5, a judge calibrated on 50+ labels) is in [docs/evals.md](docs/evals.md#scale-and-budget).
 - **Known failure: a Hebrew follow-up on model a (core case cmp-H5, failed 2 of 2 runs).** Asked "and what about
   Boston?" after a Hebrew ranking, a first drafts an answer from memory with invented numbers. The number guard blocks
   the draft, a then calls the tools, and the reply the user gets is correct, but the two turns take 28-29 s. The prompt

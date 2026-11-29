@@ -130,6 +130,41 @@ Pass rate and judge scores per case (runs 1, 2, 3; the mean in brackets):
   run 3 (the 2,000-mile share is missing). a passed 24 of 24. No answer of either model was blocked by the number guard.
 - The numbers above are copied from `evals/results/final/compare.md`, which is written from the result files.
 
+## Scale and budget
+
+- **The size of this eval is a budget decision.** The assignment came with no model API key and no budget, so every
+  model call here runs on the free tiers of my own accounts (Gemini, Groq). I chose not to pay for a large eval run on
+  a home assignment. That set the size: 8 comparison cases with 3 runs per candidate, then 29 core cases and 18 red-team
+  cases on the chosen model. Groq's free daily quota ended model b's run on its fifth case.
+- The live site uses the same free Gemini quota, so a larger run would also take capacity from the people testing it.
+- **What this size can and cannot show.** It is enough to choose between models by a rule written before the run, and
+  to catch a regression in a case that used to pass. It is not a statistically strong measurement: a gap of one case
+  is noise.
+- **The safety does not rest on the eval.** The ranking is code, every number in an answer is checked by the number
+  guard, the table on the page is drawn from tool data, and 797 offline tests run on every change. The live eval only
+  decides which model explains the result.
+
+### At production scale
+
+With a key and a budget from the team, the same runner scales without code changes. A production eval would be:
+
+- **A held-out set of 100-200 cases**, written by someone other than the prompt's author, about half in Hebrew, with
+  real follow-up chains taken from the audit log.
+- **n = 5 runs per case** for each candidate model, so a difference between models can be told from noise.
+- **A judge calibrated on 50+ answers** labelled by two people, with the agreement reported per language.
+- **A regression run on every prompt or model change**, gated in CI, with a cost and a latency budget per answer.
+- **Sampling live traffic**: a weekly sample of real questions from the audit log, graded the same way.
+
+The cost grows with cases × runs × calls per answer. An answer here takes 3-6 model calls plus one judge call, so 150
+cases × 5 runs is about 3,000-5,000 calls per candidate model. The price per call should be read from the provider's
+current pricing page at the time.
+
+```bash
+npm run eval -- --model a --tag core --out evals/results/prod/r1   # one run of a case set; repeat with r2..r5
+npm run eval -- --model c --tag core --out evals/results/prod/r1   # the same for each candidate
+npm run compare -- --model a --out evals/results/prod/repeats/r2   # one more run of the comparison cases
+```
+
 ## Caveats
 
 - **n = 3 runs per case** for a and c, 8 cases, all on one day. That shows the judge gap is not one lucky run; it is
