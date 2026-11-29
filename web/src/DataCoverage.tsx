@@ -13,13 +13,13 @@ export const TOPICS: Topic[] = [
   {
     topic: "Expansion score",
     metrics:
-      "0–100 from growth, terminal pressure, scale, carrier mix and hub size; cut by verified caps, slots, curfews, airfield delays, short runways",
-    source: "Computed from the rows below",
+      "0–100 from growth, terminal pressure, scale, carrier mix and hub size; cut by verified caps, slots, curfews and new capacity, and by airfield delays, short runways and seasonal traffic",
+    source: "Computed from the rows below and a hand-checked list of caps, slots and curfews",
     through: "—",
   },
   {
     topic: "Passengers",
-    metrics: "Boardings 2024–2025, growth since 2019 and 2023, FAA forecast to 2035",
+    metrics: "Boardings 2024–2025, growth since 2019, FAA forecast to 2035",
     source: "FAA enplanements, Terminal Area Forecast",
     through: "2025",
   },
@@ -33,7 +33,7 @@ export const TOPICS: Topic[] = [
     topic: "Load",
     metrics: "Load factor, months of 85%+ full planes, flights and seats against 2019",
     source: "BTS T-100",
-    through: "Aug 2026",
+    through: "2025 · months to Aug 2026",
   },
   {
     topic: "Long haul",
@@ -43,7 +43,7 @@ export const TOPICS: Topic[] = [
   },
   {
     topic: "Airlines",
-    metrics: "Seat share of the largest airline (a score input and a flag)",
+    metrics: "Whether one airline holds most of the seats (a score input and a flag; the share is in the score breakdown)",
     source: "BTS T-100",
     through: "2025",
   },
@@ -51,7 +51,7 @@ export const TOPICS: Topic[] = [
     topic: "Unmet demand",
     metrics: "Recovery since 2019 against same-class peers, load and delays: a range, never one number",
     source: "FAA and BTS, above",
-    through: "2025",
+    through: "Sep 2026",
   },
   {
     topic: "Airport facts",
@@ -63,7 +63,7 @@ export const TOPICS: Topic[] = [
 
 export function DataCoverage() {
   return (
-    <section className="coverage" aria-labelledby="coverage-title">
+    <section className="coverage">
       <h3 id="coverage-title" className="block-title">
         What you can ask about
       </h3>
@@ -82,7 +82,10 @@ export function DataCoverage() {
                 <th scope="row">{t.topic}</th>
                 <td>
                   {t.metrics}
-                  <span className="coverage-src">{t.source}</span>
+                  <span className="coverage-src">
+                    <span className="sr-only">Source: </span>
+                    {t.source}
+                  </span>
                 </td>
                 <td className="coverage-date">{t.through}</td>
               </tr>
