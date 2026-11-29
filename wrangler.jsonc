@@ -19,8 +19,8 @@
 		// Cloudflare Access (Zero Trust): team domain like "myteam.cloudflareaccess.com" and the Application Audience (AUD) tag.
 		// Both must be set: with either empty every /api/* call is 403. Local dev uses ACCESS_DISABLED="true" in .dev.vars instead.
 		"ACCESS_TEAM_DOMAIN": "restless-feather-8ff5.cloudflareaccess.com",
-		"ACCESS_AUD": "01115b4ee01fc2f22ee2e0ca3c6951b3bcb0654fdac04c30360b179c2b4fbe17",
-		"ADMIN_EMAIL": "owner@example.com"
+		"ACCESS_AUD": "01115b4ee01fc2f22ee2e0ca3c6951b3bcb0654fdac04c30360b179c2b4fbe17"
+		// ADMIN_EMAIL (who may open the audit log) is a Worker secret, not a var: wrangler secret put ADMIN_EMAIL
 	},
 	"observability": {
 		"enabled": true,
