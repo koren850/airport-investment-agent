@@ -116,6 +116,11 @@ export function App({ active }: { active: boolean }) {
     spoken.current = true;
     setInput(clampChars(t));
   });
+  const keyed = useRef(false); // Space/Enter is down on the mic button: the click it makes is not a second press
+  const micAbort = mic.abort;
+  useEffect(() => {
+    if (!active) micAbort(); // another view is on screen: stop listening, nothing may land in a hidden box
+  }, [active, micAbort]);
   const box = useRef<HTMLTextAreaElement>(null);
   const latest = useRef<HTMLElement>(null); // the newest exchange, or the one in progress
   const errorCard = useRef<HTMLDivElement>(null);
@@ -287,7 +292,7 @@ export function App({ active }: { active: boolean }) {
   useEffect(() => {
     const ended = wasBusy.current && !busy;
     wasBusy.current = busy;
-    if (!ended || !active || mic.listening || window.matchMedia?.("(pointer: coarse)").matches) return; // never pull focus off a held microphone button
+    if (!ended || !active || mic.listening || window.matchMedia?.("(pointer: coarse)").matches) return; // never pull focus off a listening microphone button
     const at = document.activeElement;
     if (!at || at === document.body || at.closest(".composer")) box.current?.focus({ preventScroll: true });
   }, [busy, active, mic.listening]);
@@ -502,6 +507,7 @@ export function App({ active }: { active: boolean }) {
                 value={input}
                 placeholder={t.placeholder}
                 onChange={(e) => {
+                  mic.abort(); // typing takes over: a microphone still on must not overwrite what is typed
                   spoken.current = false;
                   setInput(clampChars(e.target.value));
                 }}
@@ -539,33 +545,46 @@ export function App({ active }: { active: boolean }) {
                       {hebrew ? "עב" : "EN"}
                     </button>
                     {/* Click to start and click again to stop, or hold to talk and release (voice/press.ts), with the pointer or
-                        with Space/Enter. The pointer is captured, so a hold survives the button changing width under it. */}
+                        with Space/Enter. The pointer is captured, so a hold survives the button changing width under it. A click with
+                        no pointer or key behind it (a screen reader, detail 0) toggles too; the click a key press makes is skipped. */}
                     <button
                       type="button"
                       className={`btn mic-btn${mic.listening ? " is-listening" : ""}`}
-                      aria-label={mic.listening ? t.stopListening : t.holdToSpeak}
-                      aria-pressed={mic.listening}
-                      title={mic.listening ? t.stopListening : t.holdToSpeak}
+                      aria-label={mic.listening ? t.stopListening : t.speak}
+                      title={mic.listening ? t.stopListening : t.speak}
                       onPointerDown={(e) => {
                         if (e.button !== 0) return;
-                        e.currentTarget.setPointerCapture?.(e.pointerId);
                         mic.press.down();
+                        try {
+                          e.currentTarget.setPointerCapture(e.pointerId);
+                        } catch {
+                          /* a synthetic pointer: no capture, the press still counts */
+                        }
                       }}
                       onPointerUp={mic.press.up}
                       onPointerCancel={mic.press.cancel}
-                      onBlur={mic.press.cancel}
+                      onBlur={() => {
+                        if (document.hasFocus()) mic.press.cancel(); // focus moved on in the page; a permission prompt or another window is no reason to stop
+                      }}
                       onKeyDown={(e) => {
-                        if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-                          e.preventDefault(); // no click event from the key: the press is handled here
-                          mic.press.down();
-                        }
+                        if (e.key !== " " && e.key !== "Enter") return;
+                        keyed.current = true;
+                        e.preventDefault();
+                        if (!e.repeat) mic.press.down();
                       }}
                       onKeyUp={(e) => {
-                        if (e.key === " " || e.key === "Enter") mic.press.up();
+                        if (e.key !== " " && e.key !== "Enter") return;
+                        mic.press.up();
+                        setTimeout(() => (keyed.current = false)); // after the click this key may still fire
+                      }}
+                      onClick={(e) => {
+                        if (e.detail !== 0 || keyed.current) return;
+                        mic.press.down();
+                        mic.press.up();
                       }}
                     >
                       <MicIcon />
-                      <span className="wide-only">{mic.listening ? t.listening : t.holdToSpeak}</span>
+                      <span className="wide-only">{mic.listening ? t.listening : t.speak}</span>
                     </button>
                   </>
                 )}

@@ -169,6 +169,19 @@ describe("recognizer", () => {
     rec.start("en-US");
     expect(Fake.made).toHaveLength(2);
   });
+  it("a start while the last recognition is still ending drops it and listens again", () => {
+    const { rec, log } = setup();
+    rec.start("en-US");
+    expect(rec.active()).toBe(true);
+    rec.stop(); // its end is still on the way
+    expect(rec.active()).toBe(false);
+    rec.start("en-US");
+    expect(Fake.made).toHaveLength(2);
+    expect(Fake.made[0]!.aborted).toBe(1);
+    Fake.made[0]!.onend?.(); // the old end arrives late: it must not turn listening off
+    expect(log.listening.at(-1)).toBe(true);
+    expect(rec.active()).toBe(true);
+  });
   it("names a blocked microphone; abort with nothing running is harmless; no API means no start", () => {
     const { rec, log } = setup();
     rec.abort();

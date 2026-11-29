@@ -577,6 +577,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .voice-btn[aria-pressed="true"], .voice-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .ask-btn .icon { transition: transform var(--med) var(--ease); }
 .ask-btn:hover:not(:disabled) .icon { transform: translateY(-2px); }
+.mic-btn { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; } /* a tap or a hold is not a pan */
 .mic-btn.is-listening { background: var(--bad-bg); color: var(--bad-fg); border-color: var(--bad-fg); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 5px var(--bad-bg); } }
 .composer-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--t-xs); color: var(--text-2); min-height: 20px; padding: 0 var(--s-1); }

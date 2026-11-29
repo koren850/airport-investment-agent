@@ -34,13 +34,19 @@ export interface RecognizerEvents {
 /** A recognizer over `Api` (click or hold is decided in press.ts). Without the API (a browser with no speech recognition) start() does nothing. */
 export function createRecognizer(Api: RecognitionCtor | undefined, on: RecognizerEvents) {
   let current: Recognition | null = null; // set in the same tick as start(), so a second start() in that tick does nothing
+  let stopping = false; // stop() was called on `current`; its last result and its end are still on the way
 
-  return {
-    /** Whether a recognition is running now. */
-    active: () => current !== null,
+  const api = {
+    /** Whether a recognition is listening now: one that was told to stop no longer counts, so the next press starts again. */
+    active: () => current !== null && !stopping,
     /** Start listening in `lang`. Does nothing while a recognition is already running. The last error is cleared first. */
     start(lang: string) {
-      if (!Api || current) return;
+      if (!Api) return;
+      if (current) {
+        if (!stopping) return;
+        api.abort(); // a new press while the last one is still ending: drop the old one and listen again
+      }
+      stopping = false;
       on.error("");
       const r = new Api();
       current = r;
@@ -61,6 +67,7 @@ export function createRecognizer(Api: RecognitionCtor | undefined, on: Recognize
       r.onend = () => {
         if (current === r) {
           current = null;
+          stopping = false;
           on.listening(false);
         }
       };
@@ -69,19 +76,23 @@ export function createRecognizer(Api: RecognitionCtor | undefined, on: Recognize
         r.start();
       } catch {
         current = null;
+        stopping = false;
         on.listening(false);
         on.error("Speech input could not start. Try again.");
       }
     },
     /** Stop listening; the words heard so far still arrive as a last result. */
     stop() {
-      current?.stop();
+      if (!current) return;
+      stopping = true;
+      current.stop();
     },
     /** Stop and throw away anything still on its way: after the question is sent, a late result must not refill the box. */
     abort() {
       const r = current;
       if (!r) return;
       current = null;
+      stopping = false;
       r.onresult = null;
       try {
         r.abort();
@@ -91,4 +102,5 @@ export function createRecognizer(Api: RecognitionCtor | undefined, on: Recognize
       on.listening(false);
     },
   };
+  return api;
 }

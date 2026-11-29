@@ -45,16 +45,7 @@ describe("the page chrome words", () => {
   it("exist in both languages", () => {
     for (const lang of ["en", "he"] as const) {
       const t = labelsFor(lang);
-      for (const k of [
-        "conversation",
-        "yourQuestion",
-        "placeholder",
-        "examplesLabel",
-        "holdToSpeak",
-        "askBtn",
-        "footNote",
-        "footLink",
-      ] as const)
+      for (const k of ["conversation", "yourQuestion", "placeholder", "examplesLabel", "speak", "askBtn", "footNote", "footLink"] as const)
         expect(t[k].length).toBeGreaterThan(0);
     }
     expect(labelsFor("he").placeholder).not.toBe(labelsFor("en").placeholder);
