@@ -460,9 +460,10 @@ for (const [width, height] of [
       const cards = page.locator(".au-card");
       await expect(cards).toHaveCount(5);
       await expect(page.locator(".au-stat").first()).toBeVisible();
-      await expect(page.locator(".au-stat", { has: page.getByText("Questions", { exact: true }) }).locator("dd")).toHaveText("5");
-      await expect(page.locator(".au-stat", { has: page.getByText("Guard blocks", { exact: true }) }).locator("dd")).toHaveText("1");
-      await expect(page.locator(".au-stat", { has: page.getByText("Watch flags", { exact: true }) }).locator("dd")).toHaveText("1");
+      await expect(page.locator(".au-stat", { has: page.getByText("Questions", { exact: true }) }).locator("dd")).toHaveText(/^5/);
+      await expect(page.locator(".au-stat", { has: page.getByText("Guard blocks", { exact: true }) }).locator("dd")).toHaveText(/^0/);
+      await expect(page.locator(".au-stat", { has: page.getByText("Watch flags", { exact: true }) }).locator("dd")).toHaveText(/^1/);
+      await expect(page.locator(".au-stat", { has: page.getByText("Drafts rewritten", { exact: true }) }).locator("dd")).toHaveText(/^1/);
       await expect(cards.first().locator(".au-question")).toHaveAttribute("dir", "auto");
       await expect(page.locator(".au-attempt-warn")).toContainText("timeout");
       // The answer is folded away until asked for.

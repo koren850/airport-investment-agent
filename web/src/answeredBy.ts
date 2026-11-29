@@ -7,7 +7,7 @@ interface Attempt {
 }
 
 /** Display names by model id. An id that is not listed is shown as it is. */
-const NAMES: Record<string, string> = {
+export const NAMES: Record<string, string> = {
   "gemini-3.8-flash": "Gemini 3.8 Flash",
   "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite",
   "qwen/qwen3.8-27b": "Qwen 3.8 27B",
