@@ -102,6 +102,8 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
     issues.push(...m.issues);
     if (mode === "svg" && tiles.length) issues.push(`?map=svg fetched ${tiles.length} tile request(s)`);
     issues.push(...(await composer(page, { keyboard: phone || touch, touch })));
+    // "What you can ask about": one row per topic in the data (DataCoverage.tsx).
+    await expect(page.locator(".coverage-table tbody tr")).toHaveCount(8);
     if (screen === "landing-live" && scheme === "light") await page.screenshot({ path: join(SHOTS, `landing-${project}-${width}.png`) });
   }
 
