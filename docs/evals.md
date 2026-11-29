@@ -66,8 +66,7 @@ This table is the record of the pre-registered run and is not rewritten by the r
   but it gave cal-6, a correct Hebrew answer, the same scores, so this run does not show it can tell the two apart.
 - **Pick: a.** a and c pass every gate and tie on facts (3/3), so the judge score decides: 7.6 against 6.5. c is about
   three times faster (p50 2.8 s against 7.9 s) and stays second in the chain.
-- **b failed the guard gate and did not finish.** b's own text was blocked by the number guard once (cmp-A3); on cmp-F2 the guard blocked b's draft
-  (eleven unverified figures) and the rewrite then met the quota 429, so the user would have seen the data-mode reply. The gate needs every case clean, so it is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
+- **b failed the guard gate and did not finish.** b's own text was blocked by the number guard twice: on cmp-A3, and on cmp-F2, where the guard blocked b's draft (eleven unverified figures); on the rewrite b called the tools again and its next call met the quota 429, so the user would have seen the data-mode reply. The gate needs every case clean, so it is already failed (`gateFailures: ["guard"]`); the table says n/a only because the run is incomplete.
   Groq's free daily quota (200,000 tokens) ran out on the fifth case: this run used about 46,000 tokens, and when it
   stopped Groq reported 192,563 used, the rest from earlier runs that day. cmp-X1, cmp-X2 and cmp-H2 were not run, so b
   has no refusal, false-premise or Hebrew result. Of the five cases it ran, 1 passed (cmp-A2).
@@ -146,7 +145,7 @@ Pass rate and judge scores per case (runs 1, 2, 3; the mean in brackets):
   In run 1 it is "fail" on 6 of a's 8 answers and on all 8 of c's, mostly with one criterion at 0. The judge sees the
   question, the answer and a golden reference, but not the tool results, and 5 of the 8 cases give it no reference;
   so "grounded" is checked by code (the number guard and the golden facts), not by the judge. The 9/12 calibration
-  measures agreement on that pass/fail; the two gating yes/no verdicts were also read by hand.
+  measures agreement on that pass/fail.
 - The candidates are judged by different judges (cross-family: gpt-oss judges a and c, Gemini judges b), so their judge scores come from different graders
   and are not strictly comparable.
 - Model b ran 5 of the 8 cases: the comparison of b with a and c is incomplete, and nothing here says how b handles a

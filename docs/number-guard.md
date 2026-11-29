@@ -50,7 +50,7 @@ sees the tool data as plain lines. It fails closed.
   is why the ranking table on the page is drawn from tool data, never from model text.
 - Units such as trillion, pp or bps are not read. A range "40-45%" is two numbers. A zero-width space splits a number in
   two. CJK numerals are not read.
-- A code of 1-3 capitals glued to 1-4 digits ("BOS-99") is read as a code, so "Scores: BOS-99" is not checked.
+- 1-3 capitals directly before 1-4 digits, with or without a hyphen ("BOS99", "BOS-99"), are read as a code, so "Scores: BOS-99" is not checked.
   A fix is to treat a known IATA code as a word, not a code prefix.
 - Numbers written as words ("ninety-nine", "half", "doubled") are not read.
 - Digits that are not 0-9 after NFKC (Arabic-Indic, Devanagari) are not read: the answer is flagged with them as

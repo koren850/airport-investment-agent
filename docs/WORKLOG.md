@@ -1,6 +1,6 @@
 # Work log
 
-Times are Israel time (UTC+2). Commit times are in `git log`.
+Times are Israel time (UTC+2). Commit times are in `git log`. Numbers in brackets are issue or PR numbers.
 
 ## Thu 26 Nov
 - Assignment received. Research on public aviation data sources (BTS T-100, BTS On-Time, FAA enplanements and TAF, OurAirports). Built the data snapshot and a starter (agent loop, mock model, lookup tool).
@@ -11,7 +11,7 @@ Times are Israel time (UTC+2). Commit times are in `git log`.
 ## Sat 28 Nov
 - 10:39 Repo created from the starter (M2 start).
 - 10:44-10:53 M2-M5: runtime-neutral core, OpenAI-compatible adapter, CLI, serving DB with golden rows, Worker + D1 deployed with `/api/health`.
-- 11:00 Project moved to issues + PRs + CI.
+- 11:00 Project moved to issues + PRs (CI never ran: an account billing limit; see README).
 - 11:00-11:20 M6-M10 merged: deterministic scoring, data tools, prompt, number guard, fallback (#14); chat UI, gate, voice input (#15); eval runner, compare, LLM judge (#16); spoken replies (#21); evals dashboard (#24).
 - 11:45 Review fixes for the number guard, fallback paths and tool contracts (#25). Every merge from here on is reviewed by an independent AI reviewer with no prior context; findings fixed before merge.
 - 11:55-12:10 Private access with Cloudflare Access + JWT check in the Worker, audit log (#28); eval fixes (#27); score breakdown and weight sliders (#23); US map (#30); DESIGN.md and README (#29).
