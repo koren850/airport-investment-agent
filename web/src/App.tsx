@@ -54,6 +54,7 @@ import { entryOf, historyOf, type MapEntry, NATIONAL_BOX, revealBy, stageRows } 
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
 import { useSpeechInput } from "./voice/useSpeechInput";
+import { DataCoverage } from "./DataCoverage";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
 // The four questions of the assignment, a Hebrew one and a what-if. One click each.
@@ -722,6 +723,7 @@ function Welcome({
           and unmet demand. Every answer lands on the map, with its table, assumptions and sources.
         </p>
       </div>
+      <DataCoverage />
       <Overview rows={rows} error={error} onPick={onPick} />
       <div className="examples-block">
         <h3 className="block-title">Start from a question</h3>
