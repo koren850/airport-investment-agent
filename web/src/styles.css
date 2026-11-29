@@ -771,7 +771,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
   .composer-actions .btn { min-width: 44px; min-height: 44px; }
   .brand { min-height: 44px; }
   .weight input[type="range"] { height: 44px; margin: 0; }
-  .stage-legend { max-width: calc(100% - 2 * var(--s-3) - 330px); }
+  .stage-legend { max-width: calc(100% - 2 * var(--s-3) - 360px); } /* the map area buttons are 342 px wide here, with their names spelled out */
 }
 /* A phone: the map band is lower, and everything a finger taps is at least 44 px high and wide. */
 @media (max-width: 767px) {
