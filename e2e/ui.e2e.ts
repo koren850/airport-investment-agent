@@ -444,3 +444,44 @@ for (const scheme of ["light", "dark"] as const)
     );
     expect(all, all.join("\n")).toEqual([]);
   });
+
+// The admin page (#/admin): the summary strip, the problem filter, a card per question, in both themes at a phone and a desktop width.
+for (const [width, height] of [
+  [320, 568],
+  [1920, 1080],
+] as const)
+  for (const scheme of SCHEMES)
+    test(`admin audit dashboard at ${width} ${scheme} @desktop`, async ({ page }, info) => {
+      const seen = await watch(page);
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+      await page.context().addCookies([{ name: "e2e", value: "admin", url: info.project.use.baseURL! }]);
+      await page.goto("/#/admin");
+      const cards = page.locator(".au-card");
+      await expect(cards).toHaveCount(5);
+      await expect(page.locator(".au-stat").first()).toBeVisible();
+      await expect(page.locator(".au-stat", { has: page.getByText("Questions", { exact: true }) }).locator("dd")).toHaveText("5");
+      await expect(page.locator(".au-stat", { has: page.getByText("Guard blocks", { exact: true }) }).locator("dd")).toHaveText("1");
+      await expect(page.locator(".au-stat", { has: page.getByText("Watch flags", { exact: true }) }).locator("dd")).toHaveText("1");
+      await expect(cards.first().locator(".au-question")).toHaveAttribute("dir", "auto");
+      await expect(page.locator(".au-attempt-warn")).toContainText("timeout");
+      // The answer is folded away until asked for.
+      const toggle = cards.first().locator(".au-toggle");
+      await expect(toggle).toContainText("Show answer (");
+      await expect(cards.first().locator(".au-answer-text")).toHaveCount(0);
+      await toggle.click();
+      await expect(cards.first().locator(".au-answer-text")).toBeVisible();
+      // Only problems: the clean "Rank the hubs." row and the old row go; the Flash answer with a watch flag stays.
+      await page.getByLabel("Only problems").check();
+      await expect(cards).toHaveCount(3);
+      await page.getByLabel("Only problems").uncheck();
+      await expect(cards).toHaveCount(5);
+      // One person's rows come from the server.
+      await page.getByLabel("Person").selectOption("second.reader@example-airports.com");
+      await expect(cards).toHaveCount(2);
+      await page.waitForTimeout(100);
+      const issues = [...(await layout(page, { tap: width <= TAP_MAX_WIDTH })), ...seen];
+      if (scheme === "light" || width === 320)
+        await page.screenshot({ path: join(SHOTS, `admin-${width}-${scheme}.png`), fullPage: false });
+      expect(issues, issues.join("\n")).toEqual([]);
+    });
