@@ -348,6 +348,7 @@ export function App({ active }: { active: boolean }) {
   // "Ask about" replaces the box, "Add to my question" appends the code, "Compare with" waits for a second airport on the map.
   const [compareFrom, setCompareFrom] = useState<string>();
   const write = (text: string) => {
+    mic.abort(); // the box is being written from the map: a microphone still on must not overwrite it
     const next = clampChars(text);
     if (next !== input) {
       spoken.current = false;
@@ -564,6 +565,7 @@ export function App({ active }: { active: boolean }) {
                       onPointerUp={mic.press.up}
                       onPointerCancel={mic.press.cancel}
                       onBlur={() => {
+                        keyed.current = false; // a key whose keyup lands elsewhere must not leave the flag on
                         if (document.hasFocus()) mic.press.cancel(); // focus moved on in the page; a permission prompt or another window is no reason to stop
                       }}
                       onKeyDown={(e) => {

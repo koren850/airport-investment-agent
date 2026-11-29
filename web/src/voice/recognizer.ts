@@ -39,7 +39,7 @@ export function createRecognizer(Api: RecognitionCtor | undefined, on: Recognize
   const api = {
     /** Whether a recognition is listening now: one that was told to stop no longer counts, so the next press starts again. */
     active: () => current !== null && !stopping,
-    /** Start listening in `lang`. Does nothing while a recognition is already running. The last error is cleared first. */
+    /** Start listening in `lang`. Does nothing while one is listening; one that is still ending after stop() is dropped first. The last error is cleared first. */
     start(lang: string) {
       if (!Api) return;
       if (current) {
