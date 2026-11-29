@@ -25,6 +25,7 @@ import {
 import { type AirportAction, MapStage } from "./AirportMap";
 import { answeredBy, DATA_MODE } from "./answeredBy";
 import { CliChip } from "./CliChip";
+import { DataCoverage } from "./DataCoverage";
 import {
   AlertIcon,
   CheckIcon,
@@ -54,7 +55,6 @@ import { entryOf, historyOf, type MapEntry, NATIONAL_BOX, revealBy, stageRows } 
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
 import { useSpeechInput } from "./voice/useSpeechInput";
-import { DataCoverage } from "./DataCoverage";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
 // The four questions of the assignment, a Hebrew one and a what-if. One click each.

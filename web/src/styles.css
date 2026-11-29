@@ -432,17 +432,17 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .example:hover:not(:disabled) .example-go, .example:focus-visible .example-go { opacity: 1; transform: translate(0, -50%) rotate(90deg); }
 [dir="rtl"] .example:hover:not(:disabled) .example-go, [dir="rtl"] .example:focus-visible .example-go { transform: translate(0, -50%) rotate(-90deg); }
 /* "What you can ask about": a compact table of the topics in the data (DataCoverage.tsx) */
-.coverage-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-lg, 10px); }
+.coverage-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-lg); }
 .coverage-table { width: 100%; border-collapse: collapse; font-size: var(--t-xs); line-height: 1.45; }
 .coverage-table th, .coverage-table td { text-align: start; vertical-align: top; padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); }
 .coverage-table tbody tr:last-child > * { border-bottom: 0; }
-.coverage-table thead th { color: var(--text-3); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.72rem; }
+.coverage-table thead th { color: var(--text-3); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; font-size: var(--t-xs); }
 .coverage-table tbody th { color: var(--text); font-weight: 600; white-space: nowrap; }
 .coverage-table td { color: var(--text-2); }
-.coverage-src { min-width: 11ch; }
+.coverage-src { display: block; margin-top: 2px; color: var(--text-3); font-size: 0.92em; }
 .coverage-date { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .coverage-note { margin-top: var(--s-2); font-size: var(--t-xs); color: var(--text-3); }
-@media (max-width: 640px) { .coverage-src { display: none; } .coverage-table tbody th { white-space: normal; } }
+@media (max-width: 640px) { .coverage-table th, .coverage-table td { padding: var(--s-2); } }
 .trust { display: flex; flex-direction: column; gap: var(--s-2); border-top: 1px solid var(--border); padding-top: var(--s-4); font-size: var(--t-xs); color: var(--text-2); line-height: 1.5; }
 .trust-line { display: flex; gap: var(--s-2); align-items: flex-start; }
 .trust-line .icon { margin-top: 1px; color: var(--accent); }
