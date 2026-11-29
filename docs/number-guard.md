@@ -20,6 +20,23 @@ sees the tool data as plain lines. It fails closed.
   3,000.
 - Bare whole numbers up to 12 ("top 3", "12 months").
 
+## The airport a number belongs to
+
+Existing somewhere in the tool results is not enough when a result holds many airports: with 15 airports, "MIA grew 14%"
+would pass because 14% is BOS's. So the tool values are also kept per airport. Every value inside an object whose `iata`,
+`airport` or `code` field names an airport belongs to that airport; the rest (scope lines, class medians, totals) is shared.
+
+In the answer, each line (a list item, a table row) and each sentence in it is a unit. A unit that names exactly one airport
+the tools returned may use only that airport's numbers, shared numbers and the user's. A number from another airport is
+flagged with the code it was written next to ("14% (MIA)") and goes through the same rewrite as an unknown number.
+
+- A unit with a comparison word (vs, versus, than, compared, against, מול, לעומת, בהשוואה) may also quote the numbers of
+  any airport the answer names: "LAX is worse on runway load (89.8 vs 83.6)" quotes SNA's 83.6.
+- A unit naming two or more airports is not checked this way: which number is whose cannot be read from the text.
+- Off when this turn's tools returned one airport or none.
+- Replayed over the 48 recorded eval answers: no good answer blocked on today's data. Six answers from an earlier data
+  version wrote "BOS: score 44"; with today's data BOS is 31 and 44 is WST's, the exact error this catches.
+
 ## How a number is read and matched
 
 - Two plain steps: find every digit run ("5,612,088", "20.99", "2500", ".5"), then read what follows it: %, k, M,
@@ -43,7 +60,9 @@ sees the tool data as plain lines. It fails closed.
 ## Known limits
 
 - It checks the value only, not the unit or the sign.
-- A number that exists somewhere in the tool output passes.
+- A number that exists somewhere in the tool output passes when its sentence names no airport, two or more airports, or
+  compares (see "The airport a number belongs to"). An airport named by its city or full name, not its code, is not
+  recognised as that airport.
 - Whole numbers up to 12 are not checked.
 - Reference numbers (years, 85, 2,500) pass as plain numbers, but not with a % sign.
 - After a ranking call many whole numbers exist in the data, so the guard gives little protection on scores alone. That

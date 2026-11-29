@@ -20,7 +20,16 @@ import { errorMessage } from "../errorMessage.js";
 import { dataSummary } from "./dataSummary.js";
 import { declinedPart } from "./declined.js";
 import { isResting, rest, shouldFallback } from "./fallback.js";
-import { checkAnswer, collectNumbers, collectRunways, collectUrls, dataOnly } from "./numberGuard.js";
+import {
+  checkAnswer,
+  checkAttribution,
+  collectNumbers,
+  collectOwned,
+  collectRunways,
+  collectUrls,
+  dataOnly,
+  type Owned,
+} from "./numberGuard.js";
 import { answerFromCode } from "./router.js";
 import { AirportNotFound, toSpec, ToolError, type ToolDef } from "./tools.js";
 
@@ -114,7 +123,13 @@ export async function ask(deps: AskDeps, input: AskInput, onEvent: (e: AgentEven
         tokens: run.usage.inputTokens + run.usage.outputTokens - tokens0,
       });
     // Every attempt starts clean: the system prompt, the earlier turns as plain text, the new question, and its own evidence.
-    const evidence: Evidence = { known: [input.message], urls: collectUrls(input.message), runways: new Set(), toolResults: [] }; // numbers and links the user typed are allowed in the answer
+    const evidence: Evidence = {
+      known: [input.message],
+      urls: collectUrls(input.message),
+      runways: new Set(),
+      toolResults: [],
+      owned: { byAirport: new Map(), shared: [] },
+    }; // numbers and links the user typed are allowed in the answer
     const messages: Message[] = [{ role: "system", content: system }, ...(input.history ?? []), { role: "user", content: input.message }];
     try {
       const lastModel = !deps.providers.slice(i + 1).some((p) => !isResting(idOf(p), now())); // nobody left to fall back to
@@ -237,6 +252,7 @@ interface Evidence {
   urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
   runways: Set<string>; // runways the tool results named ("28R"): only these are names in the answer, any other is a number
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
+  owned: Owned; // the same values by airport, so a number written next to one airport must be that airport's (checkAttribution)
 }
 
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */
@@ -315,14 +331,19 @@ async function attempt(provider: LlmProvider, messages: Message[], specs: ToolSp
 
 /** The number guard: the numbers of an answer that are not in the tool results (as written). Any such number blocks the answer. */
 function guard(reply: string, provider: string, run: Run, evidence: Evidence): string[] {
-  const { ok, unverified } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.runways);
-  if (!ok) run.onEvent({ type: "guard", provider, unverified, blocked: true });
-  return ok ? [] : unverified;
+  const { unverified: missing } = checkAnswer(reply, collectNumbers(evidence.known), evidence.urls, evidence.runways);
+  // A number that exists in the data but is written next to another airport than its own: "MIA grew 14%" when 14% is BOS's.
+  const misplaced = checkAttribution(reply, evidence.owned, evidence.known[0] ?? "", evidence.urls, evidence.runways).filter(
+    (m) => !missing.includes(m.replace(/ \([A-Z0-9]+\)$/, "")),
+  );
+  const unverified = [...missing, ...misplaced];
+  if (unverified.length) run.onEvent({ type: "guard", provider, unverified, blocked: true });
+  return unverified;
 }
 
 /** What the model is told after a blocked answer. Written by the code, so it is sent as it is; at most 5 numbers are named. */
 const correction = (unverified: string[]): string =>
-  `Your answer contained numbers not in the tool results: ${unverified.slice(0, 5).join(", ")}. Rewrite it using only numbers from the tool results; never give phone numbers or contacts.`;
+  `Your answer contained numbers not in the tool results, or given for an airport whose tool results do not have them (shown with that airport's code): ${unverified.slice(0, 5).join(", ")}. Rewrite it using only numbers from the tool results, each with the airport it belongs to; never give phone numbers or contacts.`;
 
 /** A model call that is still running when the question's time is up counts as a timeout. */
 function withDeadline<T>(call: Promise<T>, ms: number): Promise<T> {
@@ -402,5 +423,6 @@ function record(call: ToolCall, e: Executed, run: Run, evidence: Evidence): void
   run.allToolResults.push(result);
   collectUrls(forModel, evidence.urls);
   collectRunways(forModel, evidence.runways);
+  collectOwned(forModel, evidence.owned);
   evidence.known.push(...dataOnly(forModel)); // results only: a model-chosen argument (a weight of 0.433) must not make "43.3%" look verified
 }

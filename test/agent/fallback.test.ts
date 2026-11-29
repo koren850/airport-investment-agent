@@ -364,7 +364,7 @@ describe("fallback: number guard", () => {
     const { r, events, attempts } = await run([a, fake("B", [text("never")])]);
     expect(r).toMatchObject({ reply: GOOD, provider: "A", steps: 3 });
     expect(sent[2]).toMatch(
-      /^Your answer contained numbers not in the tool results: 31,000,000, .*415.*never give phone numbers or contacts\.$/,
+      /^Your answer contained numbers not in the tool results, or given for an airport .*: 31,000,000, .*415.*never give phone numbers or contacts\.$/,
     );
     expect(events.filter((e) => e.type === "retry")).toMatchObject([{ provider: "A", after: "unverified" }]);
     expect(attempts).toMatchObject([{ provider: "A", outcome: "ok" }]);

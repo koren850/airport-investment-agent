@@ -10,8 +10,9 @@
 // A runway the tools named ("28R", "10L/28R") is a name in the answer, not a number: see collectRunways. Any other is checked.
 //
 // Two plain steps: find every digit run, then read what follows it (%, k, M, million, ...; spaces and ** in between are fine).
-// Known limits, on purpose: only the value is checked (not the unit or the sign; a number that happens to exist in the tool
-// output passes); units like trillion, pp or bps are not read; a range "40-45%" is two numbers; a zero-width space splits a
+// A number written next to exactly one airport must also be that airport's: see checkAttribution.
+// Known limits, on purpose: only the value is checked (not the unit or the sign; where no single airport is named, a number
+// that happens to exist in the tool output passes); units like trillion, pp or bps are not read; a range "40-45%" is two numbers; a zero-width space splits a
 // number in two; CJK numerals are not read. Digits that NFKC does not fold to 0-9 (Arabic-Indic, Devanagari, ...) are not read:
 // the answer is flagged with them as written (fail closed).
 
@@ -176,17 +177,100 @@ export function checkAnswer(
   knownUrls: ReadonlySet<string> = new Set(),
   knownRunways: ReadonlySet<string> = new Set(),
 ): GuardResult {
-  const text = normalise(answer)
-    .replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " ") // list numbering: "1. SFO", "13. **WST**"
-    .replace(URL, (link) => (knownUrls.has(bare(link)) ? " " : link)); // a quoted source link is not a claim; an invented one stays, so "https://x.com/43%" is still checked
+  const text = prepare(answer, knownUrls);
   const unverified: string[] = [];
-  for (const n of numbersIn(text, runwaySpans(text, knownRunways))) {
-    const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
-    const isReference = n.suffix !== "%" && REFERENCE.has(n.value);
-    if (!isSmall && !isReference && !isDerivable(n, known)) unverified.push(n.shown.trim());
-  }
+  for (const n of claims(text, knownRunways)) if (!isDerivable(n, known)) unverified.push(n.shown.trim());
   unverified.push(...(text.match(NON_ASCII_DIGITS) ?? []));
   return { ok: unverified.length === 0, unverified };
+}
+
+/** The answer as the guard reads it: digits folded, list numbering and the links the tools gave taken out. */
+const prepare = (answer: string, knownUrls: ReadonlySet<string>): string =>
+  normalise(answer)
+    .replace(/^[^\S\n]*(?:[1-9]|[12]\d|30)[.)]\s(?=\**\p{L})/gmu, " ") // list numbering: "1. SFO", "13. **WST**"
+    .replace(URL, (link) => (knownUrls.has(bare(link)) ? " " : link)); // a quoted source link is not a claim; an invented one stays, so "https://x.com/43%" is still checked
+
+/** The numbers of a text that make a claim: small bare counts ("top 3") and reference numbers (2035, 85) are left out. */
+function claims(text: string, knownRunways: ReadonlySet<string>): Found[] {
+  return numbersIn(text, runwaySpans(text, knownRunways)).filter((n) => {
+    const isSmall = /^\d+$/.test(n.written) && !n.suffix && Number(n.written) <= SMALL_COUNT;
+    const isReference = n.suffix !== "%" && REFERENCE.has(n.value);
+    return !isSmall && !isReference;
+  });
+}
+
+// ---- Attribution: a number written next to one airport must be that airport's. ----
+// checkAnswer only asks whether a number exists somewhere in the tool results. With 15 airports in a result, "MIA grew 14%"
+// passes when 14% is BOS's. So the tool values are also kept per airport: everything inside an object whose iata / airport /
+// code field names an airport belongs to that airport; the rest (scope lines, class medians, totals) is shared.
+// In the answer, each line (a list item, a table row) and each sentence in it is a unit. A unit that names exactly one airport
+// the tools returned may only use that airport's numbers, shared numbers and the user's. A unit naming two or more airports
+// is not checked this way (which number is whose is not knowable from the text); checkAnswer still checks it.
+
+const CODE_KEYS = ["iata", "airport", "code"];
+const AIRPORT_CODE = /^[A-Z0-9]{3,4}$/;
+
+export interface Owned {
+  byAirport: Map<string, string[]>; // airport code -> the values inside its objects
+  shared: string[]; // values outside any airport's object
+}
+
+/** Adds a tool result's values to `into`, each under the airport whose object holds it (prose fields left out, as in dataOnly). */
+export function collectOwned(result: unknown, into: Owned = { byAirport: new Map(), shared: [] }): Owned {
+  const walk = (x: unknown, owner: string | undefined): void => {
+    if (Array.isArray(x)) x.forEach((v) => walk(v, owner));
+    else if (x && typeof x === "object") {
+      const o = x as Record<string, unknown>;
+      const code = CODE_KEYS.map((k) => o[k]).find((v): v is string => typeof v === "string" && AIRPORT_CODE.test(v));
+      for (const [k, v] of Object.entries(o)) if (!PROSE_KEYS.has(k)) walk(v, code ?? owner);
+    } else if (x !== null && x !== undefined) {
+      if (owner === undefined) into.shared.push(String(x));
+      else {
+        const list = into.byAirport.get(owner) ?? [];
+        list.push(String(x));
+        into.byAirport.set(owner, list);
+      }
+    }
+  };
+  walk(result, undefined);
+  return into;
+}
+
+// A sentence ends at . ! or ? followed by a space (so "20.99" and "U.S." mid-word do not split it).
+const SENTENCE_END = /(?<=[.!?])\s+/;
+const COMPARISON = /\b(?:vs\.?|versus|than|compared|against)\b|מול|לעומת|בהשוואה/i;
+const CODE_WORD = /(?<![A-Za-z0-9])[A-Z0-9]{3,4}(?![A-Za-z0-9])/g;
+
+/**
+ * The numbers written next to exactly one airport that are not that airport's (nor shared, nor the user's), as "14% (MIA)".
+ * `userNumbers`: the user's message, whose numbers are always allowed. Numbers checkAnswer already flagged are not repeated.
+ */
+export function checkAttribution(
+  answer: string,
+  owned: Owned,
+  userText: string,
+  knownUrls: ReadonlySet<string> = new Set(),
+  knownRunways: ReadonlySet<string> = new Set(),
+): string[] {
+  if (owned.byAirport.size < 2) return []; // one airport (or none): every number is that airport's or shared
+  const base = [...owned.shared, userText];
+  const text = prepare(answer, knownUrls);
+  const named = new Set([...text.matchAll(CODE_WORD)].map((m) => m[0]).filter((c) => owned.byAirport.has(c)));
+  // A comparison ("LAX is worse on runway load, 89.8 vs 83.6") quotes the other airport's number next to one code: there,
+  // the numbers of every airport the answer names are allowed.
+  const compared = collectNumbers([...[...named].flatMap((c) => owned.byAirport.get(c)!), ...base]);
+  const allowedFor = new Map<string, Set<number>>();
+  const out: string[] = [];
+  for (const line of text.split("\n"))
+    for (const unit of line.split(SENTENCE_END)) {
+      const codes = new Set([...unit.matchAll(CODE_WORD)].map((m) => m[0]).filter((c) => owned.byAirport.has(c)));
+      if (codes.size !== 1) continue;
+      const code = [...codes][0]!;
+      if (!allowedFor.has(code)) allowedFor.set(code, collectNumbers([...owned.byAirport.get(code)!, ...base]));
+      const allowed = COMPARISON.test(unit) ? compared : allowedFor.get(code)!;
+      for (const n of claims(unit, knownRunways)) if (!isDerivable(n, allowed)) out.push(`${n.shown.trim()} (${code})`);
+    }
+  return out;
 }
 
 /**

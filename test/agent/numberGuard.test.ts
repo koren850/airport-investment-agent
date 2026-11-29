@@ -2,7 +2,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeStore } from "../../src/cli/nodeStore.js";
 import { getDelayStats } from "../../src/core/tools/airportTools.js";
-import { checkAnswer, collectNumbers, collectRunways, collectUrls, dataOnly } from "../../src/core/agent/numberGuard.js";
+import {
+  checkAnswer,
+  checkAttribution,
+  collectNumbers,
+  collectOwned,
+  collectRunways,
+  collectUrls,
+  dataOnly,
+} from "../../src/core/agent/numberGuard.js";
 
 const tool = JSON.stringify({
   iata: "BOS",
@@ -434,5 +442,45 @@ describe("number guard: runway names", () => {
   it("without the fourth argument nothing is a runway, and the data side reads numbers as before", () => {
     expect(checkAnswer("Runway 28R was closed.", new Set()).unverified).toEqual(["28R"]);
     expect(checkAnswer("Delays were 28%.", collectNumbers(["closed: 10L/28R"])).unverified).toEqual([]); // known limit, unchanged: a 28 in the data is a 28
+  });
+});
+
+describe("attribution: a number next to one airport must be that airport's", () => {
+  const result = {
+    scope: "Showing 3 of 3 airports",
+    rows: [
+      { iata: "BOS", growthSince2019PctPerYear: 14, score: 31, classSize: 30 },
+      { iata: "MIA", growthSince2019PctPerYear: 3.2, score: 65, classSize: 30 },
+      { iata: "PWM", growthSince2019PctPerYear: 6.1, score: 70, classSize: 32, sources: ["FAA 2024"] },
+    ],
+  };
+  const owned = collectOwned(result);
+  const check = (answer: string, user = "q") => checkAttribution(answer, owned, user);
+
+  it("splits the values by airport, prose fields left out", () => {
+    expect(owned.byAirport.get("BOS")).toEqual(["BOS", "14", "31", "30"]);
+    expect(owned.shared).toEqual(["Showing 3 of 3 airports"]);
+    expect(owned.byAirport.get("PWM")).not.toContain("FAA 2024");
+  });
+  it("flags another airport's number: MIA did not grow 14%", () => {
+    expect(checkAnswer("MIA grew 14% a year.", collectNumbers(dataOnly(result))).unverified).toEqual([]); // the old check alone passes it
+    expect(check("MIA grew 14% a year.")).toEqual(["14% (MIA)"]);
+    expect(check("- **MIA**: score 31\n- **BOS**: score 31")).toEqual(["31 (MIA)"]);
+    expect(check("| 2 | MIA | 14 |")).toEqual(["14 (MIA)"]);
+  });
+  it("passes the airport's own numbers, shared ones and the user's", () => {
+    expect(check("BOS grew 14% a year and scores 31, place 30 of its class.")).toEqual([]);
+    expect(check("MIA grew 3.2% a year. BOS grew 14%.")).toEqual([]); // each sentence is its own unit
+    expect(check("MIA is one of the 3 shown, with 3.2%.")).toEqual([]);
+    expect(check("MIA at 40% is what you asked about.", "what if MIA were 40%?")).toEqual([]);
+  });
+  it("does not judge a unit that names two airports, or a comparison", () => {
+    expect(check("MIA and BOS grew 14% and 3.2%.")).toEqual([]);
+    expect(check("MIA grew slower than PWM (3.2% vs 6.1%).")).toEqual([]);
+    expect(check("PWM צמח 6.1%. MIA צמח לאט יותר, 3.2% לעומת 6.1%.")).toEqual([]);
+    expect(check("MIA צמח לאט יותר לעומת 6.1%.")).toEqual(["6.1% (MIA)"]); // a comparison may quote only airports the answer names
+  });
+  it("is off when the tools returned one airport or none", () => {
+    expect(checkAttribution("MIA grew 14%.", collectOwned({ rows: [{ iata: "BOS", g: 14 }] }), "q")).toEqual([]);
   });
 });
