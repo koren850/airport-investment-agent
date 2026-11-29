@@ -50,6 +50,7 @@ import { Ranking } from "./Ranking";
 import { entryOf, historyOf, type MapEntry, NATIONAL_BOX, revealBy, stageRows } from "./stage";
 import type { Answer, RankedRow, Turn } from "./types";
 import { viewOf } from "./view";
+import { answeredBy } from "./answeredBy";
 import { useSpeechInput } from "./voice/useSpeechInput";
 import { useSpeechOutput } from "./voice/useSpeechOutput";
 
@@ -802,6 +803,7 @@ const Exchange = memo(function Exchange({
   const dir = dirFor(a.lang);
   const key = `answer-${n}`;
   const tokens = a.usage.inputTokens + a.usage.outputTokens;
+  const by = answeredBy(a.model, a.attempts);
   // A click on the card itself (not on a control inside it, and not while selecting text) puts its view on the map.
   const onCard = (e: MouseEvent) => {
     if (!hasView || shown || !window.getSelection()?.isCollapsed) return;
@@ -822,6 +824,10 @@ const Exchange = memo(function Exchange({
             <PlaneIcon />
           </span>
           <span className="answer-who">{t.agent}</span>
+          <span className="meta-chip answer-model" dir="ltr" title={t.answeredBy}>
+            {by.name ? <b>{by.name}</b> : t.dataOnly}
+            {by.backup && <span className="badge badge-warn">{t.backup}</span>}
+          </span>
           <span className="answer-tools">
             {hasView && (
               <button type="button" className="btn btn-sm show-btn" aria-pressed={shown} onClick={() => onShow(n)}>
@@ -895,7 +901,7 @@ const Exchange = memo(function Exchange({
             extra={
               <span className="disc-meta">
                 <span className="meta-chip" dir="ltr">
-                  <b>{a.model}</b>
+                  <b>{by.name ?? a.model}</b>
                 </span>
                 <span className="meta-chip" dir="ltr">
                   {(a.latencyMs / 1000).toFixed(1)} s

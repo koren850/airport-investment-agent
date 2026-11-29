@@ -449,6 +449,8 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .agent-mark.is-working svg { animation: fly 1.8s ease-in-out infinite; }
 @keyframes fly { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(2px, -2px); } }
 .answer-who { font-size: var(--t-sm); font-weight: 650; }
+.answer-model { align-items: center; }
+.answer-model .badge { padding: 0 6px; line-height: 1.4; }
 .answer-tools { display: flex; gap: 6px; margin-inline-start: auto; }
 .show-btn[aria-pressed="true"] .icon { animation: pop var(--med) var(--ease) both; }
 
