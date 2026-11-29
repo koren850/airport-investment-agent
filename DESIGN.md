@@ -428,6 +428,11 @@ switch is the backstop.
   Boston?" after a Hebrew ranking, a first drafts an answer from memory with invented numbers. The number guard blocks
   the draft, a then calls the tools, and the reply the user gets is correct, but the two turns take 28-29 s. The prompt
   is unchanged on purpose: its hash belongs to the pre-registered run. The fix is a prompt change (next step 6).
+- **Prompt changed once after the eval run (29 Nov): answer length only.** Live answers averaged about 2,000 characters,
+  too long for a reader who also has the table. Rule R5 now targets about 400 tokens (was 900), caveats are at most 2 lines,
+  and the model is told not to restate the table, sources or assumptions the page already shows. The rule on numbers and
+  the tools is unchanged. The six demo questions, asked on model a, came back 35-60% shorter with the same figures. The eval
+  results above are from the earlier prompt (`bb0eed3f`) and have not been re-run on the new one.
 - **One vendor in the live chain.** b was not eligible as a free-tier fallback, so the chain is a, c (both Gemini). A
   full Gemini outage gives data mode, not a model answer.
 - **Data is a snapshot.** Each tool result carries its data dates; refreshing needs a rebuild.
