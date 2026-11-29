@@ -53,6 +53,7 @@ describe("progress lines", () => {
     expect(progressLine({ type: "attempt", provider: "p", model: "m", outcome: "ok", ms: 1, tokens: 1 }, "en")).toBeUndefined();
     expect(progressLine({ type: "results", provider: "p" }, "en")).toBe("Working on the answer");
     expect(progressLine({ type: "guard", provider: "p", unverified: ["99"], blocked: true }, "en")).toBe("Checking the numbers again");
+    expect(progressLine({ type: "guard", provider: "p", unverified: ["14% (MIA)"], blocked: false }, "en")).toBeUndefined(); // watch mode re-checks nothing
     expect(progressLine({ type: "retry", provider: "p", model: "m", after: "unverified" }, "en")).toBeUndefined();
     expect(progressLine({ type: "retry", provider: "p", model: "m", after: "server" }, "en")).toBe("Trying again");
     expect(progressLine({ type: "attempt", provider: "p", model: "m", outcome: "timeout", detail: "secret", ms: 1, tokens: 0 }, "en")).toBe(

@@ -48,7 +48,8 @@ flagged with the code it was written next to ("14% (MIA)").
   any airport the answer names: "LAX is worse on runway load (89.8 vs 83.6)" quotes SNA's 83.6.
 - A unit naming two or more airports is not checked this way: which number is whose cannot be read from the text.
 - Off when this turn's tools returned one airport or none.
-- Replayed over the 48 recorded eval answers: no good answer blocked on today's data. Six answers from an earlier data
+- Replayed over the 48 recorded eval answers it flagged no answer from today's data, but a review with new answers
+  written on real tool output did (the cases under "Status"). Six answers from an earlier data
   version wrote "BOS: score 44"; with today's data BOS is 31 and 44 is WST's, the exact error this catches.
 
 ## How a number is read and matched

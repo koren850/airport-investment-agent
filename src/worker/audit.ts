@@ -34,7 +34,9 @@ export function answeredBy(body: { model: string; attempts: { model: string; out
 /**
  * The number guard for this question, as JSON. `result` is "passed" when a model's answer was shown (it is only shown after the
  * guard), "blocked" when the guard stopped an answer and no model answer was shown, "not_run" when no answer reached the guard.
- * `flagged` lists the numbers the guard stopped, also for a draft that was rewritten and then passed.
+ * `flagged` lists the numbers the guard stopped, also for a draft that was rewritten and then passed. `misplaced` (only when
+ * there are any) lists what the attribution check flagged in watch mode: numbers next to another airport than their own, which
+ * did not block anything.
  */
 export function guardSummary(events: AgentEvent[], modelAnswered: boolean): string {
   const all = events.flatMap((e) => (e.type === "guard" && e.blocked ? e.unverified : []));

@@ -77,7 +77,7 @@ export async function runDrill(deps: AskDeps, question: string, now = new Date()
       finish: r.finish,
       attempts,
       retries,
-      guardBlocks: events.filter((e) => e.type === "guard").length,
+      guardBlocks: events.filter((e) => e.type === "guard" && e.blocked).length,
       tokens: r.usage.inputTokens + r.usage.outputTokens,
       latencyMs: r.latencyMs,
       reply: r.reply.slice(0, 600),

@@ -199,7 +199,7 @@ function claims(text: string, knownRunways: ReadonlySet<string>): Found[] {
   });
 }
 
-// ---- Attribution: a number written next to one airport must be that airport's. ----
+// ---- Attribution: a number written next to one airport should be that airport's. ----
 // checkAnswer only asks whether a number exists somewhere in the tool results. With 15 airports in a result, "MIA grew 14%"
 // passes when 14% is BOS's. So the tool values are also kept per airport: everything inside an object whose iata / airport /
 // code field names an airport belongs to that airport; the rest (scope lines, class medians, totals) is shared.
@@ -237,8 +237,9 @@ export function collectOwned(result: unknown, into: Owned = { byAirport: new Map
 }
 
 // A sentence ends at . ! or ? followed by a space (so "20.99" and "U.S." mid-word do not split it).
-const SENTENCE_END = /(?<![Vv]s\.|No\.|approx\.|min\.|e\.g\.|i\.e\.|U\.S\.)(?<=[.!?])\s+/; // not after "vs.", "No.", "approx.", "U.S."
-const COMPARISON = /\b(?:vs\.?|versus|than|compared|against|while|whereas|below|above)\b|מול|לעומת|בהשוואה|ואילו|יותר מ|פחות מ/i;
+const SENTENCE_END = /(?<![Vv][Ss]\.|No\.|approx\.|min\.|e\.g\.|i\.e\.|U\.S\.)(?<=[.!?])\s+/; // not after "vs.", "No.", "approx.", "U.S."
+const COMPARISON =
+  /\b(?:vs\.?|versus|than|compared|against|while|whereas|below|above)\b|(?<![\u0590-\u05FF])(?:מול|לעומת|בהשוואה|ואילו)(?![\u0590-\u05FF])|יותר מ(?=[-\u0590-\u05FF0-9])|פחות מ(?=[-\u0590-\u05FF0-9])/i;
 const CODE_WORD = /(?<![A-Za-z0-9])[A-Z0-9]{3,4}(?![A-Za-z0-9])/g;
 
 /**

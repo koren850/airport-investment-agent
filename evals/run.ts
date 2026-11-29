@@ -126,7 +126,8 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   }));
   const deps = { ...env.deps, ...(clock ? { now: clock, timeoutMs: PACED_DEADLINE_MS } : {}) };
   const r = await ask({ ...deps, providers, tools: env.deps.tools.map((t) => recorded(t, tools)) }, { message, history }, (e) => {
-    if (e.type === "guard") {
+    if (e.type === "guard" && e.blocked) {
+      // a watch-mode flag (blocked: false) did not stop the answer, so it is not a guard failure
       unverified.push(...e.unverified);
       blocked.push(lastText); // the guard speaks right after the text it read arrived
     }

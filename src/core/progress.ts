@@ -45,7 +45,7 @@ export const progressStart = (lang: Lang): string => LINES[lang].start;
 export function progressLine(e: AgentEvent, lang: Lang): string | undefined {
   const t = LINES[lang];
   if (e.type === "results") return t.writing;
-  if (e.type === "guard") return t.numbers;
+  if (e.type === "guard") return e.blocked ? t.numbers : undefined; // a watch-mode flag re-checks nothing
   if (e.type === "retry") return e.after === "unverified" ? undefined : t.again; // the guard event has already said why
   if (e.type === "attempt") return e.outcome === "ok" ? undefined : t.nextModel;
   if (e.type !== "tool" || e.outcome !== "ok") return undefined;

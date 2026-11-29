@@ -252,7 +252,7 @@ interface Evidence {
   urls: Set<string>; // links the tool results (sources included) or the user gave: the answer may quote these as they are
   runways: Set<string>; // runways the tool results named ("28R"): only these are names in the answer, any other is a number
   toolResults: ToolResult[]; // the same results with `full` kept: the UI draws from these, the model never sees `full`
-  owned: Owned; // the same values by airport, so a number written next to one airport must be that airport's (checkAttribution)
+  owned: Owned; // the same values by airport, so a number written next to one airport should be that airport's (watch mode) (checkAttribution)
 }
 
 /** One model, up to MAX_STEPS calls. Throws LlmError when the model fails, so ask() can move on. */

@@ -15,7 +15,7 @@ interface AuditRow {
   tools: string;
   answer: string | null;
   answered_by: string | null;
-  guard: string | null; // JSON {result, flagged}
+  guard: string | null; // JSON {result, flagged, misplaced?}
   attempts: string | null; // JSON [{model, ms, tokens, outcome}]
   history_len: number | null;
 }

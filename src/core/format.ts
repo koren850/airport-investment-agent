@@ -22,7 +22,9 @@ export function formatEvent(e: AgentEvent): string {
     case "results":
       return `  tool results sent to ${e.provider}`;
     case "guard":
-      return `  number guard ${e.blocked ? "BLOCKED" : "warning"} (${e.provider}): not in tool output: ${e.unverified.join(", ")}`;
+      return e.blocked
+        ? `  number guard BLOCKED (${e.provider}): not in tool output: ${e.unverified.join(", ")}`
+        : `  number guard watch (${e.provider}): next to another airport than its own: ${e.unverified.join(", ")}`;
     case "retry":
       return `  retry ${e.provider}:${e.model} once after: ${e.after}`;
     case "skip":
