@@ -9,11 +9,13 @@ import { statesOf } from "../src/core/data/regions.js";
 import { CUTOFFS, FLAGS, WEIGHTS, type Cutoffs, type Flag, type Weights } from "../src/core/scoring/config.js";
 import { normaliseWeights, rankAirports, type ScoreResult } from "../src/core/scoring/score.js";
 
+/** A named set of weights to rank with. `w` is already normalised (see set). */
 export interface WeightSet {
   id: string;
   label: string;
   w: Weights;
 }
+/** One weight set. All five weights are given, so normaliseWeights scales them to sum 1: "no size prior" is the base weights with size 0, scaled up. */
 const set = (id: string, label: string, w: Weights): WeightSet => ({ id, label, w: normaliseWeights(w) });
 
 /** The first set is the production weights, read from config.ts, so the doc cannot drift from the code. */
@@ -26,11 +28,16 @@ export const WEIGHT_SETS: WeightSet[] = [
   set("nosize", "no size prior (renormalised)", { ...WEIGHTS, size: 0 }),
 ];
 
+/** A set of airports that is ranked on its own: a label, and the test that picks its rows. */
 export interface Group {
   id: string;
   label: string;
   pick: (r: MetricsRow) => boolean;
 }
+/**
+ * The three groups the weights table reports: New England with every hub class, and the national small and medium hubs.
+ * analyseCutoffs uses the first one for its New England list.
+ */
 export const GROUPS: Group[] = [
   { id: "ne", label: "New England (all hub classes)", pick: (r) => !!r.state && !!statesOf("new-england")?.includes(r.state) },
   { id: "S", label: "National small hubs", pick: (r) => r.hub === "S" },
@@ -62,20 +69,28 @@ export function kendallTau(x: number[], y: number[]): number {
 
 /** Ranking value: unrounded base x multiplier, so a tie in the rounded score does not decide a place. */
 const value = (r: ScoreResult) => r.base * r.multiplier;
+/** The airports of `rows` that get a score under these weights and cut-offs, best first. Equal values are ordered by code, so the order is fixed. */
 const rank = (rows: MetricsRow[], w: Weights, cut: Cutoffs = CUTOFFS): ScoreResult[] =>
   rankAirports(rows, { weights: w, cutoffs: cut })
     .filter((r) => r.score !== null)
     .sort((a, b) => value(b) - value(a) || a.iata.localeCompare(b.iata));
 
+/** One group under one weight set: its top 5, and how close its ranking stays to the base ranking (tau, overlap). */
 export interface Cell {
   top5: { iata: string; score: number }[];
   tau: number;
   overlap: number;
 }
+/** What analyse returns: cells[group id][weight set id], and how many airports each group compared. */
 export interface Analysis {
   cells: Record<string, Record<string, Cell>>;
   sizes: Record<string, number>;
 }
+/**
+ * The weights question: ranks each group under every weight set and compares each ranking with the base one (the first set).
+ * Only airports that have a score under every set are compared, so tau always sees the same airports.
+ * `overlap` is how many of the base top 5 are in this set's top 5.
+ */
 export function analyse(rows: MetricsRow[]): Analysis {
   const cells: Analysis["cells"] = {};
   const sizes: Analysis["sizes"] = {};
@@ -103,6 +118,7 @@ export function analyse(rows: MetricsRow[]): Analysis {
   return { cells, sizes };
 }
 
+/** The weights table as markdown, one row per weight set. The base row shows "-" for tau and top-5: it is what the others are compared with. */
 export function markdown({ cells: res, sizes }: Analysis): string {
   const lines: string[] = [];
   const top = (c: Cell) => c.top5.map((t) => `${t.iata} ${t.score}`).join(", ");
@@ -122,6 +138,7 @@ export function markdown({ cells: res, sizes }: Analysis): string {
 }
 
 // ---- cut-offs ---------------------------------------------------------------------------------------
+/** One cut-off variation: what was changed (`label`), its new value as text, and the full cut-offs to score with. */
 export interface CutoffSet {
   label: string;
   value: string;
@@ -139,6 +156,7 @@ const scaled = (x: number, k: number): CutoffSet => {
     cut: { ...CUTOFFS, x: { ...CUTOFFS.x, ...Object.fromEntries(flagsAt(x).map((id) => [id, to])) } },
   };
 };
+// The base values, then one variation each: the two airside thresholds scaled by k, and both verdict limits moved by d points.
 const { nasMinPerArrival: NAS, arrDelayRate: RATE } = CUTOFFS.airside;
 const { strong: STRONG, watch: WATCH } = CUTOFFS.verdict;
 const nas = (k: number): CutoffSet => ({
@@ -164,7 +182,9 @@ export const CUTOFF_SETS: CutoffSet[] = [
   verdicts(VERDICT_STEP),
 ];
 
+/** Large and medium hubs. */
 const isBig = (r: { hub: string }) => r.hub === "L" || r.hub === "M";
+/** One row of the cut-offs table: for one variation, how many base members left a list or got another verdict. */
 export interface CutoffRow {
   label: string;
   value: string;
@@ -174,6 +194,7 @@ export interface CutoffRow {
   ne3Verdict: number;
   bigVerdict: number;
 }
+/** What analyseCutoffs returns: the base lists (airport codes), how many large and medium hubs were ranked, and one row per variation. */
 export interface CutoffAnalysis {
   baseTop10: string[];
   baseNe3: string[];
@@ -215,6 +236,7 @@ export function analyseCutoffs(rows: MetricsRow[]): CutoffAnalysis {
   return { baseTop10: top.big.map((r) => r.iata), baseNe3: top.ne.map((r) => r.iata), big: base.big.length, rows: out };
 }
 
+/** The cut-offs table as markdown, with a note under it that states the base values and what the columns mean. */
 export function cutoffMarkdown(a: CutoffAnalysis): string {
   const lines = [
     "| Cut-off varied | Value | Top 10: replaced | Top 10: new verdict | NE top 3: replaced | NE top 3: new verdict | Large and medium hubs with a new verdict |",
@@ -231,6 +253,7 @@ export function cutoffMarkdown(a: CutoffAnalysis): string {
   return lines.join("\n");
 }
 
+/** Loads the metrics from the serving database and prints both tables. */
 async function main() {
   const rows = await loadMetrics(nodeStore(process.env.SERVING_PATH ?? join(import.meta.dirname, "../data/serving.sqlite")));
   console.log(markdown(analyse(rows)));

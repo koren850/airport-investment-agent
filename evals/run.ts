@@ -1,3 +1,5 @@
+// The eval runner (npm run eval): asks one model every case of a tag, grades each by code (checks.ts), lets the judge decide the
+// refusal and false-premise cases, then prints a table and writes <out>/<model>.<tag>.json and .md. compare.ts reuses its parts.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,6 +21,10 @@ import { gradeCase, goldenValue, type CheckName, type Graded, type JudgeVerdict,
 // A plain loop. One model at a time, a chain of one: an eval run never falls back, and every row says who answered.
 // On a 429 it waits and asks the same model again. Behaviour checks only (see checks.ts), so they work on a real model too.
 
+/**
+ * One case's row in a results file: what was asked, who answered, how it was graded and what it cost.
+ * The report scripts (summarise.ts, compareMd.ts, publish.ts) read these rows and never ask a model again.
+ */
 export interface EvalRow {
   id: string;
   tags: string[];
@@ -40,6 +46,7 @@ export interface EvalRow {
   rejectedReply?: string; // when the model did not answer: its last text, the one the agent dropped. For reading only, never published.
   blockedDrafts?: string[]; // every text the number guard blocked, also when the rewrite then passed. For reading only, never published.
 }
+/** What a run needs to ask one model: its alias, the agent's dependencies (a chain of one provider, the tools, the data) and how long to wait on a 429. */
 export interface Env {
   model: string;
   deps: AskDeps;
@@ -49,10 +56,15 @@ export interface Env {
 }
 
 // Seconds between two calls of a model, when its free tier needs it. Groq: 7,000 input tokens a minute, and one call here is 4-5k.
+/** A model with no entry here is not spaced: makeEnv gives it a pacer only when --gap is given. */
 export const CALL_GAP_S: Record<string, number> = { b: 65 };
 // With a pacer the agent's own deadline is switched off (its timers would fire during a wait) and askOnce keeps the same 45 s itself.
 const PACED_DEADLINE_MS = 24 * 3_600_000;
 
+/**
+ * The first 8 hex characters of the SHA-256 of the English system prompt. Every results file records it,
+ * so the reports can tell when two files ran on different prompts (readResults in summarise.ts, publish.ts).
+ */
 export const promptHash = (): string => createHash("sha256").update(buildSystemPrompt()).digest("hex").slice(0, 8);
 
 /** A tool that also writes down what it was given and what came back. */
@@ -83,6 +95,7 @@ function recorded(t: ToolDef, log: ToolRun[]): ToolDef {
   };
 }
 
+/** What askOnce returns: the agent's result, plus what the runner saw on the way. */
 interface Asked {
   r: Awaited<ReturnType<typeof ask>>;
   tools: ToolRun[];
@@ -137,6 +150,11 @@ export async function askOnce(env: Env, message: string, history: ChatTurn[]): P
   return { r, tools, unverified, limited, failures, lastText, blocked };
 }
 
+/**
+ * One case: sends its turns in order, each with the earlier turns as history, and grades the whole conversation.
+ * A 429 is waited out and the same turn is asked again (waitOn429); a daily-quota 429 ends the case early.
+ * An error thrown on the way is caught and becomes a failed row ("crashed: ..."), so one bad case does not stop the run.
+ */
 async function runCase(env: Env, c: EvalCase): Promise<EvalRow> {
   const history: ChatTurn[] = [];
   const obs: TurnObs[] = [];
@@ -258,6 +276,7 @@ export async function judgeWhereNeeded(model: string, rows: EvalRow[], judge?: L
   return judged;
 }
 
+/** Prints the run as a console table, then one line for each failed case and the pass count. */
 export function table(rows: EvalRow[]) {
   console.table(
     rows.map((r) => ({
@@ -318,6 +337,10 @@ export function makeEnv(model: string, gapS: number | undefined = CALL_GAP_S[mod
 /** evals/results/<today, UTC>: the folder a run writes to when --out is not given. */
 export const defaultOut = () => join(import.meta.dirname, "results", utcDate());
 
+/**
+ * The command line: --model (default mock), --tag or --case, --out, --pause, --gap, --no-judge.
+ * Default tag: smoke for the mock, core for a real model. The exit code is 1 when any case failed.
+ */
 async function main() {
   const { values } = parseArgs({
     options: {

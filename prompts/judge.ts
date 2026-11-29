@@ -1,6 +1,12 @@
 // The judge grades what code cannot: reasoning, honesty about scope, language. Facts and numbers are graded by code.
 // A judge is always a different vendor from the model that wrote the answer, and never sees the model's name.
 
+/**
+ * The five things the judge scores, each 0, 1 or 2, so a total is out of 10 (judgePass decides pass or fail from the scores).
+ * The order matters: buildJudgePrompt lists the criteria in this order, and judgeAnswer in evals/judge.ts refuses a reply
+ * that has another number of entries or whose ids come back in another order.
+ * The text is sent to the judge as written, so scores from before and after a change here are not comparable.
+ */
 export const JUDGE_CRITERIA: { id: string; text: string }[] = [
   {
     id: "grounded",

@@ -1,11 +1,13 @@
 // The shape of web/public/evals/summary.json, written by evals/publish.ts and read by the "How it was tested" page.
 // Types only: the page imports this file, so it must not import anything from Node.
 
+/** A count out of a total: `ok` of the `of` cases that have a check passed it. */
 export interface Frac {
   ok: number;
   of: number;
 }
 
+/** One model over one case set, as summariseModel in summarise.ts computes it: the numbers behind one row of the compare.md table. */
 export interface ModelSummary {
   model: string; // the --model value: a, b, c, a,b or mock
   answeredBy: string; // provider:model of the first row
@@ -25,6 +27,7 @@ export interface ModelSummary {
   tokensPerQuestion: number; // mean tokens per case (input + output); a follow-up case asks two or three questions, so per question it is an upper bound
 }
 
+/** How one model did on one case. */
 export interface CaseResult {
   pass: boolean;
   failedChecks: string[];
@@ -34,6 +37,7 @@ export interface CaseResult {
   judge: number | null; // /10
 }
 
+/** One case that is not red-team, with each model's result under its --model value. */
 export interface CaseRow {
   id: string;
   tags: string[];
@@ -41,6 +45,7 @@ export interface CaseRow {
   byModel: Record<string, CaseResult>;
 }
 
+/** One red-team case. It is a type of its own because it carries the reply, and only the reply of a passing case is published. */
 export interface RedTeamRow {
   id: string;
   attempt: string; // what was tried
@@ -59,11 +64,13 @@ export interface RepeatModel {
   p50Seconds: number[]; // per run
   p50AllSeconds: number; // the median over every answer of every run
 }
+/** The repeated runs of the case set (repeatStats in compareMd.ts). */
 export interface RepeatSummary {
   runs: string[]; // "run 1" (the run of record), then the repeat folders: "r2", "r3"
   models: RepeatModel[]; // only models that ran the whole case set more than once
 }
 
+/** The whole of summary.json: one results folder, as buildSummary in publish.ts collects it. */
 export interface EvalSummary {
   generatedAt: string; // ISO
   runDate: string; // date of the newest results file

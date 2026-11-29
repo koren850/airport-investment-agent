@@ -1,3 +1,4 @@
+// Fetch script: BTS on-time performance -> table otp_airport_month in data/snapshot.sqlite. The details are below the import.
 import { errorMessage } from "../../src/core/errorMessage.js";
 // BTS On-Time Performance (Reporting Carrier) monthly PREZIP files.
 // Finds the latest published month by HEAD probing, takes the last N months (default 12),
@@ -45,6 +46,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS otp_airport_month (airport TEXT, year INT, m
   carrier_min REAL, weather_min REAL, nas_min REAL, security_min REAL, late_aircraft_min REAL,
   PRIMARY KEY (airport, year, month, dir))`);
 
+/** True when the zip of a month is published (a HEAD request). */
 async function exists(u: string) {
   const r = await fetch(u, { method: "HEAD", headers: { "user-agent": UA } });
   return r.ok;
@@ -77,6 +79,11 @@ const months: [number, number][] = [];
 
 type Agg = number[]; // [flights, cancelled, diverted, del15, delay_sum, delay_n, taxi_sum, taxi_n, carrier, weather, nas, security, late]
 
+/**
+ * One month: downloads the zip, adds every flight to its origin airport (dep) and its destination airport (arr),
+ * writes the rows and the source_meta row in one transaction, then deletes the zip. Skipped when source_meta already has the month.
+ * A cancelled flight counts in flights and cancelled only: it has no delay or taxi time.
+ */
 async function ingest(y: number, m: number) {
   const source = `otp_${y}_${String(m).padStart(2, "0")}`;
   if (db.prepare("SELECT 1 FROM source_meta WHERE source=?").get(source)) return log(`skip (in db) ${source}`);
@@ -155,6 +162,7 @@ async function ingest(y: number, m: number) {
   log(`${source}: ${rows} flights -> ${aggs.size} airport rows`);
 }
 
+// Three workers share the queue. A month that fails is reported and sets exit code 1; the other months still run.
 const queue = [...months];
 await Promise.all(
   Array.from({ length: CONCURRENCY }, async () => {

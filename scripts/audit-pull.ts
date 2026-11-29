@@ -1,3 +1,4 @@
+// npm run audit:pull: pulls the audit rows of a review session from D1, and can check the logged answers against this machine's tool data.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,6 +22,7 @@ const DATABASE = "airport-agent";
 // A UTC date, or a UTC time in the form the Worker writes (toISOString). Nothing else reaches the SQL text.
 const SINCE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z)?$/;
 
+/** Prints the message and the usage text, then exits with code 2. */
 function usage(message: string): never {
   console.error(`${message}\n\n${USAGE}`);
   process.exit(2);
@@ -54,6 +56,11 @@ function replayOne(question: string): CliAnswer | undefined {
   }
 }
 
+/**
+ * Checks every row and writes the verdicts next to the pulled file, as <file>.replay.json.
+ * Only a first-turn row with a stored answer is asked again on the CLI; compareRow marks the others as skipped.
+ * The exit code is 1 when any row differs.
+ */
 function replay(file: string, rows: PulledRow[]): void {
   const results: ReplayResult[] = rows.map((row) => compareRow(row, row.answer && !row.history_len ? replayOne(row.question) : undefined));
   const count = (s: ReplayResult["status"]) => results.filter((r) => r.status === s).length;

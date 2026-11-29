@@ -1,3 +1,4 @@
+// Builds the text of compare.md: the model table, the notes under it and the repeated-runs section.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { casesByTag } from "./cases.js";
@@ -15,6 +16,7 @@ import type { ModelSummary, RepeatSummary } from "./summaryTypes.js";
 //   <out>/drill.json           the fallback drill
 
 const FREE_TPM = { b: 7000 } as Record<string, number>; // Groq free tier, as its 429 says ("Limit 7000"); models A and C have no entry, so they are not throttled
+// A fallback model must fit one question in its free tokens-per-minute limit with room to spare: tokens per question <= limit / this.
 const FALLBACK_HEADROOM = 1.5;
 
 /** The rows of `tag` a model has in one folder, red-team rows left out. */
@@ -29,6 +31,7 @@ const judgesOf = (model: string, rows: EvalRow[]): string[] => [
   ...new Set(rows.filter((r) => r.judge).map((r) => r.judge!.by ?? judgeIdFor(familyOf(model)))),
 ];
 
+/** One run of the case set, read from one folder: run 1 or one repeat. */
 export interface RunSet {
   name: string; // "run 1", "r2", "r3"
   models: ModelResults[];
@@ -47,6 +50,7 @@ export function readRuns(dir: string): RunSet[] {
 
 const fixed1 = (x: number) => x.toFixed(1);
 
+/** One model's complete run of the case set, with its summary and the prompt hash of its newest file. */
 interface RunOfModel {
   run: string;
   rows: EvalRow[];

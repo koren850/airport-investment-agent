@@ -15,6 +15,7 @@ const P = `${SITE}/airports/planning_capacity/passenger_allcargo_stats/passenger
 const xlsxLinks = (html: string) => [...html.matchAll(/href="([^"]*commercial[^"]*enplanements[^"]*\.xlsx)"/gi)].map((m) => m[1]!);
 
 const links = new Map<number, string>(); // year -> absolute url
+// Keeps the first link found for each year from 2019 on, as an absolute URL. The year is read from the link (cy25, cy-2025).
 const add = (href: string) => {
   const m = href.match(/cy-?(20)?(\d{2})/i);
   if (!m) return;

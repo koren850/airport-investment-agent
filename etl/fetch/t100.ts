@@ -1,3 +1,4 @@
+// Fetch script: BTS T-100 segment data -> tables t100_route_year and t100_carrier_year in data/snapshot.sqlite. The details are below the import.
 import { errorMessage } from "../../src/core/errorMessage.js";
 // BTS T-100 Segment (All Carriers) via the TranStats form POST.
 // GEE = domestic segment, FJE = international segment. Years: 2024, 2025, 2019 (pre-COVID baseline).
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS t100_route_year (src TEXT, year INT, class TEXT, orig
 CREATE TABLE IF NOT EXISTS t100_carrier_year (src TEXT, year INT, class TEXT, origin TEXT, carrier TEXT,
   departures INT, seats INT, passengers INT, PRIMARY KEY (src, year, class, origin, carrier));`);
 
+/** The value of a hidden form field in the TranStats page; throws when the field is not there. */
 function hidden(html: string, name: string): string {
   const m =
     html.match(new RegExp(`name="${name.replace(/\$/g, "\\$")}"[^>]*value="([^"]*)"`)) ??
@@ -50,6 +52,10 @@ function hidden(html: string, name: string): string {
   return m[1]!;
 }
 
+/**
+ * Downloads the zip of one table and year by sending the TranStats download form: a GET for the page's cookies and
+ * hidden fields, then a POST with the fields wanted. A zip already in data/raw is used as it is.
+ */
 async function fetchZip(table: keyof typeof TABLES, year: number): Promise<string> {
   const dest = join(RAW_DIR, `t100_${table}_${year}.zip`);
   if (existsSync(dest)) return dest;
@@ -77,6 +83,10 @@ async function fetchZip(table: keyof typeof TABLES, year: number): Promise<strin
   return dest;
 }
 
+/**
+ * One table and year: sums the raw rows into route rows and carrier rows, writes both and the source_meta row in one
+ * transaction, then deletes the zip. Skipped when source_meta already has this table and year.
+ */
 async function ingest(table: keyof typeof TABLES, year: number) {
   const source = `t100_${table}_${year}`;
   if (db.prepare("SELECT 1 FROM source_meta WHERE source=?").get(source)) return log(`skip (in db) ${source}`);

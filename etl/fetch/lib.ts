@@ -13,12 +13,15 @@ import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
+/** The User-Agent every ETL request sends. Generic on purpose: it holds no personal details, and some hosts refuse the default one. */
 export const UA = "Mozilla/5.0 (compatible; airport-agent/0.1)";
 const APP_DIR = join(dirname(fileURLToPath(import.meta.url)), "../..");
+/** Where downloaded files are kept (data/raw). The folder is created when this module is imported. */
 export const RAW_DIR = join(APP_DIR, "data/raw");
 const DB_PATH = join(APP_DIR, "data/snapshot.sqlite");
 mkdirSync(RAW_DIR, { recursive: true });
 
+/** console.log with the UTC time (HH:MM:SS) in front, so a long fetch shows where the time went. */
 export function log(...a: unknown[]) {
   console.log(`[${new Date().toISOString().slice(11, 19)}]`, ...a);
 }
@@ -45,12 +48,14 @@ export async function download(url: string, name: string, init: RequestInit = {}
   return dest;
 }
 
+/** The body of a page as text, for scraping links. Nothing is saved; throws on a status that is not 2xx. */
 export async function getText(url: string): Promise<string> {
   const res = await fetch(url, { headers: { "user-agent": UA } });
   if (!res.ok) throw new Error(`${res.status} for ${url}`);
   return res.text();
 }
 
+/** The SHA-256 of a file as hex, read as a stream so a large zip is never held in memory. The fetch scripts store it in source_meta. */
 export function sha256File(path: string): Promise<string> {
   return new Promise((ok, fail) => {
     const h = createHash("sha256");
@@ -61,6 +66,10 @@ export function sha256File(path: string): Promise<string> {
   });
 }
 
+/**
+ * Opens data/snapshot.sqlite in WAL mode and makes sure the source_meta table exists.
+ * A locked database is waited on for up to 120 s, because several fetch scripts may write at once.
+ */
 export function openDb(): DatabaseSync {
   mkdirSync(dirname(DB_PATH), { recursive: true });
   const db = new DatabaseSync(DB_PATH, { timeout: 120_000 }); // several fetch scripts may run at once
@@ -70,6 +79,10 @@ export function openDb(): DatabaseSync {
   return db;
 }
 
+/**
+ * Writes the source_meta row of one source, replacing an older one, stamped with the current time.
+ * This row is how a table is traced back to a URL and a date, and how t100.ts and otp.ts know a file is already loaded.
+ */
 export function recordSource(
   db: DatabaseSync,
   m: { source: string; url: string; dataThrough: string; rows: number; sha256?: string; note?: string },
@@ -153,4 +166,5 @@ export function splitCsv(line: string): string[] {
   return out;
 }
 
+/** A CSV cell as a number. An empty or missing cell is 0. */
 export const num = (s: string | undefined) => (s == null || s === "" ? 0 : Number(s));

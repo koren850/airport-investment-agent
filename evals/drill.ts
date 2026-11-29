@@ -1,3 +1,4 @@
+// npm run drill: checks that the model chain falls back as designed, by injecting faults into calls on the live chain.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -18,6 +19,7 @@ import { CASES } from "./cases.js";
 // What is written down is what ask() reported (its events), not what the drill hoped for. `npm run drill` writes <out>/drill.json;
 // publish.ts puts `passed` and `note` on the "How it was tested" page.
 
+/** One scenario as it ran. `passed` compares the attempts ask() reported with the designed behaviour (`expect` is that behaviour in words). */
 export interface DrillScenario {
   id: "429-first" | "all-fail" | "500-once";
   faults: string[]; // FAULT values, applied in order
@@ -32,6 +34,7 @@ export interface DrillScenario {
   latencyMs: number;
   reply: string; // the first 600 characters
 }
+/** The whole of drill.json. */
 export interface Drill {
   date: string;
   chain: string[]; // provider:model, best first
@@ -41,6 +44,7 @@ export interface Drill {
   scenarios: DrillScenario[];
 }
 
+/** "provider:model", the form the faults and the results use. */
 const idOf = (p: LlmProvider) => `${p.name}:${p.model}`;
 
 /** Runs the three scenarios on `deps.providers` (two models at least). Every scenario starts with no model resting. */
@@ -94,6 +98,10 @@ export async function runDrill(deps: AskDeps, question: string, now = new Date()
   return { date: now.toISOString(), chain: deps.providers.map(idOf), question, passed: ok === scenarios.length, note, scenarios };
 }
 
+/**
+ * The command line: --out (default evals/results/final) and --case, the case whose first turn is the question (default cmp-A3).
+ * Writes drill.json. The exit code is 1 when a scenario did not behave as designed.
+ */
 async function main() {
   const { values } = parseArgs({
     options: { out: { type: "string", default: join(import.meta.dirname, "results/final") }, case: { type: "string", default: "cmp-A3" } },

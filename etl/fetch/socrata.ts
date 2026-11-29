@@ -35,6 +35,7 @@ let offset = 0,
   total = 0,
   latest = "";
 const ins = db.prepare("INSERT OR REPLACE INTO t100_airport_month VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+// One page of 50,000 rows at a time, until a page comes back short.
 for (;;) {
   const q = new URLSearchParams({
     $select: COLS.join(","),

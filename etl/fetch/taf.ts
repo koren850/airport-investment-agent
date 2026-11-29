@@ -17,6 +17,7 @@ const dir = join(RAW_DIR, "taf");
 if (!existsSync(join(dir, "Enplanements.xlsx")))
   execFileSync("unzip", ["-o", "-q", zip, "Airports.xlsx", "Enplanements.xlsx", "AirportsOperations.xlsx", "-d", dir]);
 
+// sheet: the first sheet of an extracted workbook, one object per row. n: a number, 0 when the cell is not one. id: a trimmed string.
 const sheet = (f: string) => {
   const wb = XLSX.read(readFileSync(join(dir, f)));
   return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { raw: true });

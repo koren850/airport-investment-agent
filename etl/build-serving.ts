@@ -47,6 +47,7 @@ try {
   db.exec(`ATTACH DATABASE '${SNAP}' AS snap`); // URI filenames off: plain attach, we never write to snap
 }
 
+// one: the first row of a query. all: every row. count: the number of rows of a table in the new database.
 const one = <T = Record<string, unknown>>(sql: string): T => db.prepare(sql).get() as T;
 const all = <T = Record<string, unknown>>(sql: string): T[] => db.prepare(sql).all() as T[];
 const count = (t: string) => one<{ n: number }>(`SELECT COUNT(*) n FROM main.${t}`).n;
@@ -242,10 +243,12 @@ INSERT INTO source_meta SELECT source, url, downloaded_at, data_through, rows, s
 CREATE TABLE table_meta (
   table_name TEXT PRIMARY KEY, description TEXT, source_prefix TEXT, source_url TEXT, data_through TEXT, definition TEXT);
 `);
+// through: the newest (or oldest) data_through among the sources that match a pattern. urlOf: the URL of the last such source by name.
 const through = (like: string, fn: "MAX" | "MIN" = "MAX") =>
   one<{ v: string }>(`SELECT ${fn}(data_through) v FROM main.source_meta WHERE source LIKE '${like}'`).v;
 const urlOf = (like: string) =>
   one<{ v: string }>(`SELECT url v FROM main.source_meta WHERE source LIKE '${like}' ORDER BY source DESC LIMIT 1`).v;
+// One table_meta row per serving table: name, description, source pattern, source URL, data-through, definition.
 const meta: [string, string, string, string, string, string][] = [
   [
     "airport",

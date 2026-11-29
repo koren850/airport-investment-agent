@@ -1,3 +1,4 @@
+// Prints the page of prompt rules (prompts/README.md) from RULES. It has no exports: running it writes the page to stdout.
 import { HEBREW_TERMS, RULES } from "./system.js";
 
 // npm run prompts:print  ->  prompts/README.md (the rules, written from the code so they cannot drift).

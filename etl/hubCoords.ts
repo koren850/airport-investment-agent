@@ -1,6 +1,7 @@
 // Hub airports that have no OurAirports row (so no coordinates in the snapshot). Approximate airport
 // reference points from the public FAA airport records and OurAirports, to about 0.01 degrees:
 // enough to place a dot on a map, not for navigation.
+/** Airport code -> coordinates. build-serving.ts writes them only to an airport row that has no latitude. */
 export const HUB_COORDS: Record<string, { lat: number; lon: number }> = {
   SJU: { lat: 18.4394, lon: -66.0018 },
   BQN: { lat: 18.4949, lon: -67.1294 },

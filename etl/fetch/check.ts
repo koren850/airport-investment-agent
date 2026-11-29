@@ -11,12 +11,14 @@ const q = (sql: string) => db.prepare(sql).all() as Record<string, unknown>[];
 console.log("\nsource_meta:");
 console.table(q("SELECT source, data_through, rows, substr(downloaded_at,1,16) AS downloaded FROM source_meta ORDER BY source"));
 
+/** One sanity check: a query that returns one value, and the value it must have (when one is known). */
 interface Check {
   label: string;
   sql: string; // one row with one column, v
   expected?: number | string; // absent: printed, not checked
 }
 const aug = golden.DEP_DELAY_AUG2026;
+/** SQL for the share of Anchorage's 2024 class F departures that fly at least `minMiles`, over the given T-100 sources. */
 const share = (minMiles: number, sources: string) =>
   `SELECT round(100.0*sum(CASE WHEN distance>=${minMiles} THEN departures END)/sum(departures),1) AS v
    FROM t100_route_year WHERE src IN (${sources}) AND year=2024 AND origin='ANC' AND class='F'`;

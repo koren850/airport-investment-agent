@@ -1,3 +1,4 @@
+// npm run evals:publish: turns a results folder into web/public/evals/summary.json, the file the "How it was tested" page reads.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -11,8 +12,13 @@ import type { CaseRow, EvalSummary, RedTeamRow } from "./summaryTypes.js";
 // Collects one results folder (--dir, default evals/results/final) into one small JSON for the web page.
 // Inputs: every results file (rows, with the judge's verdicts), calibration.json, drill.json and the repeat runs under repeats/ (all optional).
 
+/** A JSON file, or null when it is not there. */
 const read = <T>(file: string): T | null => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as T) : null);
 
+/**
+ * The summary of one results folder. Red-team rows go to their own list, and the reply of a failing red-team case is never copied.
+ * Throws when the folder has no results file. `now` only sets generatedAt.
+ */
 export function buildSummary(dir: string, now = new Date()): EvalSummary {
   const files = readResults(dir);
   if (!files.length) throw new Error(`no results files in ${dir}`);
@@ -70,6 +76,7 @@ export function buildSummary(dir: string, now = new Date()): EvalSummary {
   };
 }
 
+/** The command line: --dir, --out, --allow-mixed. It refuses to publish models that ran different prompts unless --allow-mixed is given. */
 function main() {
   const { values } = parseArgs({
     options: {

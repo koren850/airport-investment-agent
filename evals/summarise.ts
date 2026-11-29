@@ -1,3 +1,4 @@
+// Shared numbers for the eval reports: reads the results files of a folder and reduces each model's rows to one summary.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EvalRow } from "./run.js";
@@ -12,7 +13,9 @@ export function mostCommon(values: string[]): string {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "none";
 }
 
+/** The average; 0 for an empty list. */
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+/** Rounded to one decimal. */
 export const round1 = (x: number) => Math.round(x * 10) / 10;
 /** The true middle: the average of the two middle values when there is an even number. */
 export function median(xs: number[]): number {
@@ -22,6 +25,7 @@ export function median(xs: number[]): number {
   return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
+/** How many rows passed a check, out of the rows that have it; null when no row has it. */
 function frac(rows: EvalRow[], check: keyof EvalRow["checks"]): Frac | null {
   const have = rows.filter((r) => r.checks[check] !== undefined);
   return have.length ? { ok: have.filter((r) => r.checks[check]).length, of: have.length } : null;
@@ -115,6 +119,7 @@ export const forTag = (rows: EvalRow[], tag: string): EvalRow[] => rows.filter((
 export const judgeScoresOf = (rows: EvalRow[]): Record<string, number> =>
   Object.fromEntries(rows.filter((r) => r.judge).map((r) => [r.id, r.judge!.total]));
 
+/** One results file, as writeResults in run.ts writes it. */
 export interface ResultsFile {
   date: string;
   model: string;

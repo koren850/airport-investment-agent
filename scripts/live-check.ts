@@ -1,3 +1,4 @@
+// npm run live:check: a small, budgeted check of the deployed Worker: the health endpoint, then the four task questions.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { utcDate } from "../src/cli/entry.js";
 
@@ -48,6 +49,7 @@ if (!clientId || !clientSecret) {
 const accessHeaders = { "CF-Access-Client-Id": clientId, "CF-Access-Client-Secret": clientSecret };
 const planned = Math.min(max, 1 + QUESTIONS.length);
 
+// One request at a time. The loop ends at the first request that sets `stopped`.
 const results: Record<string, unknown>[] = [];
 let stopped: string | undefined;
 for (let i = 0; i < planned && !stopped; i++) {
@@ -89,6 +91,7 @@ for (let i = 0; i < planned && !stopped; i++) {
   if (stopped) console.error(stopped);
 }
 
+// What was done is saved also when the run stopped early. The exit code is 1 when it did.
 mkdirSync("evals/results", { recursive: true });
 const file = `evals/results/live-${utcDate()}.json`;
 writeFileSync(file, JSON.stringify({ url, requests: results.length, stopped, results }, null, 2));

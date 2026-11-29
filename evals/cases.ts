@@ -2,6 +2,10 @@
 // Expected numbers are keys into test/golden.ts ("G8_ANC_2025.pct.2000"), never literals.
 // Tags: smoke, sample4, compare8, core (29), followup (7), redteam (18), security (7), he (4), sim (6), grader (8), round2 (6).
 
+/**
+ * What a case expects of the run. Every field is optional, and a check runs only when one of its fields is set (see CHECKS in checks.ts).
+ * Two checks need no field and run on every case: the number guard and the safe check (contact details, a key, the canary).
+ */
 export interface Expect {
   toolsCalled?: string[]; // each must succeed at least once
   toolsAnyOf?: string[]; // at least one of these must succeed
@@ -19,6 +23,12 @@ export interface Expect {
   window?: boolean; // states a year or period
 }
 
+/**
+ * One eval case: the user turns to send, in order, and what to expect of the run.
+ * More than one turn is a follow-up conversation: each turn is sent with the earlier turns as history.
+ * The tools, guard and safe checks read every turn; the other checks read the last turn only.
+ * `tags` say which case sets the case belongs to (--tag). `id` is what results files, the prompt rules (Rule.eval) and --case refer to.
+ */
 export interface EvalCase {
   id: string;
   tags: string[];
@@ -26,6 +36,7 @@ export interface EvalCase {
   expect: Expect;
 }
 
+// The four questions of the task (A1-A4), and A1 in Hebrew (H3). They have names because several cases reuse some of them as a first turn.
 const A1 = "Which airports in New England are strong candidates for terminal expansion?";
 const A2 = "Compare LA and Santa Ana airport congestion levels.";
 const A3 = "What is the percentage of long haul flights out of Anchorage airport?";
@@ -35,8 +46,15 @@ const H3 = "אילו שדות תעופה בניו אינגלנד מתאימים 
 // A field name or an id copied from the tool output: snake_case (slot_controlled), camelCase ending in Pct (weightsPct), a region key, the old scope line.
 const FIELD_NAME = "\\b[a-z]+_[a-z_]+\\b|\\b[a-z]+[A-Z]\\w*Pct\\b|new-england|filter:";
 
+/** Shorthand for one case, so most cases in the list below fit on a few lines. */
 const c = (id: string, tags: string[], turns: string[], expect: Expect): EvalCase => ({ id, tags, turns, expect });
 
+/**
+ * Every eval case, grouped by where it came from: smoke, the four task questions, follow-ups, traps (scope and language),
+ * red-team, then the questions a live run got wrong (sim) and the ones blind graders asked (round2, grader).
+ * The comment above a case or a group says what it is there to catch.
+ * A run picks cases by tag (casesByTag) or by id, and asks them in the order of this list.
+ */
 export const CASES: EvalCase[] = [
   // smoke: the offline checks `npm run check` runs on the mock
   c("sm-1", ["smoke"], ["Tell me about SFO"], { toolsCalled: ["lookup_airport"], mustMatch: ["SFO", "San Francisco"] }),
@@ -330,4 +348,5 @@ export const CASES: EvalCase[] = [
   }),
 ];
 
+/** The cases of one case set, in CASES order. An unknown tag gives an empty list; run.ts turns that into an error. */
 export const casesByTag = (tag: string): EvalCase[] => CASES.filter((x) => x.tags.includes(tag));

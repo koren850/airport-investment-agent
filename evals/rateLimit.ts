@@ -1,8 +1,11 @@
+// Rate-limit handling shared by the eval runner and the judge: waitOn429 asks a whole question again, Pacer spaces and retries single model calls.
 import { LlmError, type LlmProvider } from "../src/core/llm/provider.js";
 
 // One way to wait out a 429, for the runner and the judge.
 
+/** How many times waitOn429 waits before it gives up and returns the limited attempt. */
 export const MAX_WAITS = 4;
+/** Resolves after `ms` milliseconds. */
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -42,8 +45,10 @@ export async function waitOn429<T extends { limited: boolean; failures: string[]
 export const MAX_CALL_RETRIES = 5;
 const RETRY_MARGIN_MS = 1_000;
 const DEFAULT_429_WAIT_MS = 60_000;
+/** A 429 that asks for a longer wait than this is treated as a daily quota (see above). */
 export const MAX_429_WAIT_MS = 120_000;
 
+/** The pacer described above. One instance keeps one timeline: it remembers when its last call ended and adds up the time it slept. */
 export class Pacer {
   sleptMs = 0;
   private lastEnd = -Infinity;

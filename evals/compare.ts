@@ -1,3 +1,4 @@
+// npm run compare: runs one case set on the candidate models, has each answer judged, and writes compare.md for the results folder.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -14,6 +15,7 @@ import { defaultOut, gapOf, makeEnv, promptHash, runCases, table, writeResults }
 // --md-only writes compare.md again and calls no model. --judge gemini|gptoss: one judge for every model of this run.
 // A repeat of the case set goes to a folder of its own, so it never replaces run 1: --out evals/results/final/repeats/r2 --model a.
 
+/** The command line (the flags are in the notes above). The models run one after the other, and each writes its results file before the next starts. */
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -70,6 +72,7 @@ async function main() {
   writeMd(out, values.tag!);
 }
 
+/** Writes <out>/compare.md from the files in the folder and prints it. Calls no model. */
 function writeMd(out: string, tag: string): void {
   const mdFile = join(out, "compare.md");
   const md = compareMd(out, tag);

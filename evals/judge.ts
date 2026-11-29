@@ -1,3 +1,5 @@
+// The LLM judge (npm run judge): picks a judge of another model family, asks it for scores and two yes/no flags, and applies them
+// to a row. run.ts and compare.ts call judgeRow; run on its own, this file scores a calibration file against its hand labels.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -16,7 +18,9 @@ import { Pacer, pacedProvider, waitOn429 } from "./rateLimit.js";
 // LLM judge for what code cannot grade. The judge is always another model family than the answerer:
 // Groq gpt-oss-120b judges Gemini answers (models a and c), Gemini judges qwen answers (b). The judge never sees the model name.
 
+/** Who wrote an answer. It decides which judge reads it (judgeFor). */
 export type Family = "a" | "b" | "hand"; // who wrote the answer: Gemini (a or c), qwen (b), or a person (calibration)
+/** One answer to judge, from a calibration file or a results file (loadItems). */
 export interface JudgeItem {
   id: string;
   by: Family;
@@ -25,6 +29,7 @@ export interface JudgeItem {
   answer: string;
   label?: { pass: boolean; note?: string } | null; // the author's hand label
 }
+/** A judge reply, parsed and checked. `pass` is computed here from the scores (judgePass), never taken from the judge. */
 export interface Judged {
   scores: number[]; // one per criterion, in JUDGE_CRITERIA order
   total: number;
@@ -36,6 +41,7 @@ export interface Judged {
   judge: string;
 }
 
+// The JSON shape the judge must reply with. A reply that does not fit is asked for once more (judgeAnswer).
 const Flag = z.object({ value: z.boolean(), evidence: z.string().default("") });
 const Reply = z.object({
   criteria: z
@@ -52,6 +58,7 @@ const GPTOSS = { name: "groq", model: "openai/gpt-oss-120b" };
 const GEMINI_JUDGE = "gemini:gemini-3.8-flash"; // model a; test/evals/judge.test.ts checks it is what judgeFor builds
 
 type JudgeKind = "gemini" | "gptoss";
+/** Which judge reads this family: Gemini for qwen answers, gpt-oss for all others. An override wins, and one that is not "gemini" means gpt-oss. */
 const kindOf = (by: Family, override?: string): JudgeKind =>
   (override ?? (by === "b" ? "gemini" : "gptoss")) === "gemini" ? "gemini" : "gptoss";
 
@@ -166,6 +173,10 @@ export function loadItems(file: string): JudgeItem[] {
     }));
 }
 
+/**
+ * The command line: judges every item of --in (items with no answer, or a "PASTE" placeholder, are left out) and prints a table.
+ * When items have hand labels it prints the agreement, and --calibrate <folder> saves it there as calibration.json.
+ */
 async function main() {
   const { values } = parseArgs({ options: { in: { type: "string" }, judge: { type: "string" }, calibrate: { type: "string" } } });
   if (!values.in)

@@ -3,6 +3,7 @@
 import type { Lang } from "../src/core/lang.js";
 import { ANSWER_TARGET_TOKENS } from "../src/limits.js";
 
+/** One prompt rule. `id`, `rule` and `bullets` are sent to the model (see ruleText); `why` and `eval` are for people and prompts/README.md only. */
 export interface Rule {
   id: string;
   rule: string; // the rule in one line (the model reads it)
@@ -11,6 +12,13 @@ export interface Rule {
   eval: string; // the eval case that fails when the model breaks the rule
 }
 
+/**
+ * The eight rules, in the order the model reads them: R1 scope, R2 numbers from tools, R3 causes, R4 answer order, R5 style,
+ * R6 a screen and not advice, R7 injected text, R8 language.
+ * This list is the only source of the system prompt: buildSystemPrompt joins it, print.ts writes the README from it and
+ * test/unit/prompts.test.ts checks its shape. A change to a `rule` or `bullets` text changes the prompt, and with it the
+ * prompt hash every results file records (promptHash in evals/run.ts); `why` and `eval` do not reach the model.
+ */
 export const RULES: Rule[] = [
   {
     id: "R1",
@@ -119,6 +127,11 @@ export const HEBREW_TERMS =
 /** One rule as the model reads it: the rule line, then its bullets. */
 export const ruleText = (r: Rule): string => [`${r.id}. ${r.rule}`, ...r.bullets.map((b) => `- ${b}`)].join("\n");
 
+/**
+ * The system prompt sent to the model: one intro line, "Rules:", then every rule as ruleText prints it, joined by newlines.
+ * It is built from RULES on every call, so the prompt cannot differ from the documented rules.
+ * The Hebrew terms line is added only when `lang` is "he". The default is the English prompt, the one promptHash hashes.
+ */
 export function buildSystemPrompt(lang: Lang = "en"): string {
   const intro =
     "You help analysts at a firm that invests in US airport modernisation projects. Use the tools to look up airport data; they are your only source.";

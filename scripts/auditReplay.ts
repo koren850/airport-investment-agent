@@ -1,3 +1,4 @@
+// The pure half of the audit replay: the types of a pulled audit row and compareRow, which audit-pull.ts calls for each row.
 import { checkAnswer, collectNumbers, collectRunways, collectUrls, dataOnly } from "../src/core/agent/numberGuard.js";
 
 // The check behind `npm run audit:pull -- --replay`: was the tool data behind a logged answer right?
@@ -25,6 +26,7 @@ export interface CliAnswer {
   toolResults: { name: string; input: unknown; result: Record<string, unknown> }[];
 }
 
+/** The verdict on one audit row. Only "differs" is a failure: "not_comparable" and "skipped" mean the row could not be checked. */
 export interface ReplayResult {
   id: number;
   ts: string;
@@ -37,6 +39,7 @@ export interface ReplayResult {
   notInToolOutput: string[]; // numbers of the logged answer that the local tool output does not hold
 }
 
+/** The names without repeats, sorted. */
 const names = (list: string[]): string[] => [...new Set(list)].sort();
 
 /** Compares one logged row with the tool output of its local replay (`replay` is undefined when the CLI gave no JSON). */

@@ -28,6 +28,7 @@ const forecast = (fy: number) => byAirport(`SELECT locid iata, enpl_total v FROM
 const delays = (dir: "dep" | "arr") =>
   byAirport(`SELECT airport iata, del15_pct, nas_min_per_flight nas, avg_taxi_min taxi FROM main.delay_12m WHERE dir='${dir}'`);
 
+// Every input the metrics need, read once: one Map per source, keyed by airport code.
 const source = {
   boardings2019: boardings(2019),
   boardings2023: boardings(2023),
@@ -82,6 +83,10 @@ const cagr = (to?: number, from?: number, years = 1) => (to && from && to > 0 &&
 /** a / b; undefined when either is missing or b is 0. */
 const ratio = (a?: number, b?: number) => (a !== undefined && b ? a / b : undefined);
 
+/**
+ * The raw metrics of one hub airport, from the maps in `source`. A value that cannot be computed is undefined (stored as NULL), never 0.
+ * Every key is listed on every row: the table's columns are taken from the keys of the first row (see step 3).
+ */
 function metricsOf(hub: SqlRow): MetricsRecord {
   const iata = hub.iata as string;
   const value = (m: Map<string, SqlRow>, column = "v") => num(m.get(iata)?.[column]);
