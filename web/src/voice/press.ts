@@ -8,7 +8,7 @@ export const HOLD_MS = 350;
 export interface PressTarget {
   start(): void;
   stop(): void;
-  /** Whether a recognition is running now (read at the moment of the press, never from stale render state). */
+  /** Whether a recognition is listening and not yet told to stop (read at the moment of the press, never from stale render state). */
   active(): boolean;
 }
 
