@@ -147,6 +147,27 @@ async function check(page: Page, project: string, { width, scheme, screen, touch
       await expect(page.locator(".hub-table tbody tr.row")).toHaveCount(16);
       await page.locator(".hub-table .link-btn").first().click();
       await expect(page.locator(".breakdown")).toBeVisible();
+      // The weight sliders, changed so the terminal line shows: the long line must scroll inside its chip, not widen the panel past the card.
+      await page.locator(".tune-btn").click();
+      const slider = page.locator(".weights input[type=range]").first();
+      await slider.focus();
+      await slider.press("ArrowRight");
+      await expect(page.locator(".weights .cli-chip")).toBeVisible();
+      const [card, panel] = await Promise.all([answer.boundingBox(), page.locator(".weights").boundingBox()]);
+      if (card && panel && panel.x + panel.width > card.x + card.width + 1)
+        issues.push("weights: the slider panel is wider than the answer card");
+      // Only the Hebrew answer is ordered by something other than score: it says so, and can switch to score order.
+      const note = page.locator(".sort-note");
+      if (screen === "answer-he") {
+        await expect(note).toBeVisible();
+        await note.locator("button").click();
+        await expect(note.locator("button")).toHaveAttribute("aria-pressed", "true");
+        // In score order the # column (the score's place) never goes down the table.
+        for (const table of await page.locator(".hub-table").all()) {
+          const ranks = (await table.locator("tbody tr.row td.rank").allInnerTexts()).map(Number);
+          if (ranks.some((r, i) => i > 0 && r < ranks[i - 1]!)) issues.push(`sort: in score order the # column is ${ranks.join(",")}`);
+        }
+      } else await expect(note).toHaveCount(0);
     } else {
       await expect(page.locator(".hub-table")).toHaveCount(0);
     }

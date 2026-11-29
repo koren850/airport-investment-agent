@@ -54,6 +54,8 @@ function answer(message: string, calls: Call[], reply: (results: Json[]) => stri
 
 const n = (x: number) => x.toLocaleString("en-US");
 const newEngland = { name: "score_airports", input: { region: "new-england" }, codes: [], rows: 16 };
+// The Hebrew answer is ordered by growth since 2019, so the page's note on a non-score order (and its "order by score" switch) is tested too.
+const newEnglandByGrowth = { ...newEngland, input: { region: "new-england", sortBy: "growth2019" } };
 
 const fixtures = {
   [QUESTIONS.ranking]: answer(QUESTIONS.ranking, [newEngland], ([r]) => {
@@ -105,7 +107,7 @@ const fixtures = {
       `- **Delays:** ${r!.delay.arrDelayPct}% of arrivals were 15+ minutes late, but the window contains ${r!.delay.temporaryEvent.what}.`,
     ].join("\n"),
   ),
-  [QUESTIONS.hebrew]: answer(QUESTIONS.hebrew, [newEngland], ([r]) => {
+  [QUESTIONS.hebrew]: answer(QUESTIONS.hebrew, [newEnglandByGrowth], ([r]) => {
     const strong = (r!.rows as Json[]).filter((x) => x.verdict === "Strong candidate");
     const bos = (r!.rows as Json[]).find((x) => x.iata === "BOS")!;
     return [

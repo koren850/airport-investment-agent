@@ -154,10 +154,13 @@ export function Ranking({
       live = false;
     };
   }, [changed, national]);
-  const rows = useMemo(
-    () => (canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights, national) : serverRows),
-    [serverRows, weights, sortBy, serverWeights, canRerank, changed, national],
-  );
+  // An answer sorted by something other than score (growth since 2019, boardings) keeps that order when the weights move: only the
+  // scores, # and verdicts change. The reader can switch the table to score order; the sort is stable, so ties keep the asked order.
+  const [byScore, setByScore] = useState(false);
+  const rows = useMemo(() => {
+    const scored = canRerank && changed ? rerank(serverRows, weights, sortBy, serverWeights, national) : serverRows;
+    return byScore && sortBy !== "score" ? [...scored].sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity)) : scored;
+  }, [serverRows, weights, sortBy, serverWeights, canRerank, changed, national, byScore]);
   const nationalRank = !changed || national !== undefined;
   const inTable = useMemo(() => placeInTable(rows), [rows]);
   const summary = hasSummary(rows); // under 3 ranked rows the tiles and sliders add nothing
@@ -210,6 +213,14 @@ export function Ranking({
             </div>
           </div>
         </div>
+      )}
+      {sortBy !== "score" && t.sortNote[sortBy] && rows.length > 1 && (
+        <p className="sort-note">
+          <span>{byScore ? t.sortedByScore : t.sortNote[sortBy]}</span>
+          <button type="button" className="btn btn-sm" aria-pressed={byScore} onClick={() => setByScore(!byScore)}>
+            {byScore ? t.sortAsAsked : t.sortByScore}
+          </button>
+        </p>
       )}
       {HUB_ORDER.map((hub) => {
         const group = rows.filter((r) => r.hub === hub);

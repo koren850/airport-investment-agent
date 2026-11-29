@@ -138,8 +138,11 @@ const EN = {
   dataModeNote: "The figures come straight from the tools, with no wording by a model. Ask again in a moment for a full answer.",
   // the map pane: the view buttons on it
   mapViews: "Map views",
-  chipLower48: "Lower 48",
-  viewLower48: "Show the lower 48 states",
+  chipLower48: "Mainland",
+  chipAlaska: "Alaska",
+  chipHawaii: "Hawaii",
+  chipPuertoRico: "Puerto Rico",
+  viewLower48: "Show the mainland US (the 48 contiguous states)",
   viewAlaska: "Show Alaska",
   viewHawaii: "Show Hawaii",
   viewPuertoRico: "Show Puerto Rico and the US Virgin Islands",
@@ -148,6 +151,17 @@ const EN = {
 
   // weight sliders
   weightsLegend: "Score weights",
+  sortNote: {
+    growth2019:
+      "Ordered by boardings growth since 2019, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
+    enplanements:
+      "Ordered by boardings, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
+    addedEnplanements:
+      "Ordered by boardings added, as asked. # is the score's place in its class, so weights move # and the verdicts, not this order.",
+  } as Record<string, string>,
+  sortedByScore: "Ordered by score.",
+  sortByScore: "Order by score",
+  sortAsAsked: "Order as asked",
   weights: { growth: "Growth", pressure: "Terminal pressure", scale: "Scale", mix: "Carrier mix", size: "Size prior" } as Record<
     keyof Weights,
     string
@@ -371,8 +385,11 @@ const HE: Labels = {
   dataModeTitle: "אף מודל לא ענה: אלה שורות הנתונים",
   dataModeNote: "המספרים מגיעים ישירות מהכלים, בלי ניסוח של מודל. שאלו שוב בעוד רגע כדי לקבל תשובה מלאה.",
   mapViews: "תצוגות המפה",
-  chipLower48: "48 המדינות",
-  viewLower48: "הצגת 48 המדינות הרצופות",
+  chipLower48: "היבשת",
+  chipAlaska: "אלסקה",
+  chipHawaii: "הוואי",
+  chipPuertoRico: "פוארטו ריקו",
+  viewLower48: "הצגת ארה״ב היבשתית (48 המדינות הרצופות)",
   viewAlaska: "הצגת אלסקה",
   viewHawaii: "הצגת הוואי",
   viewPuertoRico: "הצגת פוארטו ריקו ואיי הבתולה של ארצות הברית",
@@ -380,6 +397,14 @@ const HE: Labels = {
   mapZoomOut: "התרחקות",
 
   weightsLegend: "משקלות הציון",
+  sortNote: {
+    growth2019: "מסודר לפי צמיחת הנוסעים מאז 2019, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
+    enplanements: "מסודר לפי מספר הנוסעים, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
+    addedEnplanements: "מסודר לפי תוספת הנוסעים, כפי שנשאל. # הוא מקום הציון בקבוצה, ולכן המשקלים משנים את # ואת ההמלצה, לא את הסדר.",
+  } as Record<string, string>,
+  sortedByScore: "מסודר לפי הציון.",
+  sortByScore: "סידור לפי ציון",
+  sortAsAsked: "סידור כפי שנשאל",
   weights: { growth: "צמיחה", pressure: "עומס על הטרמינל", scale: "היקף", mix: "תמהיל חברות תעופה", size: "מקדם גודל" },
   weightDefault: (pct) => `ברירת מחדל ${pct}%`,
   weightAsked: (asked, pct) => `מהשאלה שלכם: ${asked}% (ברירת מחדל ${pct}%)`,

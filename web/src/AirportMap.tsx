@@ -145,9 +145,9 @@ export function MapStage({ rows, entries, active, onView, home, go, frame, picke
   const zoom = (step: number) => client.current && host.zoom(client.current, step);
   const jumps: [text: string, name: string, box: Box, on: boolean][] = [
     [t.chipLower48, t.viewLower48, LOWER_48, true],
-    ["AK", t.viewAlaska, ALASKA, regions.alaska],
-    ["HI", t.viewHawaii, HAWAII, regions.hawaii],
-    ["PR", t.viewPuertoRico, PUERTO_RICO, regions.puertoRico],
+    [t.chipAlaska, t.viewAlaska, ALASKA, regions.alaska],
+    [t.chipHawaii, t.viewHawaii, HAWAII, regions.hawaii],
+    [t.chipPuertoRico, t.viewPuertoRico, PUERTO_RICO, regions.puertoRico],
   ];
   const groups = GROUPS.filter((g) => rows.some((r) => groupOf(r) === g.id));
   return (

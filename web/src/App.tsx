@@ -946,7 +946,7 @@ const Exchange = memo(function Exchange({
                   <ul className="sources" dir="ltr">
                     {a.toolResults.map((tr, i) => (
                       <li key={i}>
-                        <code>{tr.name}</code> <span className="mono">{JSON.stringify(tr.input)}</span>
+                        <code>{tr.name}</code> <span className="mono tool-input">{JSON.stringify(tr.input)}</span>
                       </li>
                     ))}
                   </ul>

@@ -596,15 +596,17 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .kpi dt { font-size: 11px; color: var(--text-2); font-weight: 550; line-height: 1.3; }
 .kpi dd { font-size: var(--t-xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
 
+.sort-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: 0; font-size: var(--t-xs); color: var(--text-2); }
+.sort-note .btn { margin-inline-start: auto; }
 .tune { display: flex; flex-direction: column; align-items: flex-start; }
 .tune-btn .icon { transition: transform var(--med) var(--ease); }
 .tune-btn.is-open { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .tune-btn.is-open .icon { transform: rotate(90deg); }
 .tune-flag { padding: 0 6px; border-radius: var(--r-pill); background: var(--accent-solid); color: var(--on-accent); font-size: 10.5px; line-height: 16px; }
 /* The drawer of the weight sliders: its row grows from nothing to its own height. */
-.drawer { align-self: stretch; display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--med) var(--ease); }
+.drawer { align-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; transition: grid-template-rows var(--med) var(--ease); }
 .drawer[data-open="true"] { grid-template-rows: 1fr; }
-.drawer-inner { min-height: 0; overflow: hidden; }
+.drawer-inner { min-height: 0; min-width: 0; overflow: hidden; }
 .drawer[data-open="true"] .drawer-inner { overflow: visible; }
 .weights { border: 1px solid var(--border); border-radius: var(--r-md); margin: var(--s-2) 0 0; padding: var(--s-3) var(--s-4) var(--s-4); min-width: 0; background: var(--surface-2); }
 .weights legend { font-size: var(--t-sm); font-weight: 650; padding: 0 var(--s-2); }
@@ -708,6 +710,7 @@ input[type="range"]:focus-visible { outline-offset: 4px; }
 .table-card .data-table th:last-child, .table-card .data-table td:last-child { padding-inline-end: var(--s-4); }
 .table-card .data-table th { padding-top: var(--s-3); padding-bottom: var(--s-3); background: var(--surface-2); }
 .mono { font-family: var(--mono); font-size: var(--t-xs); }
+.tool-input { overflow-wrap: anywhere; } /* a long JSON input has no spaces: it breaks anywhere rather than run out of a phone-wide card */
 .data-table td.mono { overflow-wrap: anywhere; }
 .nowrap { white-space: nowrap; }
 .meta-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-bottom: var(--s-4); }
